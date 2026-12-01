@@ -503,7 +503,9 @@ useful for function calls.
 ## Command-line interface
 
 Use the development form `dotnet run --project ArcticC -- <command>` or install
-the `arcticc` .NET tool:
+the `arcticc` .NET tool. Native compilation currently requires a development
+checkout; the existing `ArcticC 0.1.0-alpha` package does not include
+`compile`:
 
 | Command | Behavior |
 | --- | --- |
@@ -511,11 +513,14 @@ the `arcticc` .NET tool:
 | `run --trace <source>` | Show the lexer/parser trace, then execute the source. |
 | `tokens <source>` | Print tokens without execution. |
 | `ast <source>` | Print the parsed representation without execution. |
+| `compile <file> [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
+| `compile --target freestanding <file> [-o <image>] [--gcc <path>]` | Build a raw Multiboot image. |
 | `repl` | Start an interactive session. |
 
 Use `--help`/`-h` for usage and `--version`/`-V` for the installed version.
 Invoking ArcticC with no arguments starts the REPL. For `run`, `--trace` may
-appear before or after the source argument.
+appear before or after the source argument. For `compile`, `-o`, `--gcc`, and
+`--target freestanding` may appear before or after the source file.
 
 Program output goes to standard output. Trace output and diagnostics go to
 standard error. ArcticC uses these process exit codes:
@@ -524,11 +529,114 @@ standard error. ArcticC uses these process exit codes:
 | --- | --- |
 | `0` | The command completed successfully. |
 | `1` | Lexing, parsing, or evaluation produced a language diagnostic. |
-| `2` | Command usage was invalid or the source file could not be read. |
+| `2` | Invalid usage, source-file I/O, or native GCC/toolchain/output failure. |
 
 Diagnostics use `<source>:<line>:<column>: error: <message>` with one-based
 positions. Standard input is named `<stdin>` and buffered REPL source is named
 `<repl>`.
+
+### Native compilation
+
+#### Hosted native target (default)
+
+~~~text
+arcticc compile <file.arcticc> [-o <output>] [--gcc <path-to-gcc>]
+~~~
+
+Omitting `--target` is equivalent to `--target native`.
+
+`compile` accepts a local source file, expands its local imports and bundled
+modules such as `std:math`, and includes them in the native build. It only
+creates the executable; it never invokes `run` or launches the result. Native
+compilation is supported on Windows and Linux.
+
+Without `-o`, the output is placed beside the input with the same base name and
+the platform's executable suffix (`.exe` on Windows and no suffix on Linux). A
+Windows `-o` path must also end in `.exe`, and its parent directory must already
+exist. ArcticC refuses to replace an existing output file. Compiler scratch
+data is kept in an isolated temporary directory; cleanup removes only known
+scratch files and removes the directory only when it is empty. Unexpected GCC
+scratch remnants are left in that isolated directory rather than deleted
+recursively.
+
+ArcticC looks for GCC on `PATH`. On Windows it also checks common MSYS2 GCC
+locations without changing the user's `PATH`; the confirmed UCRT64 compiler is
+`C:\msys64\ucrt64\bin\gcc.exe`, targeting `x86_64-w64-mingw32`. Use
+`--gcc <path-to-gcc>` to select another GCC executable. GCC is a trusted
+toolchain component, must target the current platform, and runs with the current
+user's permissions, so provide only a compiler you trust. Linux compilation is
+static and therefore also needs the selected GCC toolchain's static C
+development libraries at build time.
+
+The resulting executable does not need ArcticC, .NET, or GCC at runtime. It
+uses the platform's standard operating-system runtime libraries. Native numeric
+arithmetic uses C `long double`: it offers high precision, but decimal
+comparisons and formatted numeric output can differ from the interpreter's
+.NET `decimal` behavior.
+
+From a development checkout, this PowerShell example compiles and then
+explicitly runs the fixed output path:
+
+~~~powershell
+$arcticBuild = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("arcticc-native-" + [guid]::NewGuid().ToString("N")))
+dotnet run --project ArcticC -c Release -- compile Examples/native-smoke.arcticc -o (Join-Path $arcticBuild.FullName 'native-smoke.exe')
+if ($LASTEXITCODE -eq 0) { & (Join-Path $arcticBuild.FullName 'native-smoke.exe') }
+~~~
+
+The example imports `std:math`, clamps a value, and runs a small loop. Its
+program output is:
+
+~~~text
+native clamp: 10
+native loop: 0 1 2
+~~~
+
+#### Freestanding target
+
+~~~text
+arcticc compile --target freestanding <file.arcticc> [-o <image>] [--gcc <path-to-gcc>]
+~~~
+
+This target produces a raw x86-32 Multiboot v1 kernel image. Without `-o`, its
+path is the source path with a `.bin` extension; a custom output path must also
+end in `.bin`. As with hosted compilation, the parent directory must exist and
+ArcticC refuses to replace an existing file or directory.
+
+The first freestanding profile accepts only top-level `izpisi` statements. Each
+call must have exactly one string or character literal argument. Variables,
+expressions, control flow, functions, imports, and other syntax receive an
+explicit compilation diagnostic rather than being silently omitted.
+
+The compiler asks the trusted GCC toolchain to assemble x86-32 source with
+`-m32 -x assembler`, then uses the matching GNU `objcopy` to create the raw
+image. Both tools are build-time requirements; neither is needed by the image.
+The hosted target remains the default when `--target freestanding` is absent.
+
+Use QEMU only—do not attach a physical disk, create a disk image, or write this
+image to physical media. This PowerShell example creates an isolated output
+directory and starts the emulator only if compilation succeeds:
+
+~~~powershell
+$freestandingBuild = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("arcticc-freestanding-" + [guid]::NewGuid().ToString("N")))
+$image = Join-Path $freestandingBuild.FullName 'freestanding-hello.bin'
+dotnet run --project ArcticC -c Release -- compile --target freestanding Examples/freestanding-hello.arcticc -o $image
+if ($LASTEXITCODE -eq 0) {
+    & qemu-system-i386 -machine 'pc,accel=tcg' -m 32M -nodefaults -no-user-config -display none -monitor none -serial none -nic none -debugcon stdio -device 'isa-debug-exit,iobase=0xf4,iosize=0x04' -kernel $image
+    if ($LASTEXITCODE -ne 33) { throw "Unexpected QEMU exit code: $LASTEXITCODE" }
+}
+~~~
+
+The exact emulator flags disable default devices, displays, monitors, serial
+ports, and networking; no disk is attached. `qemu-system-x86_64` may be used
+with the same arguments. Successful output is:
+
+~~~text
+Zivjo iz ArcticC
+~~~
+
+QEMU then exits with code `33`, the expected success code produced through the
+emulated debug-exit device. No test on physical hardware is required or
+recommended.
 
 ### REPL commands
 

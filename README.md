@@ -18,6 +18,7 @@ The project is in alpha. Its deliberately small language currently includes:
   non-fallthrough `switch` control flow;
 - functions, numeric math built-ins, and a bounded `sleep` built-in;
 - top-level source imports and a bundled `std:math` library;
+- native executable compilation through a trusted GCC toolchain;
 - a REPL plus commands for running and inspecting source files.
 
 See the [language reference](docs/language-reference.md) for the exact supported
@@ -112,6 +113,69 @@ Run it in an ANSI-compatible terminal at least 56 columns by 25 rows. The
 bundled `donut(20);` call ends after 20 frames; press Ctrl+C to interrupt it
 sooner.
 
+## Native compilation (development checkout)
+
+By default, the `compile` command translates a local `.arcticc` file and its
+imports into a hosted native executable. The existing `ArcticC 0.1.0-alpha`
+tool package predates this command, so use a development checkout that contains
+the native compiler.
+
+This PowerShell example keeps the generated program in a new isolated temporary
+directory and runs the known output path explicitly after compilation:
+
+~~~powershell
+$arcticBuild = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("arcticc-native-" + [guid]::NewGuid().ToString("N")))
+dotnet run --project ArcticC -c Release -- compile Examples/native-smoke.arcticc -o (Join-Path $arcticBuild.FullName 'native-smoke.exe')
+if ($LASTEXITCODE -eq 0) { & (Join-Path $arcticBuild.FullName 'native-smoke.exe') }
+~~~
+
+Expected program output:
+
+~~~text
+native clamp: 10
+native loop: 0 1 2
+~~~
+
+Compilation does not run the executable automatically.
+
+### Freestanding Multiboot image
+
+`--target freestanding` builds a raw x86-32 Multiboot v1 kernel image instead
+of a hosted executable. The first profile accepts only top-level `izpisi` calls
+whose single argument is a string or character literal; other syntax produces
+an explicit diagnostic. The default output is a `.bin` file beside the source;
+custom output names must also end in `.bin`, and existing targets are never
+overwritten.
+
+The following PowerShell example creates an isolated output directory, compiles
+only if the output does not already exist, and runs the image only after a
+successful build:
+
+~~~powershell
+$freestandingBuild = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("arcticc-freestanding-" + [guid]::NewGuid().ToString("N")))
+$image = Join-Path $freestandingBuild.FullName 'freestanding-hello.bin'
+dotnet run --project ArcticC -c Release -- compile --target freestanding Examples/freestanding-hello.arcticc -o $image
+if ($LASTEXITCODE -eq 0) {
+    & qemu-system-i386 -machine 'pc,accel=tcg' -m 32M -nodefaults -no-user-config -display none -monitor none -serial none -nic none -debugcon stdio -device 'isa-debug-exit,iobase=0xf4,iosize=0x04' -kernel $image
+    if ($LASTEXITCODE -ne 33) { throw "Unexpected QEMU exit code: $LASTEXITCODE" }
+}
+~~~
+
+Expected debug-console output:
+
+~~~text
+Zivjo iz ArcticC
+~~~
+
+Exit code `33` is the expected successful QEMU debug-exit result. The same
+arguments may be passed to `qemu-system-x86_64`. This test deliberately attaches
+no disks and disables networking; use it only in QEMU and do not write or boot
+the image on physical media.
+
+See the
+[native-compilation reference](docs/language-reference.md#native-compilation)
+for output, GCC, dependency, and numeric-behavior details.
+
 ## Command line
 
 During development, prefix each command with `dotnet run --project ArcticC --`:
@@ -122,18 +186,21 @@ During development, prefix each command with `dotnet run --project ArcticC --`:
 | `run --trace <source>` | Show the lexer/parser trace and run the source. |
 | `tokens <source>` | Print the token stream without running the program. |
 | `ast <source>` | Print the parsed representation without running the program. |
+| `compile <file> [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
+| `compile --target freestanding <file> [-o <image>] [--gcc <path>]` | Build a raw Multiboot image. |
 | `repl` | Start the interactive read-evaluate-print loop. |
 | `--help`, `-h` | Show command usage. |
 | `--version`, `-V` | Show the ArcticC version. |
 
 Running ArcticC without arguments also starts the REPL for compatibility with
 the original interface. For `run`, `--trace` may appear before or after the
-source argument.
+source argument. For `compile`, `-o`, `--gcc`, and `--target freestanding` may
+appear before or after the source file.
 
 Normal program output is written to standard output. Trace output and
 diagnostics are written to standard error. A command exits with `0` on success,
 `1` for an ArcticC language diagnostic, and `2` for invalid command usage or a
-source-file read error.
+source-file read error. Native GCC, toolchain, and output failures also use `2`.
 
 Inside the REPL, source lines are appended to a buffer. Use `run` to execute
 that buffer, `tokens`/`lexer` or `ast` to inspect it, `clear`/`reset` to empty
