@@ -4,10 +4,10 @@
 [![CodeQL](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-ArcticC is a small, experimental programming language with an interpreter and
-a native compiler written in C#. Source files use the `.arcticc` extension.
+ArcticC is a general-purpose programming language in alpha. Its interpreter
+and native compiler are written in C#. Source files use the `.arcticc` extension.
 
-The project is in alpha. Its deliberately small language currently includes:
+## Features
 
 - decimal, Boolean, string, character, and `null` values, plus mutable arrays,
   growable lists, dictionaries, and instances of user-defined types;
