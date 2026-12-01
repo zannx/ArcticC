@@ -3,7 +3,9 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 16
 VisualStudioVersion = 16.0.29409.12
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ArcticC", "ArcticC.csproj", "{1EA2542D-93DE-4E86-AF41-5BACA68F4433}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ArcticC", "ArcticC\ArcticC.csproj", "{1EA2542D-93DE-4E86-AF41-5BACA68F4433}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ArcticC.Tests", "ArcticC.Tests\ArcticC.Tests.csproj", "{14EBFB2C-6FA5-4797-BA4F-FA403C0C57D3}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -15,6 +17,10 @@ Global
 		{1EA2542D-93DE-4E86-AF41-5BACA68F4433}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{1EA2542D-93DE-4E86-AF41-5BACA68F4433}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{1EA2542D-93DE-4E86-AF41-5BACA68F4433}.Release|Any CPU.Build.0 = Release|Any CPU
+		{14EBFB2C-6FA5-4797-BA4F-FA403C0C57D3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{14EBFB2C-6FA5-4797-BA4F-FA403C0C57D3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{14EBFB2C-6FA5-4797-BA4F-FA403C0C57D3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{14EBFB2C-6FA5-4797-BA4F-FA403C0C57D3}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

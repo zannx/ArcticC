@@ -1,95 +1,607 @@
-﻿using System;
-using static ArcticC.StringCompiler.CompilerStr;
-using static ArcticC.StringCompiler.ByteArrays;
-using static ArcticC.Lexer.Lexer;
-using static ArcticC.Parser.Parser;
-using static ArcticC.Evaluator.Evaluator;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using ArcticC.Syntax;
+using RuntimeInterpreter = ArcticC.Runtime.Interpreter;
+using SyntaxLexer = ArcticC.Syntax.Lexer;
+using SyntaxParser = ArcticC.Syntax.Parser;
 
 namespace ArcticC
 {
-
     public static class Program
     {
-        public static string[][] LexeredTable;
-        public static void Main(string[] args)
-        {
-            Console.Title = "ArcticC";
+        private const int Success = 0;
+        private const int LanguageError = 1;
+        private const int UsageOrIoError = 2;
+        private const int MaxAstDisplayDepth = 64;
+        private const string FallbackVersion = "0.1.0-alpha";
 
-            //Basic variables
-            string SourceMain = "";
+        public static int Main(string[] args)
+        {
+            return Run(
+                args,
+                Console.In,
+                Console.Out,
+                Console.Error,
+                interactive: !Console.IsInputRedirected);
+        }
+
+        public static int Run(
+            string[] args,
+            TextReader input,
+            TextWriter output,
+            TextWriter error,
+            bool interactive = false)
+        {
+            if (args.Length == 0)
+            {
+                return RunRepl(input, output, error, interactive);
+            }
+
+            if (args.Any(IsHelpOption))
+            {
+                WriteHelp(output);
+                return Success;
+            }
+
+            if (args.Length == 1 && IsVersionOption(args[0]))
+            {
+                output.WriteLine($"ArcticC {GetVersion()}");
+                return Success;
+            }
+
+            var arguments = args.ToList();
+            var trace = arguments.RemoveAll(argument =>
+                string.Equals(argument, "--trace", StringComparison.OrdinalIgnoreCase)) > 0;
+
+            if (arguments.Count == 0)
+            {
+                return UsageError(error, "Missing command.");
+            }
+
+            var command = arguments[0].ToLowerInvariant();
+            if (command == "repl")
+            {
+                if (trace || arguments.Count != 1)
+                {
+                    return UsageError(error, "Usage: arcticc repl");
+                }
+
+                return RunRepl(input, output, error, interactive);
+            }
+
+            if (command != "run" && command != "tokens" && command != "ast")
+            {
+                return UsageError(error, $"Unknown command '{arguments[0]}'.");
+            }
+
+            if (trace && command != "run")
+            {
+                return UsageError(error, "The --trace option is only valid with the run command.");
+            }
+
+            if (arguments.Count != 2)
+            {
+                var traceUsage = command == "run" ? " [--trace]" : string.Empty;
+                return UsageError(error, $"Usage: arcticc {command}{traceUsage} <file|->");
+            }
+
+            return ExecuteCommand(command, arguments[1], trace, input, output, error);
+        }
+
+        private static int ExecuteCommand(
+            string command,
+            string sourceArgument,
+            bool trace,
+            TextReader input,
+            TextWriter output,
+            TextWriter error)
+        {
+            string source;
+            var sourceName = sourceArgument == "-" ? "<stdin>" : sourceArgument;
+
+            try
+            {
+                source = sourceArgument == "-"
+                    ? input.ReadToEnd()
+                    : File.ReadAllText(sourceArgument);
+            }
+            catch (Exception exception) when (exception is IOException ||
+                                              exception is UnauthorizedAccessException ||
+                                              exception is ArgumentException ||
+                                              exception is NotSupportedException)
+            {
+                WriteDiagnostic(error, sourceName, 1, 1, exception.Message);
+                return UsageOrIoError;
+            }
+
+            return command switch
+            {
+                "run" => RunSource(source, sourceName, trace, output, error),
+                "tokens" => WriteTokens(source, sourceName, output, error),
+                "ast" => WriteAst(source, sourceName, output, error),
+                _ => UsageError(error, $"Unknown command '{command}'."),
+            };
+        }
+
+        private static int RunSource(
+            string source,
+            string sourceName,
+            bool trace,
+            TextWriter output,
+            TextWriter error)
+        {
+            var stopwatch = Stopwatch.StartNew();
+
+            try
+            {
+                IReadOnlyList<Token> tokens = SyntaxLexer.Tokenize(source);
+                if (trace)
+                {
+                    error.WriteLine("trace: tokens");
+                    WriteTokenList(tokens, error);
+                }
+
+                IReadOnlyList<Statement> statements = SyntaxParser.Parse(tokens);
+                if (trace)
+                {
+                    error.WriteLine("trace: ast");
+                    WriteStatementList(statements, error);
+                }
+
+                // A fresh interpreter keeps repeated REPL executions independent.
+                var interpreter = new RuntimeInterpreter(output);
+                interpreter.Execute(statements);
+
+                stopwatch.Stop();
+                if (trace)
+                {
+                    var elapsed = stopwatch.Elapsed.TotalMilliseconds
+                        .ToString("0.###", CultureInfo.InvariantCulture);
+                    error.WriteLine($"trace: completed in {elapsed} ms");
+                }
+
+                return Success;
+            }
+            catch (LanguageException exception)
+            {
+                WriteLanguageDiagnostic(error, sourceName, exception);
+                return LanguageError;
+            }
+            catch (Exception exception)
+            {
+                WriteDiagnostic(error, sourceName, 1, 1, exception.Message);
+                return LanguageError;
+            }
+        }
+
+        private static int WriteTokens(
+            string source,
+            string sourceName,
+            TextWriter output,
+            TextWriter error)
+        {
+            try
+            {
+                WriteTokenList(SyntaxLexer.Tokenize(source), output);
+                return Success;
+            }
+            catch (LanguageException exception)
+            {
+                WriteLanguageDiagnostic(error, sourceName, exception);
+                return LanguageError;
+            }
+            catch (Exception exception)
+            {
+                WriteDiagnostic(error, sourceName, 1, 1, exception.Message);
+                return LanguageError;
+            }
+        }
+
+        private static int WriteAst(
+            string source,
+            string sourceName,
+            TextWriter output,
+            TextWriter error)
+        {
+            try
+            {
+                IReadOnlyList<Token> tokens = SyntaxLexer.Tokenize(source);
+                WriteStatementList(SyntaxParser.Parse(tokens), output);
+                return Success;
+            }
+            catch (LanguageException exception)
+            {
+                WriteLanguageDiagnostic(error, sourceName, exception);
+                return LanguageError;
+            }
+            catch (Exception exception)
+            {
+                WriteDiagnostic(error, sourceName, 1, 1, exception.Message);
+                return LanguageError;
+            }
+        }
+
+        private static void WriteTokenList(IReadOnlyList<Token> tokens, TextWriter output)
+        {
+            foreach (Token token in tokens)
+            {
+                int line = Math.Max(1, token.Span.Line);
+                int column = Math.Max(1, token.Span.Column);
+                output.WriteLine($"{line}:{column} {token.Kind} \"{Escape(token.Lexeme)}\"");
+            }
+        }
+
+        private static void WriteStatementList(
+            IReadOnlyList<Statement> statements,
+            TextWriter output)
+        {
+            if (statements.Count == 0)
+            {
+                output.WriteLine("<empty>");
+                return;
+            }
+
+            foreach (Statement statement in statements)
+            {
+                WriteStatement(statement, output, indent: 0, depth: 0);
+            }
+        }
+
+        private static void WriteStatement(
+            Statement statement,
+            TextWriter output,
+            int indent,
+            int depth)
+        {
+            if (depth >= MaxAstDisplayDepth)
+            {
+                WriteIndented(output, indent, "<maximum display depth reached>");
+                return;
+            }
+
+            switch (statement)
+            {
+                case AssignmentStatement assignment:
+                    WriteNode(output, indent, $"Assignment {assignment.Name}", assignment.Span);
+                    WriteExpression(assignment.Value, output, indent + 1, depth + 1);
+                    break;
+
+                case BlockStatement block:
+                    WriteNode(output, indent, $"Block ({block.Statements.Count} statement(s))", block.Span);
+                    foreach (Statement child in block.Statements)
+                    {
+                        WriteStatement(child, output, indent + 1, depth + 1);
+                    }
+                    break;
+
+                case IfStatement conditional:
+                    WriteNode(output, indent, "If", conditional.Span);
+                    WriteIndented(output, indent + 1, "Condition");
+                    WriteExpression(conditional.Condition, output, indent + 2, depth + 1);
+                    WriteIndented(output, indent + 1, "Then");
+                    WriteStatement(conditional.Then, output, indent + 2, depth + 1);
+                    if (conditional.Else is not null)
+                    {
+                        WriteIndented(output, indent + 1, "Else");
+                        WriteStatement(conditional.Else, output, indent + 2, depth + 1);
+                    }
+                    break;
+
+                case FunctionStatement function:
+                    WriteNode(
+                        output,
+                        indent,
+                        $"Function {function.Name}({string.Join(", ", function.Parameters)})",
+                        function.Span);
+                    WriteStatement(function.Body, output, indent + 1, depth + 1);
+                    break;
+
+                case ReturnStatement returnStatement:
+                    WriteNode(output, indent, "Return", returnStatement.Span);
+                    if (returnStatement.Value is not null)
+                    {
+                        WriteExpression(returnStatement.Value, output, indent + 1, depth + 1);
+                    }
+                    break;
+
+                case ExpressionStatement expressionStatement:
+                    WriteNode(output, indent, "ExpressionStatement", expressionStatement.Span);
+                    WriteExpression(expressionStatement.Expression, output, indent + 1, depth + 1);
+                    break;
+
+                default:
+                    WriteNode(output, indent, statement.GetType().Name, statement.Span);
+                    break;
+            }
+        }
+
+        private static void WriteExpression(
+            Expression expression,
+            TextWriter output,
+            int indent,
+            int depth)
+        {
+            if (depth >= MaxAstDisplayDepth)
+            {
+                WriteIndented(output, indent, "<maximum display depth reached>");
+                return;
+            }
+
+            switch (expression)
+            {
+                case LiteralExpression literal:
+                    WriteNode(output, indent, $"Literal {FormatLiteral(literal.Value)}", literal.Span);
+                    break;
+
+                case NameExpression name:
+                    WriteNode(output, indent, $"Name {name.Name}", name.Span);
+                    break;
+
+                case UnaryExpression unary:
+                    WriteNode(output, indent, $"Unary {unary.Operator}", unary.Span);
+                    WriteExpression(unary.Operand, output, indent + 1, depth + 1);
+                    break;
+
+                case BinaryExpression binary:
+                    WriteNode(output, indent, $"Binary {binary.Operator}", binary.Span);
+                    WriteIndented(output, indent + 1, "Left");
+                    WriteExpression(binary.Left, output, indent + 2, depth + 1);
+                    WriteIndented(output, indent + 1, "Right");
+                    WriteExpression(binary.Right, output, indent + 2, depth + 1);
+                    break;
+
+                case CallExpression call:
+                    WriteNode(output, indent, $"Call {call.Name}", call.Span);
+                    for (int index = 0; index < call.Arguments.Count; index++)
+                    {
+                        WriteIndented(output, indent + 1, $"Argument {index + 1}");
+                        WriteExpression(call.Arguments[index], output, indent + 2, depth + 1);
+                    }
+                    break;
+
+                default:
+                    WriteNode(output, indent, expression.GetType().Name, expression.Span);
+                    break;
+            }
+        }
+
+        private static int RunRepl(
+            TextReader input,
+            TextWriter output,
+            TextWriter error,
+            bool interactive)
+        {
+            var source = new StringBuilder();
+
+            if (interactive)
+            {
+                output.WriteLine($"ArcticC {GetVersion()} REPL");
+                output.WriteLine("Enter source, then type 'run'. Type 'help' for REPL commands.");
+            }
+
             while (true)
             {
-                string Input = Convert.ToString(Console.ReadLine());
-                SourceMain = SourceMain + Convert.ToString('\x20');
-
-                if (CheckBytes(CompilerString(Input.ToLower()), lexer))
+                if (interactive)
                 {
-                    try
-                    {
-                        char[] SourceMainChar = SourceMain.ToCharArray();
-
-                        //Run C# code and return result
-                        LexeredTable = LexerCheck(SourceMainChar);
-
-                        for (int i = 0; i <= LexeredTable[0].Length - 1; i++)
-                        {
-                            Console.WriteLine("(" + LexeredTable[0][i].ToString() + ", " + LexeredTable[1][i].ToString() + ")");
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Console.WriteLine("Error C#: ", e);
-                    }
+                    output.Write(source.Length == 0 ? "arcticc> " : "...> ");
+                    output.Flush();
                 }
-                else
+
+                string? line = input.ReadLine();
+                if (line is null)
                 {
-                    //try
-                    //{
-                        if (CheckBytes(CompilerString(Input.ToLower()), run))
-                        {
-                            var watch = new System.Diagnostics.Stopwatch();
-                            watch.Start();
-                            char[] SourceMainChar = SourceMain.ToCharArray();
-                            LexeredTable = LexerCheck(SourceMainChar);
-                            Console.WriteLine("LEXER");
-                            Console.WriteLine("--------------------------------------");
-                            Console.WriteLine("");
-                            for (int i = 0; i <= LexeredTable[0].Length - 1; i++)
-                            {
-                                Console.WriteLine("(" + LexeredTable[0][i].ToString() + ", " + LexeredTable[1][i].ToString() + ")");
-                            }
-                            Console.WriteLine("");
-                            string Parser = ParserCheck(LexeredTable);
-                            Console.WriteLine("PARSER");
-                            Console.WriteLine("--------------------------------------");
-                            Console.WriteLine(Parser);
-                            Console.WriteLine("");
-                            Console.WriteLine("OUTPUT");
-                            Console.WriteLine("--------------------------------------");
-                            EvaluatorVoid(Parser);
-                            Console.WriteLine("--------------------------------------");
-                            watch.Stop();
-                            Console.WriteLine("");
-                            Console.WriteLine($"Execution Time: {watch.ElapsedMilliseconds} ms");
-                        }
-                        else
-                        {
-                            if (SourceMain != "")
-                            {
-                                SourceMain = SourceMain + Input;
-                            }
-                            else
-                            {
-                                SourceMain = Input;
-                            }
-                        }
-                    //}
-                    //catch (Exception e)
-                    //{
-                    //    Console.WriteLine("Error C#: ", e);
-                    //}
+                    return Success;
                 }
+
+                string command = line.Trim();
+                if (EqualsCommand(command, "exit") || EqualsCommand(command, "quit"))
+                {
+                    return Success;
+                }
+
+                if (EqualsCommand(command, "help"))
+                {
+                    WriteReplHelp(output);
+                    continue;
+                }
+
+                if (EqualsCommand(command, "clear") || EqualsCommand(command, "reset"))
+                {
+                    source.Clear();
+                    continue;
+                }
+
+                if (EqualsCommand(command, "run"))
+                {
+                    if (EnsureReplSource(source, error))
+                    {
+                        RunSource(source.ToString(), "<repl>", trace: false, output, error);
+                    }
+
+                    continue;
+                }
+
+                if (EqualsCommand(command, "lexer") || EqualsCommand(command, "tokens"))
+                {
+                    if (EnsureReplSource(source, error))
+                    {
+                        WriteTokens(source.ToString(), "<repl>", output, error);
+                    }
+
+                    continue;
+                }
+
+                if (EqualsCommand(command, "ast"))
+                {
+                    if (EnsureReplSource(source, error))
+                    {
+                        WriteAst(source.ToString(), "<repl>", output, error);
+                    }
+
+                    continue;
+                }
+
+                source.AppendLine(line);
             }
+        }
+
+        private static bool EnsureReplSource(StringBuilder source, TextWriter error)
+        {
+            if (source.Length != 0)
+            {
+                return true;
+            }
+
+            WriteDiagnostic(error, "<repl>", 1, 1, "The source buffer is empty.");
+            return false;
+        }
+
+        private static void WriteLanguageDiagnostic(
+            TextWriter error,
+            string sourceName,
+            LanguageException exception)
+        {
+            WriteDiagnostic(
+                error,
+                sourceName,
+                Math.Max(1, exception.Span.Line),
+                Math.Max(1, exception.Span.Column),
+                exception.Message);
+        }
+
+        private static void WriteDiagnostic(
+            TextWriter error,
+            string sourceName,
+            int line,
+            int column,
+            string message)
+        {
+            error.WriteLine($"{sourceName}:{line}:{column}: error: {message}");
+        }
+
+        private static int UsageError(TextWriter error, string message)
+        {
+            error.WriteLine($"arcticc: error: {message}");
+            error.WriteLine("Try 'arcticc --help' for usage.");
+            return UsageOrIoError;
+        }
+
+        private static void WriteHelp(TextWriter output)
+        {
+            output.WriteLine("ArcticC - a small programming language");
+            output.WriteLine();
+            output.WriteLine("Usage:");
+            output.WriteLine("  arcticc run [--trace] <file|->   Run a source file (or read '-' from stdin)");
+            output.WriteLine("  arcticc tokens <file|->          Print lexer tokens");
+            output.WriteLine("  arcticc ast <file|->             Print the parsed syntax tree");
+            output.WriteLine("  arcticc repl                     Start the interactive REPL");
+            output.WriteLine("  arcticc --help                   Show this help");
+            output.WriteLine("  arcticc --version                Show the version");
+            output.WriteLine();
+            output.WriteLine("For run, --trace may appear before or after the source file.");
+            output.WriteLine("Running arcticc without arguments also starts the REPL.");
+        }
+
+        private static void WriteReplHelp(TextWriter output)
+        {
+            output.WriteLine("REPL commands:");
+            output.WriteLine("  run             Execute the buffered source with a fresh runtime");
+            output.WriteLine("  lexer, tokens   Print tokens for the buffered source");
+            output.WriteLine("  ast             Print the parsed syntax tree");
+            output.WriteLine("  clear, reset    Clear the source buffer");
+            output.WriteLine("  exit, quit      Leave the REPL");
+            output.WriteLine("All other input is appended to the source buffer.");
+        }
+
+        private static void WriteNode(
+            TextWriter output,
+            int indent,
+            string text,
+            SourceSpan span)
+        {
+            int line = Math.Max(1, span.Line);
+            int column = Math.Max(1, span.Column);
+            WriteIndented(output, indent, $"{text} @{line}:{column}");
+        }
+
+        private static void WriteIndented(TextWriter output, int indent, string text)
+        {
+            output.Write(new string(' ', indent * 2));
+            output.WriteLine(text);
+        }
+
+        private static string FormatLiteral(object? value)
+        {
+            return value switch
+            {
+                null => "null",
+                string text => $"\"{Escape(text)}\"",
+                char character => $"'{EscapeCharacter(character)}'",
+                bool boolean => boolean ? "true" : "false",
+                IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+                _ => value.ToString() ?? "null",
+            };
+        }
+
+        private static string GetVersion()
+        {
+            var attribute = typeof(Program).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+            string? version = attribute?.InformationalVersion;
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                return FallbackVersion;
+            }
+
+            int metadataSeparator = version.IndexOf('+');
+            return metadataSeparator >= 0 ? version.Substring(0, metadataSeparator) : version;
+        }
+
+        private static string Escape(string value)
+        {
+            return value
+                .Replace("\\", "\\\\")
+                .Replace("\0", "\\0")
+                .Replace("\r", "\\r")
+                .Replace("\n", "\\n")
+                .Replace("\t", "\\t")
+                .Replace("\"", "\\\"");
+        }
+
+        private static string EscapeCharacter(char value)
+        {
+            return value switch
+            {
+                '\0' => "\\0",
+                '\r' => "\\r",
+                '\n' => "\\n",
+                '\t' => "\\t",
+                '\\' => "\\\\",
+                '\'' => "\\'",
+                '"' => "\\\"",
+                _ => value.ToString(),
+            };
+        }
+
+        private static bool EqualsCommand(string input, string command)
+        {
+            return string.Equals(input, command, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsHelpOption(string argument)
+        {
+            return argument == "--help" || argument == "-h";
+        }
+
+        private static bool IsVersionOption(string argument)
+        {
+            return argument == "--version" || argument == "-V";
         }
     }
 }
