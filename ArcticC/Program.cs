@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using ArcticC.Compiler;
 using ArcticC.Syntax;
 using RuntimeInterpreter = ArcticC.Runtime.Interpreter;
 using SyntaxLexer = ArcticC.Syntax.Lexer;
@@ -55,6 +57,9 @@ namespace ArcticC
                 return Success;
             }
 
+            if (EqualsCommand(args[0], "compile"))
+                return RunCompile(args.AsSpan(1), output, error);
+
             var arguments = args.ToList();
             var trace = arguments.RemoveAll(argument =>
                 string.Equals(argument, "--trace", StringComparison.OrdinalIgnoreCase)) > 0;
@@ -92,6 +97,77 @@ namespace ArcticC
             }
 
             return ExecuteCommand(command, arguments[1], trace, input, output, error);
+        }
+
+        private static int RunCompile(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
+        {
+            const string usage = "Usage: arcticc compile <file> [--target native|freestanding] [-o <output>] [--gcc <path>]";
+            string? source = null;
+            string? destination = null;
+            string? gcc = null;
+            string? targetName = null;
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                string argument = args[i];
+                switch (argument)
+                {
+                    case "-o":
+                    case "--output":
+                        if (destination is not null || !TryReadCompileArgument(args, ref i, out destination))
+                            return UsageError(error, "Specify one output path with -o or --output.");
+                        break;
+
+                    case "--gcc":
+                        if (gcc is not null || !TryReadCompileArgument(args, ref i, out gcc))
+                            return UsageError(error, "Specify one GCC executable path with --gcc.");
+                        break;
+
+                    case "--target":
+                        if (targetName is not null || !TryReadCompileArgument(args, ref i, out targetName) ||
+                            targetName is not ("native" or "freestanding"))
+                            return UsageError(error, "Specify one compilation target: native or freestanding.");
+                        break;
+
+                    default:
+                        if (source is not null || argument.StartsWith('-') || string.IsNullOrWhiteSpace(argument))
+                            return UsageError(error, usage);
+                        source = argument;
+                        break;
+                }
+            }
+
+            if (source is null)
+                return UsageError(error, usage);
+
+            try
+            {
+                var target = targetName == "freestanding" ? CompilationTarget.Freestanding : CompilationTarget.Native;
+                string binary = NativeCompiler.Compile(source, destination, gcc, target);
+                output.WriteLine($"Compiled: {binary}");
+                return Success;
+            }
+            catch (LanguageException exception)
+            {
+                WriteLanguageDiagnostic(error, source, exception);
+                return LanguageError;
+            }
+            catch (Exception exception) when (exception is NativeCompilationException
+                or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or Win32Exception)
+            {
+                WriteDiagnostic(error, source, 1, 1, exception.Message);
+                return UsageOrIoError;
+            }
+        }
+
+        private static bool TryReadCompileArgument(ReadOnlySpan<string> args, ref int index, out string? value)
+        {
+            value = null;
+            if (index + 1 >= args.Length || string.IsNullOrWhiteSpace(args[index + 1]) || args[index + 1].StartsWith('-'))
+                return false;
+
+            value = args[++index];
+            return true;
         }
 
         private static int ExecuteCommand(
@@ -593,6 +669,7 @@ namespace ArcticC
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|->   Run a source file (or read '-' from stdin)");
+            output.WriteLine("  arcticc compile <file> [--target native|freestanding] [-o <output>] [--gcc <path>]");
             output.WriteLine("  arcticc tokens <file|->          Print lexer tokens");
             output.WriteLine("  arcticc ast <file|->             Print the parsed syntax tree");
             output.WriteLine("  arcticc repl                     Start the interactive REPL");

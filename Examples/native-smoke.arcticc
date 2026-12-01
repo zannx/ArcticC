@@ -1,0 +1,12 @@
+import "std:math";
+
+izpisi("native clamp: ");
+izpisi(clamp(12, 10, 0));
+izpisi("\n");
+
+izpisi("native loop:");
+for (index = 0; index < 3; index = index + 1) {
+    izpisi(" ");
+    izpisi(index);
+}
+izpisi("\n");

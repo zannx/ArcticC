@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="../Lib/math.arcticc" LogicalName="ArcticC.Library.math.arcticc" />
+    <EmbeddedResource Include="Compiler/NativeRuntime.c" LogicalName="ArcticC.Compiler.NativeRuntime.c" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 

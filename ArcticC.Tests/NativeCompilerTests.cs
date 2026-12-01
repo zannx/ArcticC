@@ -1,0 +1,282 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+
+namespace ArcticC.Tests;
+
+public sealed class NativeCompilerTests
+{
+    [Fact]
+    public void CompileRefusesAnExistingOutputAndPreservesIt()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("example.arcticc", """izpisi("hello");""");
+        string target = scratch.Write("existing.exe", "keep this file");
+
+        var result = Compile(source, "-o", target);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("output already exists", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("keep this file", File.ReadAllText(target));
+        Assert.Equal("""izpisi("hello");""", File.ReadAllText(source));
+        Assert.Equal(2, Directory.GetFiles(scratch.Path).Length);
+    }
+
+    [Fact]
+    public void SyntaxErrorDoesNotCreateAnExecutable()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("broken.arcticc", "value = 1");
+        string target = System.IO.Path.Combine(scratch.Path, "broken.exe");
+
+        var result = Compile(source, "-o", target);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Expected ';'", result.Error, StringComparison.Ordinal);
+        Assert.Contains($"{source}:1:10:", result.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(target));
+    }
+
+    [Fact]
+    public void CompilerFailureDoesNotCreateAnExecutable()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("example.arcticc", """izpisi("hello");""");
+        string target = System.IO.Path.Combine(scratch.Path, "example.exe");
+        string missingGcc = System.IO.Path.Combine(scratch.Path, "missing-gcc.exe");
+
+        var result = Compile(source, "-o", target, "--gcc", missingGcc);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("GCC was not found", result.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(target));
+    }
+
+    [Theory]
+    [InlineData("""izpisi(21);""", 8)]
+    [InlineData("""func main() { izpisi("Zivjo"); }""", 1)]
+    [InlineData("""import "other.arcticc";""", 1)]
+    public void FreestandingRejectsStatementsOutsideTheBootProfile(string program, int column)
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("unsupported.arcticc", program);
+        string target = System.IO.Path.Combine(scratch.Path, "unsupported.bin");
+
+        var result = Compile(source, "--target", "freestanding", "-o", target);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.StartsWith(source, result.Error, StringComparison.Ordinal);
+        Assert.StartsWith($":1:{column}:", result.Error[source.Length..], StringComparison.Ordinal);
+        Assert.Contains("freestanding", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(target));
+    }
+
+    [Fact]
+    public void FreestandingDoesNotOverwriteAnExistingImage()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("example.arcticc", """izpisi("Zivjo");""");
+        string image = scratch.Write("example.bin", "keep this image");
+
+        var result = Compile("--target", "freestanding", source);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("output already exists", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("keep this image", File.ReadAllText(image));
+        Assert.Equal(2, Directory.GetFiles(scratch.Path).Length);
+    }
+
+    [WithTestGcc]
+    public void FreestandingBuildsAValidMultibootHeader()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("hello world.arcticc", """izpisi("Zivjo iz ArcticC\n");""");
+        string imagePath = System.IO.Path.ChangeExtension(source, ".bin");
+        string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
+
+        var result = Compile("--target", "freestanding", "--gcc", gcc, source);
+
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+        byte[] image = File.ReadAllBytes(imagePath);
+        Assert.True(image.Length > 32);
+        uint magic = BinaryPrimitives.ReadUInt32LittleEndian(image);
+        uint flags = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(4));
+        uint checksum = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(8));
+        uint loadAddress = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(16));
+        uint entryAddress = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(28));
+        Assert.Equal(0x1BADB002u, magic);
+        Assert.Equal(0x10000u, flags);
+        Assert.Equal(0u, unchecked(magic + flags + checksum));
+        Assert.Equal(0x100000u, loadAddress);
+        Assert.InRange(entryAddress, loadAddress + 32, loadAddress + (uint)image.Length - 1);
+    }
+
+    [WithBootTools]
+    public async Task FreestandingBootsInQemuWithNoDisks()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("greeting.arcticc", """izpisi("Zivjo iz ArcticC\n");""");
+        string image = System.IO.Path.ChangeExtension(source, ".bin");
+        string qemu = Environment.GetEnvironmentVariable("ARCTICC_TEST_QEMU")!;
+        string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
+        var result = Compile("--target", "freestanding", "--gcc", gcc, source);
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+
+        var startInfo = new ProcessStartInfo(qemu)
+        {
+            WorkingDirectory = scratch.Path,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        // The guest is passed only the generated kernel. No block devices or network are attached.
+        foreach (string argument in new[]
+        {
+            "-machine", "pc,accel=tcg", "-m", "32M",
+            "-no-user-config", "-nodefaults", "-display", "none", "-monitor", "none",
+            "-serial", "none", "-nic", "none", "-no-reboot", "-debugcon", "stdio",
+            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-kernel", image,
+        })
+            startInfo.ArgumentList.Add(argument);
+
+        using var process = Process.Start(startInfo)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try
+        {
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            Assert.Empty(await stderr);
+            Assert.Equal(33, process.ExitCode);
+            Assert.Equal("Zivjo iz ArcticC\n", (await stdout).ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync();
+            }
+        }
+    }
+
+    [WithTestGcc]
+    public async Task CompilesAndRunsAnIsolatedNativeProgram()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("native program.arcticc", """
+            import "std:math";
+
+            func compute(scale) {
+                total = 0;
+                func add(index) { total = total + clamp(index, 0, 3) * scale; }
+                for (i = 0; i < 5; i = i + 1) {
+                    switch (i) {
+                        case 1: continue;
+                        case 4: break;
+                        default:
+                    }
+                    add(i);
+                }
+                return total;
+            }
+
+            if (false and missing()) { izpisi("wrong"); }
+            if (true or missing()) { izpisi("native:\n"); }
+            izpisi(compute(2));
+            izpisi("\0");
+            izpisi(" quote: \"");
+            """);
+        string target = System.IO.Path.Combine(scratch.Path, "native program.exe");
+        string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
+
+        var result = Compile("--gcc", gcc, source, "-o", target);
+
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+        Assert.StartsWith("Compiled: ", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("native:\n", result.Output, StringComparison.Ordinal);
+        Assert.True(File.Exists(target));
+
+        var startInfo = new ProcessStartInfo(target)
+        {
+            WorkingDirectory = scratch.Path,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        if (OperatingSystem.IsWindows())
+            startInfo.Environment["PATH"] = Environment.SystemDirectory;
+
+        using var process = Process.Start(startInfo)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            Assert.Equal(0, process.ExitCode);
+            Assert.Empty(await stderr);
+            Assert.Equal("native:\n16\0 quote: \"", (await stdout).ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync();
+            }
+        }
+    }
+
+    private static (int ExitCode, string Output, string Error) Compile(params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        int exitCode = Program.Run(["compile", ..args], TextReader.Null, output, error);
+        return (exitCode, output.ToString(), error.ToString());
+    }
+
+    private sealed class ScratchDirectory : IDisposable
+    {
+        private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("arcticc-native-tests-");
+
+        public string Path => _root.FullName;
+
+        public string Write(string name, string content)
+        {
+            string path = System.IO.Path.Combine(Path, name);
+            File.WriteAllText(path, content);
+            return path;
+        }
+
+        public void Dispose()
+        {
+            foreach (FileInfo file in _root.GetFiles())
+                file.Delete();
+            _root.Delete();
+        }
+    }
+
+    private sealed class WithTestGccAttribute : FactAttribute
+    {
+        public WithTestGccAttribute()
+        {
+            if (Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC") is not { Length: > 0 } path ||
+                !File.Exists(path))
+                Skip = "Set ARCTICC_TEST_GCC to a trusted native GCC executable to run this integration test.";
+        }
+    }
+
+    private sealed class WithBootToolsAttribute : FactAttribute
+    {
+        public WithBootToolsAttribute()
+        {
+            if (!File.Exists(Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")) ||
+                !File.Exists(Environment.GetEnvironmentVariable("ARCTICC_TEST_QEMU")))
+                Skip = "Set ARCTICC_TEST_GCC and ARCTICC_TEST_QEMU to trusted tool paths to run the diskless boot test.";
+        }
+    }
+}
