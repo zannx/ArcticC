@@ -3,7 +3,10 @@ using System.Collections.Generic;
 
 namespace ArcticC.Syntax
 {
-    public readonly record struct SourceSpan(int Line, int Column);
+    public readonly record struct SourceSpan(int Line, int Column)
+    {
+        public string? FilePath { get; init; }
+    }
 
     public sealed class LanguageException : Exception
     {
@@ -23,6 +26,10 @@ namespace ArcticC.Syntax
     public sealed record AssignmentStatement(
         string Name,
         Expression Value,
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record ImportStatement(
+        string Path,
         SourceSpan Span) : Statement(Span);
 
     public sealed record BlockStatement(

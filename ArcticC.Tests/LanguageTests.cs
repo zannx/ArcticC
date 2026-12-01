@@ -20,6 +20,8 @@ public sealed class LanguageTests
     [InlineData("x = 1; func step(x) { x = x + 1; return x; } izpisi(step(8)); izpisi(x);", "91")]
     [InlineData("x = 1; func step() { x = x + 1; } step(); izpisi(x);", "2")]
     [InlineData("func f(a, b) { if (true) { return a - b; } izpisi(\"unreachable\"); } izpisi(f(9, 2));", "7")]
+    [InlineData("a = 9; func f(a, b) { return a * 10 + b; } izpisi(f(1, a));", "19")]
+    [InlineData("func trace(x) { izpisi(x); return x; } func difference(a, b) { return a - b; } izpisi(difference(trace(8), trace(3)));", "835")]
     public void EvaluatesProgram(string source, string expected) =>
         Assert.Equal(expected, Run(source));
 
@@ -38,6 +40,7 @@ public sealed class LanguageTests
     [InlineData("izpisi(missing);", "Unknown variable 'missing'")]
     [InlineData("missing();", "Unknown function 'missing'")]
     [InlineData("func f(x) {} f();", "expects 1 argument")]
+    [InlineData("func f(x) {} f(1, 2);", "expects 1 argument(s), got 2")]
     [InlineData("func f() { hidden = 1; } f(); izpisi(hidden);", "Unknown variable 'hidden'")]
     [InlineData("izpisi(1 / 0);", "Cannot divide by zero")]
     [InlineData("if (1) {}", "must be a boolean")]
@@ -90,6 +93,8 @@ public sealed class LanguageTests
 
     [Theory]
     [InlineData("hello.arcticc", "Hello, world!\n")]
+    [InlineData("function-arguments.arcticc", "Zvezek: 18.3 EUR\nPisalo: 4.88 EUR\n")]
+    [InlineData("math-library.arcticc", "clamp(12, 10, 0) = 10\nlerp(10, 20, 0.25) = 12.50\nsin(90 degrees) = 1\n")]
     [InlineData("fibonacci.arcticc", "0 1 1 2 3 5 8 13 21 34 \n")]
     [InlineData("Example0.arcticc", "Pain has a value of: 2\nPain has a value of: 3\nPain has a value of: 4\nThe end!\nVariable Stevilo has a value of: -3\nHM is equals to: 6")]
     [InlineData("kite.arcticc", "   *\n  ***\n *****\n*******\n*******\n *****\n  ***\n   *\n")]

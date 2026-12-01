@@ -7,12 +7,17 @@ namespace ArcticC.Syntax
     {
         public static IReadOnlyList<Token> Tokenize(string source)
         {
+            return Tokenize(source, filePath: null);
+        }
+
+        public static IReadOnlyList<Token> Tokenize(string source, string? filePath)
+        {
             if (source is null)
             {
                 throw new ArgumentNullException(nameof(source));
             }
 
-            return new Scanner(source).Tokenize();
+            return new Scanner(source, filePath).Tokenize();
         }
 
         internal static char DecodeEscape(char escape, SourceSpan span)
@@ -45,6 +50,7 @@ namespace ArcticC.Syntax
                     ["default"] = TokenKind.Default,
                     ["break"] = TokenKind.Break,
                     ["continue"] = TokenKind.Continue,
+                    ["import"] = TokenKind.Import,
                     ["func"] = TokenKind.Func,
                     ["return"] = TokenKind.Return,
                     ["true"] = TokenKind.True,
@@ -57,14 +63,16 @@ namespace ArcticC.Syntax
                 };
 
             private readonly string _source;
+            private readonly string? _filePath;
             private readonly List<Token> _tokens = new List<Token>();
             private int _index;
             private int _line = 1;
             private int _column = 1;
 
-            public Scanner(string source)
+            public Scanner(string source, string? filePath)
             {
                 _source = source;
+                _filePath = filePath;
             }
 
             public IReadOnlyList<Token> Tokenize()
@@ -197,7 +205,10 @@ namespace ArcticC.Syntax
 
             private char Current => _source[_index];
 
-            private SourceSpan CurrentSpan => new SourceSpan(_line, _column);
+            private SourceSpan CurrentSpan => new SourceSpan(_line, _column)
+            {
+                FilePath = _filePath
+            };
 
             private char Peek(int offset)
             {

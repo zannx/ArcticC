@@ -57,6 +57,12 @@ namespace ArcticC.Syntax
                         continue;
                     }
 
+                    if (Match(TokenKind.Import))
+                    {
+                        statements.Add(ParseImport(Previous));
+                        continue;
+                    }
+
                     statements.Add(ParseStatement());
                 }
 
@@ -65,6 +71,13 @@ namespace ArcticC.Syntax
 
             private Statement ParseStatement()
             {
+                if (Match(TokenKind.Import))
+                {
+                    throw new LanguageException(
+                        Previous.Span,
+                        "Import statements are only valid at the top level.");
+                }
+
                 if (Match(TokenKind.If))
                 {
                     return ParseIf(Previous);
@@ -116,6 +129,23 @@ namespace ArcticC.Syntax
                 }
 
                 return ParseExpressionStatement();
+            }
+
+            private ImportStatement ParseImport(Token importToken)
+            {
+                var pathToken = Expect(
+                    TokenKind.String,
+                    "Expected a string literal after 'import'.");
+                var path = DecodeQuotedLiteral(pathToken);
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    throw new LanguageException(
+                        pathToken.Span,
+                        "Import path cannot be empty or whitespace.");
+                }
+
+                Expect(TokenKind.Semicolon, "Expected ';' after import statement.");
+                return new ImportStatement(path, importToken.Span);
             }
 
             private AssignmentStatement ParseAssignment(bool requireSemicolon = true)

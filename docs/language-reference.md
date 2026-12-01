@@ -29,6 +29,38 @@ characters is ignored and may span lines; comments do not nest:
 answer = 42;
 ~~~
 
+## Imports
+
+Imports are allowed only at the top level of a source file. Before execution,
+the loader resolves them and expands their statements at each import location:
+
+~~~arcticc
+import "std:math";
+import "./other.arcticc";
+~~~
+
+`std:math` is the bundled math library described below and is the only
+supported `std:` alias. Other `std:` names are diagnostics. Its ArcticC source
+is embedded in the executable and .NET tool package, so it does not depend on a
+`Lib` directory beside the installed program. A bundled standard-library module
+cannot itself import a local filesystem path.
+
+Other import strings are filesystem paths to ArcticC source; local module
+filenames should use the `.arcticc` extension. Relative paths are resolved from
+the directory containing the importing file; absolute paths are accepted.
+Source read from standard input and code entered in the REPL resolve relative
+imports from the process's current working directory. The path must be a
+nonempty, non-whitespace string literal and supports the usual string escapes.
+
+Imported statements use the same scope as the importer and imports do not
+create namespaces. The expanded statements execute in source order at the
+location of the `import`, so declarations, assignments, and output behave as
+if written there. Each normalized local path or standard module is loaded at
+most once during a run. A circular import is a language diagnostic.
+
+The `run` command resolves and executes imports. `tokens` and `ast` inspect only
+the requested source and do not load imported files.
+
 ## Values and literals
 
 ArcticC has five source-level value kinds.
@@ -271,9 +303,16 @@ result = twice(21);
 izpisi(result);
 ~~~
 
-Arguments are expressions. A function call creates fresh locals for its
-parameters. `return expression;` returns a value; `return;` returns no value.
-Reaching the closing brace without a return also returns no value.
+Parameters and arguments are positional, comma-separated lists. A call must
+provide exactly as many arguments as the function declares parameters. Each
+argument may be any expression, including another function call; arguments are
+evaluated left to right in the caller's scope, then bound by position to fresh
+callee-local parameter variables. A function can therefore forward a parameter
+or other value directly in another call. See the
+[function-arguments example](../Examples/function-arguments.arcticc).
+
+`return expression;` returns a value; `return;` returns no value. Reaching the
+closing brace without a return also returns no value.
 
 A function declaration becomes available when execution reaches it. Calling a
 function before its declaration has executed is therefore an error. Using
@@ -334,6 +373,32 @@ inclusive. Fractions, negative values, larger delays, and non-decimal values
 are runtime diagnostics. Its valueless result behaves like `return;`, including
 printing as an empty string if passed to `izpisi`.
 
+## Bundled math library
+
+Use the top-level statement `import "std:math";` to load these case-sensitive
+functions, which are implemented in ArcticC itself:
+
+| Function | Behavior |
+| --- | --- |
+| `min(a, b)` | Return the smaller decimal. |
+| `max(a, b)` | Return the larger decimal. |
+| `clamp(value, low, high)` | Limit `value` to the inclusive bounds. |
+| `lerp(start, end, amount)` | Linear interpolation or extrapolation. |
+| `pi()` | Return the decimal value of pi. |
+| `toRadians(degrees)` | Convert degrees to radians. |
+| `toDegrees(radians)` | Convert radians to degrees. |
+
+`clamp` normalizes reversed bounds with `min` and `max`, so
+`clamp(12, 10, 0)` returns `10`. `lerp` does not restrict `amount` to the range
+from `0` through `1`; values outside it extrapolate. The library follows the
+same decimal argument and arithmetic rules as the rest of ArcticC.
+
+Run the complete example with:
+
+~~~console
+dotnet run --project ArcticC -c Release -- run Examples/math-library.arcticc
+~~~
+
 ## Animated donut example
 
 The original ArcticC program in `Examples/donut.arcticc` exercises `while`,
@@ -354,7 +419,9 @@ The following EBNF summarizes the supported syntax. `identifier` and literal
 lexing follow the rules described above.
 
 ~~~ebnf
-program              = { statement } ;
+program              = { import-statement | statement } ;
+
+import-statement     = "import", string, ";" ;
 
 statement            = assignment
                      | function-declaration
@@ -480,7 +547,7 @@ End-of-file also leaves the REPL successfully.
 
 ## Deliberate limitations
 
-Version 0.1.0-alpha does not define imports, arrays, user-defined types,
-implicit conversions, string concatenation, or fallthrough between `switch`
+Version 0.1.0-alpha does not define arrays, user-defined types, implicit
+conversions, string concatenation, namespaces, or fallthrough between `switch`
 arms. A word recognized by an older lexer is not part of the language unless
 it appears in this reference.

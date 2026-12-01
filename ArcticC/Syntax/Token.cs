@@ -18,6 +18,7 @@ namespace ArcticC.Syntax
         Default,
         Break,
         Continue,
+        Import,
         Func,
         Return,
         Null,

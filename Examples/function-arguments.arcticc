@@ -1,0 +1,20 @@
+° Pass several arguments and forward them to other functions. °
+
+func znesek(cena, kolicina) {
+    return cena * kolicina;
+}
+
+func zDDV(osnova, stopnja) {
+    return osnova + osnova * stopnja / 100;
+}
+
+func racun(ime, cena, kolicina, stopnja) {
+    skupaj = zDDV(znesek(cena, kolicina), stopnja);
+    izpisi(ime);
+    izpisi(": ");
+    izpisi(skupaj);
+    izpisi(" EUR\n");
+}
+
+racun("Zvezek", 5, 3, 22);
+racun("Pisalo", 2, 2, 22);

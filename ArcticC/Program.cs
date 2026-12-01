@@ -103,13 +103,14 @@ namespace ArcticC
             TextWriter error)
         {
             string source;
-            var sourceName = sourceArgument == "-" ? "<stdin>" : sourceArgument;
+            string? sourcePath = sourceArgument == "-" ? null : sourceArgument;
+            string sourceName = sourcePath ?? "<stdin>";
 
             try
             {
-                source = sourceArgument == "-"
+                source = sourcePath is null
                     ? input.ReadToEnd()
-                    : File.ReadAllText(sourceArgument);
+                    : File.ReadAllText(sourcePath);
             }
             catch (Exception exception) when (exception is IOException ||
                                               exception is UnauthorizedAccessException ||
@@ -122,7 +123,7 @@ namespace ArcticC
 
             return command switch
             {
-                "run" => RunSource(source, sourceName, trace, output, error),
+                "run" => RunSource(source, sourceName, trace, output, error, sourcePath),
                 "tokens" => WriteTokens(source, sourceName, output, error),
                 "ast" => WriteAst(source, sourceName, output, error),
                 _ => UsageError(error, $"Unknown command '{command}'."),
@@ -134,7 +135,8 @@ namespace ArcticC
             string sourceName,
             bool trace,
             TextWriter output,
-            TextWriter error)
+            TextWriter error,
+            string? sourcePath = null)
         {
             var stopwatch = Stopwatch.StartNew();
 
@@ -156,7 +158,7 @@ namespace ArcticC
 
                 // A fresh interpreter keeps repeated REPL executions independent.
                 var interpreter = new RuntimeInterpreter(output);
-                interpreter.Execute(statements);
+                interpreter.Execute(statements, sourcePath);
 
                 stopwatch.Stop();
                 if (trace)
@@ -267,6 +269,10 @@ namespace ArcticC
 
             switch (statement)
             {
+                case ImportStatement import:
+                    WriteNode(output, indent, $"Import \"{Escape(import.Path)}\"", import.Span);
+                    break;
+
                 case AssignmentStatement assignment:
                     WriteNode(output, indent, $"Assignment {assignment.Name}", assignment.Span);
                     WriteExpression(assignment.Value, output, indent + 1, depth + 1);
@@ -558,7 +564,7 @@ namespace ArcticC
         {
             WriteDiagnostic(
                 error,
-                sourceName,
+                exception.Span.FilePath ?? sourceName,
                 Math.Max(1, exception.Span.Line),
                 Math.Max(1, exception.Span.Column),
                 exception.Message);

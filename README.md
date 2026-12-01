@@ -17,6 +17,7 @@ The project is in alpha. Its deliberately small language currently includes:
 - `if`/`else if`/`else`, `while`/`for` with `break` and `continue`, and
   non-fallthrough `switch` control flow;
 - functions, numeric math built-ins, and a bounded `sleep` built-in;
+- top-level source imports and a bundled `std:math` library;
 - a REPL plus commands for running and inspecting source files.
 
 See the [language reference](docs/language-reference.md) for the exact supported
@@ -75,6 +76,27 @@ switch: two
 logic: ready, exclusive, clear
 optional: null
 ~~~
+
+## Bundled math library
+
+Import `std:math` to use ArcticC functions such as `clamp`, `lerp`, and angle
+conversion without installing another file. The library is bundled in both the
+application and .NET tool package:
+
+~~~console
+dotnet run --project ArcticC -c Release -- run Examples/math-library.arcticc
+~~~
+
+Expected output:
+
+~~~text
+clamp(12, 10, 0) = 10
+lerp(10, 20, 0.25) = 12.50
+sin(90 degrees) = 1
+~~~
+
+See the [language reference](docs/language-reference.md#bundled-math-library)
+for the complete API and import behavior.
 
 ## Animated ASCII donut
 
@@ -154,6 +176,7 @@ The main directories are:
 - `ArcticC/` — interpreter and command-line application;
 - `ArcticC.Tests/` — lexer, parser, evaluator, and CLI tests;
 - `Examples/` — runnable `.arcticc` programs;
+- `Lib/` — standard-library sources embedded in the application and package;
 - `docs/` — language documentation.
 
 CI runs the build and test suite on Windows and Linux. It also verifies that the
@@ -162,9 +185,9 @@ local .NET tool package can be created and launched.
 ## Current limits
 
 ArcticC intentionally exposes only the syntax documented in the language
-reference. In particular, it does not currently implement imports, arrays,
-user-defined types, implicit conversions, string concatenation, or fallthrough
-between `switch` arms.
+reference. In particular, it does not currently implement arrays, user-defined
+types, implicit conversions, string concatenation, or fallthrough between
+`switch` arms. Imports share the current scope rather than creating namespaces.
 
 ## License
 

@@ -8,9 +8,12 @@ public sealed class Interpreter(TextWriter output)
     private const int MaxCallDepth = 256;
     private const int MaxExecutionDepth = 768;
 
-    public void Execute(IReadOnlyList<Statement> program)
+    public void Execute(IReadOnlyList<Statement> program) => Execute(program, entryPath: null);
+
+    public void Execute(IReadOnlyList<Statement> program, string? entryPath)
     {
-        ControlFlow result = ExecuteStatements(program, new Scope(), callDepth: 0, depth: 0);
+        IReadOnlyList<Statement> expanded = ModuleLoader.Expand(program, entryPath);
+        ControlFlow result = ExecuteStatements(expanded, new Scope(), callDepth: 0, depth: 0);
         CheckUnconsumedJump(result);
     }
 
