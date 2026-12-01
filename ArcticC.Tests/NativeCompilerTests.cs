@@ -200,12 +200,110 @@ public sealed class NativeCompilerTests
         Assert.DoesNotContain("native:\n", result.Output, StringComparison.Ordinal);
         Assert.True(File.Exists(target));
 
+        var execution = await RunNative(target, scratch.Path);
+        Assert.Equal(0, execution.ExitCode);
+        Assert.Empty(execution.Error);
+        Assert.Equal("native:\n16\0 quote: \"", execution.Output);
+    }
+
+    [WithTestGcc]
+    public async Task CompilesAndRunsLanguageFeaturesExample()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = Path.Combine(AppContext.BaseDirectory, "Examples", "language-features.arcticc");
+        string target = Path.Combine(scratch.Path, "language-features.exe");
+        string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
+
+        var result = Compile("--gcc", gcc, source, "-o", target);
+
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+
+        var execution = await RunNative(target, scratch.Path);
+        Assert.Equal(0, execution.ExitCode);
+        Assert.Empty(execution.Error);
+        Assert.Equal("Tocki: 2\nA: 1, 5\nB: 7, 3\n", execution.Output);
+    }
+
+    [WithTestGcc]
+    public async Task NativeNamespacesShareStateAndFallthroughSkipsTheNextLabel()
+    {
+        using var scratch = new ScratchDirectory();
+        scratch.Write("counter.arcticc", """
+            count = 0;
+            func next() { count = count + 1; return count; }
+            type Counter { value; }
+            """);
+        string source = scratch.Write("features.arcticc", """
+            count = 100;
+            import "./counter.arcticc" as one;
+            import "counter.arcticc" as two;
+            import "counter.arcticc" as one;
+            value = two.Counter(one.next() + two.next());
+            values = [value];
+            values[0].value = values[0].value * "+2.";
+            switch (one.count) {
+                case 2:
+                    while (true) { fallthrough; }
+                case missing():
+                    izpisi((one == two) + "\0" + 'Ž' + ":" + values[0].value + ":" + count);
+            }
+            """);
+        string target = Path.Combine(scratch.Path, "features.exe");
+        string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
+
+        var result = Compile("--gcc", gcc, source, "-o", target);
+
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+
+        var execution = await RunNative(target, scratch.Path);
+        Assert.Equal(0, execution.ExitCode);
+        Assert.Empty(execution.Error);
+        Assert.Equal("true\0Ž:6:100", execution.Output);
+    }
+
+    [WithTestGcc]
+    public async Task NativeErrorsDoNotRunUnreachedExpressions()
+    {
+        using var scratch = new ScratchDirectory();
+        scratch.Write("noisy.arcticc", """izpisi("wrong");""");
+        string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
+
+        var cases = new[]
+        {
+            ("index", """items = []; items[0] = izpisi("wrong");"""),
+            ("missing", """import "std:math" as math; math.missing(izpisi("wrong"));"""),
+            ("alias", """module = 0; import "noisy.arcticc" as module;"""),
+        };
+
+        for (int index = 0; index < cases.Length; index++)
+        {
+            var (diagnostic, program) = cases[index];
+            string source = scratch.Write($"error-{index}.arcticc", program);
+            string target = Path.Combine(scratch.Path, $"error-{index}.exe");
+            var result = Compile("--gcc", gcc, source, "-o", target);
+            Assert.Empty(result.Error);
+            Assert.Equal(0, result.ExitCode);
+
+            var execution = await RunNative(target, scratch.Path);
+            Assert.Equal(1, execution.ExitCode);
+            Assert.Empty(execution.Output);
+            Assert.Contains(diagnostic, execution.Error, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunNative(
+        string target, string workingDirectory)
+    {
         var startInfo = new ProcessStartInfo(target)
         {
-            WorkingDirectory = scratch.Path,
+            WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+            StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
         if (OperatingSystem.IsWindows())
             startInfo.Environment["PATH"] = Environment.SystemDirectory;
@@ -217,9 +315,7 @@ public sealed class NativeCompilerTests
             var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
             var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
-            Assert.Equal(0, process.ExitCode);
-            Assert.Empty(await stderr);
-            Assert.Equal("native:\n16\0 quote: \"", (await stdout).ReplaceLineEndings("\n"));
+            return (process.ExitCode, (await stdout).ReplaceLineEndings("\n"), await stderr);
         }
         finally
         {

@@ -1,8 +1,8 @@
 # ArcticC language reference
 
-This document describes the language implemented by ArcticC 0.1.0-alpha.
-ArcticC is experimental; syntax not listed here should be treated as
-unsupported.
+This document describes the current development version of ArcticC. The
+interpreter and hosted GCC target support the language below. The freestanding
+target has its own [boot profile](#freestanding-target).
 
 ## Source text
 
@@ -31,12 +31,14 @@ answer = 42;
 
 ## Imports
 
-Imports are allowed only at the top level of a source file. Before execution,
-the loader resolves them and expands their statements at each import location:
+Imports are allowed only at the top level of a source file. The loader
+resolves them before execution. Use `as` to bind a module namespace.
 
 ~~~arcticc
-import "std:math";
+import "std:math" as math;
 import "./other.arcticc";
+
+izpisi(math.clamp(12, 0, 10));
 ~~~
 
 `std:math` is the bundled math library described below and is the only
@@ -52,26 +54,37 @@ Source read from standard input and code entered in the REPL resolve relative
 imports from the process's current working directory. The path must be a
 nonempty, non-whitespace string literal and supports the usual string escapes.
 
-Imported statements use the same scope as the importer and imports do not
-create namespaces. The expanded statements execute in source order at the
-location of the `import`, so declarations, assignments, and output behave as
-if written there. Each normalized local path or standard module is loaded at
-most once during a run. A circular import is a language diagnostic.
+An import with `as` executes the imported file in its own scope. Access module
+variables, functions, types, and nested aliases with `alias.name`. Module
+functions can update their own state. The caller can read namespace members
+and mutate an array or instance obtained from one, while direct assignment to
+a namespace member is an error. Multiple aliases for the same resolved module
+share one initialized instance during a run. Repeating the same binding is
+allowed. An alias cannot replace a different variable binding in the same
+scope.
+
+An import without `as` executes the imported statements in the importer's
+scope in source order, as if written at the import site. Repeating such an
+import within the same scope executes its body once. A circular import is a
+language diagnostic.
 
 The `run` command resolves and executes imports. `tokens` and `ast` inspect only
 the requested source and do not load imported files.
 
 ## Values and literals
 
-ArcticC has five source-level value kinds.
+ArcticC supports the following value kinds.
 
 | Type | Examples | Notes |
 | --- | --- | --- |
-| Decimal | `0`, `42`, `3.14` | Uses .NET `decimal` and `.` as the separator. |
+| Decimal | `0`, `42`, `3.14` | Uses `.` as the separator. The hosted target uses C `long double` for calculations. |
 | Boolean | `true`, `false` | Conditions require an actual Boolean value. |
 | String | `"ArcticC"`, `"line\n"` | A sequence of characters. |
 | Character | `'A'`, `'\n'` | Exactly one character after escape processing. |
 | Null | `null` | The single no-value value. |
+| Array | `[1, "two", true]`, `[]` | Fixed-length, mutable sequence. |
+| Instance | `Point(1, 2)` | Mutable fields defined by a `type` declaration. |
+| Module namespace | `math` after `import "std:math" as math;` | Provides access to the module's named members. |
 
 Numeric values and output are culture-invariant. ArcticC uses lowercase
 `true` and `false` when printing Boolean values.
@@ -93,6 +106,41 @@ String and character literals support these escapes:
 executes `return;` produces the same value as `null`; `return null;` is also
 valid. `null == null` is `true`, and `izpisi(null)` prints an empty string.
 `null` is not a Boolean and is therefore invalid as a condition.
+
+### Arrays
+
+Array literals evaluate their elements from left to right. Elements can hold
+values of any kind, including other arrays. Integer indices start at zero.
+`len(array)` returns the number of elements. An index must be a whole number
+in range. Even a numeric string such as `"0"` is invalid as an index.
+
+~~~arcticc
+students = ["Ana", "Jan"];
+students[1] = "Maja";
+izpisi(students[0] + ", " + students[1] + "\n");
+izpisi(len(students));
+~~~
+
+Assigning an array to another variable or passing it to a function shares the
+same array. Updating an element is visible through either reference.
+
+### User-defined types
+
+Declare a type with `type` and a list of unique field names. Call the type by
+name with exactly one positional argument per field, in declaration order.
+The declaration must execute before the constructor is called.
+
+~~~arcticc
+type Point { x; y; }
+point = Point(2, 4);
+point.y = 5;
+izpisi(point.x + ", " + point.y);
+~~~
+
+`instance.field` reads a field, and `instance.field = expression;` updates an
+existing field. An undeclared field produces a diagnostic. Like arrays,
+instances are shared when assigned to another variable or passed to a
+function. Types and functions share the same callable-name scope.
 
 ## Variables and assignment
 
@@ -137,15 +185,22 @@ izpisi(total);
 
 ### Arithmetic
 
-`+`, `-`, `*`, `/`, and `%` operate on decimals. `%` returns the decimal
-remainder. Unary `+` and `-` also require a decimal. ArcticC does not implicitly
-convert strings, characters, or Booleans to numbers.
+`+` adds numbers when both operands are numeric. If either operand is a
+string, `+` formats both operands as text and concatenates them. It formats
+values like `izpisi`, with lower-case Booleans and an empty string for `null`.
+Compound values display as `<array>`, `<TypeName>`, or `<module>`.
+
+`-`, `*`, `/`, `%`, unary `+` and `-`, and ordered comparisons accept numbers
+and implicitly convert decimal strings. The string may start with `+` or `-`
+and may contain one decimal point. It must include at least one ASCII digit.
+Whitespace, exponent notation, and thousands separators are invalid. `%`
+returns the remainder. Characters and Booleans are not converted to numbers.
 
 Operators are evaluated with the following precedence, from highest to lowest:
 
 | Precedence | Operators | Associativity |
 | --- | --- | --- |
-| 1 | Parentheses, function calls | — |
+| 1 | Parentheses, calls, array indexing, member access | Left for postfix operations |
 | 2 | Unary `+`, `-`, `!`, `not` | Right |
 | 3 | `*`, `/`, `%` | Left |
 | 4 | Binary `+`, `-` | Left |
@@ -163,17 +218,17 @@ second = (2 + 3) * 4;
 negative = -(second / 2);
 ~~~
 
-Division or remainder by zero, arithmetic applied to non-decimal values, and
-numeric overflow are runtime diagnostics.
+Division or remainder by zero, invalid numeric operands, and numeric overflow
+are runtime diagnostics.
 
 ### Comparison and equality
 
-`<`, `<=`, `>`, and `>=` compare decimal values. Their operands must both be
-decimals; ArcticC does not order strings, characters, or Booleans.
+`<`, `<=`, `>`, and `>=` compare numeric values using the same numeric
+conversions as subtraction. For example, `"10" > "2"` is `true`.
 
-`==` and `!=` compare values of the same type by value. Values of different
-types compare unequal rather than being converted, so `==` produces `false`
-and `!=` produces `true`:
+`==` and `!=` compare scalar values of the same type by value. Arrays,
+instances, and module namespaces compare by identity. Equality uses the
+original types, so `4 == "4"` is `false`.
 
 ~~~arcticc
 same = 2 + 2 == 4;       ° true °
@@ -279,16 +334,16 @@ switch (status) {
 }
 ~~~
 
-There is no fallthrough: execution stops at the next `case`, `default`, or the
-closing brace, so `break;` at the end of an arm is optional. An explicit
-`break;` exits the switch immediately. Adjacent labels still form separate
-arms; an empty `case` does not share the following arm's statements.
+An arm ends at the next label or the closing brace. `break;` exits the switch
+immediately. `fallthrough;` leaves the current arm and starts the next arm in
+source order without evaluating its label. In the final arm it exits the
+switch. It can appear in a loop or conditional inside a switch and applies to
+the nearest enclosing switch in the same function.
 
 At most one `default` arm is allowed. It is optional, may appear anywhere, and
-runs only if no `case` matches, regardless of its position. A `continue;`
-inside a switch nested in a loop continues that loop because `switch` itself is
-not a continuation target. A switch body must contain at least one `case` or
-`default` arm.
+is the initial arm when no `case` matches. A `continue;` inside a switch nested
+in a loop continues that loop. A switch body must contain at least one `case`
+or `default` arm.
 
 ## Functions
 
@@ -347,7 +402,7 @@ izpisi("second line\n");
 Use `\n` when a newline is required. It always represents LF, independently of
 the host operating system.
 
-## Math and timing built-ins
+## Math, timing, and array built-ins
 
 ArcticC provides these runtime functions:
 
@@ -360,13 +415,13 @@ ArcticC provides these runtime functions:
 | `sqrt(x)` | Square root of nonnegative decimal `x`. |
 | `pow(x, y)` | Decimal `x` raised to decimal power `y`. |
 | `sleep(ms)` | Wait for `ms` milliseconds and return no value. |
+| `len(array)` | Number of elements in `array`. |
 
-The math functions require the shown number of .NET `decimal` arguments and
-return a .NET `decimal`. Trigonometric calculations use `System.Math` through
-`double`, treat angles as radians, require a finite intermediate result, and
-convert the result back to decimal. Invalid domains, non-finite results, and
-conversion or numeric overflow produce runtime diagnostics rather than a
-value.
+The math functions require the shown number of numeric arguments and apply
+the arithmetic rules for numeric strings. They return a number. The
+interpreter uses `System.Math` and `double` for trigonometry, measures angles
+in radians, and converts finite results back to decimal. Invalid domains,
+non-finite results, and numeric overflow produce runtime diagnostics.
 
 `sleep` requires one nonnegative whole-number decimal from `0` through `60000`
 inclusive. Fractions, negative values, larger delays, and non-decimal values
@@ -376,7 +431,8 @@ printing as an empty string if passed to `izpisi`.
 ## Bundled math library
 
 Use the top-level statement `import "std:math";` to load these case-sensitive
-functions, which are implemented in ArcticC itself:
+functions, which are implemented in ArcticC itself. With `import "std:math"
+as math;`, call them through the alias, for example `math.clamp(12, 0, 10)`.
 
 | Function | Behavior |
 | --- | --- |
@@ -421,27 +477,32 @@ lexing follow the rules described above.
 ~~~ebnf
 program              = { import-statement | statement } ;
 
-import-statement     = "import", string, ";" ;
+import-statement     = "import", string, [ "as", identifier ], ";" ;
 
 statement            = assignment
                      | function-declaration
+                     | type-declaration
                      | if-statement
                      | while-statement
                      | for-statement
                      | switch-statement
                      | break-statement
                      | continue-statement
+                     | fallthrough-statement
                      | return-statement
                      | block
                      | expression-statement
                      | empty-statement ;
 
 assignment           = assignment-expression, ";" ;
-assignment-expression = identifier, "=", expression ;
+assignment-expression = assignment-target, "=", expression ;
+assignment-target     = identifier | index-access | member-access ;
 
 function-declaration = "func", identifier, "(",
                        [ parameter-list ], ")", block ;
 parameter-list       = identifier, { ",", identifier } ;
+
+type-declaration     = "type", identifier, "{", { identifier, ";" }, "}" ;
 
 if-statement         = "if", "(", expression, ")", block,
                        [ "else", ( if-statement | block ) ] ;
@@ -458,6 +519,7 @@ switch-arm           = ( ( "case", expression ) | "default" ), ":",
 
 break-statement      = "break", ";" ;
 continue-statement   = "continue", ";" ;
+fallthrough-statement = "fallthrough", ";" ;
 
 return-statement     = "return", [ expression ], ";" ;
 expression-statement = expression, ";" ;
@@ -478,13 +540,19 @@ additive             = multiplicative,
                        { ( "+" | "-" ), multiplicative } ;
 multiplicative       = unary, { ( "*" | "/" | "%" ), unary } ;
 unary                = ( "+" | "-" | "!" | "not" ), unary
-                     | primary ;
+                     | postfix ;
+postfix              = primary, { index-suffix | member-suffix } ;
 primary              = literal
-                     | call
+                     | identifier, call-suffix
                      | identifier
+                     | "[", [ argument-list ], "]"
                      | "(", expression, ")" ;
 
-call                 = identifier, "(", [ argument-list ], ")" ;
+index-access         = postfix, index-suffix ;
+member-access        = postfix, ".", identifier ;
+index-suffix         = "[", expression, "]" ;
+member-suffix        = ".", identifier, [ call-suffix ] ;
+call-suffix          = "(", [ argument-list ], ")" ;
 argument-list        = expression, { ",", expression } ;
 
 literal              = decimal
@@ -574,6 +642,10 @@ arithmetic uses C `long double`: it offers high precision, but decimal
 comparisons and formatted numeric output can differ from the interpreter's
 .NET `decimal` behavior.
 
+Native concatenation, array literals, and type constructors allocate memory
+that the runtime releases at program exit. Frequent allocation in a
+long-running loop can therefore increase the program's memory use.
+
 From a development checkout, this PowerShell example compiles and then
 explicitly runs the fixed output path:
 
@@ -652,10 +724,3 @@ Source lines entered in the REPL are appended to a buffer:
 | `exit`, `quit` | Leave the REPL. |
 
 End-of-file also leaves the REPL successfully.
-
-## Deliberate limitations
-
-Version 0.1.0-alpha does not define arrays, user-defined types, implicit
-conversions, string concatenation, namespaces, or fallthrough between `switch`
-arms. A word recognized by an older lexer is not part of the language unless
-it appears in this reference.

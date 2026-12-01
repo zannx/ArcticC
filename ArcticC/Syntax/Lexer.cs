@@ -50,7 +50,10 @@ namespace ArcticC.Syntax
                     ["default"] = TokenKind.Default,
                     ["break"] = TokenKind.Break,
                     ["continue"] = TokenKind.Continue,
+                    ["fallthrough"] = TokenKind.Fallthrough,
                     ["import"] = TokenKind.Import,
+                    ["as"] = TokenKind.As,
+                    ["type"] = TokenKind.Type,
                     ["func"] = TokenKind.Func,
                     ["return"] = TokenKind.Return,
                     ["true"] = TokenKind.True,
@@ -127,11 +130,20 @@ namespace ArcticC.Syntax
                         case '}':
                             AddSingleCharacterToken(TokenKind.RightBrace, span);
                             break;
+                        case '[':
+                            AddSingleCharacterToken(TokenKind.LeftBracket, span);
+                            break;
+                        case ']':
+                            AddSingleCharacterToken(TokenKind.RightBracket, span);
+                            break;
                         case ',':
                             AddSingleCharacterToken(TokenKind.Comma, span);
                             break;
                         case ':':
                             AddSingleCharacterToken(TokenKind.Colon, span);
+                            break;
+                        case '.':
+                            AddSingleCharacterToken(TokenKind.Dot, span);
                             break;
                         case ';':
                             AddSingleCharacterToken(TokenKind.Semicolon, span);

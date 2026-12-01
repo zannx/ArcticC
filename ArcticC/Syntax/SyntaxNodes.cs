@@ -30,6 +30,15 @@ namespace ArcticC.Syntax
 
     public sealed record ImportStatement(
         string Path,
+        SourceSpan Span) : Statement(Span)
+    {
+        public string? Alias { get; init; }
+    }
+
+    public sealed record ModuleStatement(
+        string Key,
+        string Alias,
+        IReadOnlyList<Statement> Statements,
         SourceSpan Span) : Statement(Span);
 
     public sealed record BlockStatement(
@@ -60,6 +69,9 @@ namespace ArcticC.Syntax
     public sealed record ContinueStatement(
         SourceSpan Span) : Statement(Span);
 
+    public sealed record FallthroughStatement(
+        SourceSpan Span) : Statement(Span);
+
     public sealed record SwitchStatement(
         Expression Value,
         IReadOnlyList<SwitchArm> Arms,
@@ -74,6 +86,23 @@ namespace ArcticC.Syntax
         string Name,
         IReadOnlyList<string> Parameters,
         BlockStatement Body,
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record TypeStatement(
+        string Name,
+        IReadOnlyList<string> Fields,
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record IndexAssignmentStatement(
+        Expression Target,
+        Expression Index,
+        Expression Value,
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record MemberAssignmentStatement(
+        Expression Target,
+        string Name,
+        Expression Value,
         SourceSpan Span) : Statement(Span);
 
     public sealed record ReturnStatement(
@@ -104,6 +133,26 @@ namespace ArcticC.Syntax
         SourceSpan Span) : Expression(Span);
 
     public sealed record CallExpression(
+        string Name,
+        IReadOnlyList<Expression> Arguments,
+        SourceSpan Span) : Expression(Span);
+
+    public sealed record ArrayExpression(
+        IReadOnlyList<Expression> Elements,
+        SourceSpan Span) : Expression(Span);
+
+    public sealed record IndexExpression(
+        Expression Target,
+        Expression Index,
+        SourceSpan Span) : Expression(Span);
+
+    public sealed record MemberExpression(
+        Expression Target,
+        string Name,
+        SourceSpan Span) : Expression(Span);
+
+    public sealed record MemberCallExpression(
+        Expression Target,
         string Name,
         IReadOnlyList<Expression> Arguments,
         SourceSpan Span) : Expression(Span);

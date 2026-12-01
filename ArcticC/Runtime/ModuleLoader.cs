@@ -27,7 +27,7 @@ internal static class ModuleLoader
     {
         private readonly string _currentDirectory = Path.GetFullPath(Directory.GetCurrentDirectory());
         private readonly string? _entryPath;
-        private readonly HashSet<string> _expanded = new(ModuleKeyComparer);
+        private readonly Dictionary<string, ModuleContents> _modules = new(ModuleKeyComparer);
         private readonly HashSet<string> _active = new(ModuleKeyComparer);
         private readonly List<ModuleContext> _stack = new();
 
@@ -42,19 +42,18 @@ internal static class ModuleLoader
                 return program;
 
             ModuleContext entry = CreateEntryContext();
-            var result = new List<Statement>(program.Count);
+            var scope = new ImportScope(program.Count);
             if (entry.Key is null)
             {
-                ExpandStatements(program, entry, depth: 0, result);
-                return result.AsReadOnly();
+                ExpandStatements(program, entry, depth: 0, scope);
+                return scope.Statements.AsReadOnly();
             }
 
             Push(entry);
             try
             {
-                ExpandStatements(program, entry, depth: 0, result);
-                _expanded.Add(entry.Key);
-                return result.AsReadOnly();
+                ExpandStatements(program, entry, depth: 0, scope);
+                return scope.Statements.AsReadOnly();
             }
             finally
             {
@@ -66,17 +65,17 @@ internal static class ModuleLoader
             IReadOnlyList<Statement> statements,
             ModuleContext importer,
             int depth,
-            List<Statement> result)
+            ImportScope scope)
         {
             foreach (Statement statement in statements)
             {
                 if (statement is ImportStatement import)
                 {
-                    ExpandImport(import, importer, depth, result);
+                    ExpandImport(import, importer, depth, scope);
                 }
                 else
                 {
-                    result.Add(statement);
+                    scope.Statements.Add(statement);
                 }
             }
         }
@@ -85,14 +84,23 @@ internal static class ModuleLoader
             ImportStatement import,
             ModuleContext importer,
             int depth,
-            List<Statement> result)
+            ImportScope scope)
         {
             ModuleContext module = ResolveImport(import, importer);
-            if (_expanded.Contains(module.Key!))
-                return;
-
-            if (_active.Contains(module.Key!))
+            string key = module.Key!;
+            if (_active.Contains(key))
                 throw CircularImport(import, module);
+
+            if (import.Alias is null)
+            {
+                if (scope.InlineImports.Contains(key))
+                    return;
+            }
+            else if (_modules.TryGetValue(key, out ModuleContents? cached))
+            {
+                scope.Statements.Add(new ModuleStatement(cached.Key, import.Alias, cached.Statements, import.Span));
+                return;
+            }
 
             if (depth >= MaxModuleDepth)
             {
@@ -107,10 +115,19 @@ internal static class ModuleLoader
                 string source = ReadModuleSource(module, import);
                 IReadOnlyList<Token> tokens = Lexer.Tokenize(source, module.DisplayName);
                 IReadOnlyList<Statement> parsed = Parser.Parse(tokens);
-                ExpandStatements(parsed, module, depth + 1, result);
-
-                // A failed parse or nested expansion must not mark the module as loaded.
-                _expanded.Add(module.Key!);
+                if (import.Alias is null)
+                {
+                    ExpandStatements(parsed, module, depth + 1, scope);
+                    scope.InlineImports.Add(key);
+                }
+                else
+                {
+                    var moduleScope = new ImportScope(parsed.Count);
+                    ExpandStatements(parsed, module, depth + 1, moduleScope);
+                    var contents = new ModuleContents(key, moduleScope.Statements.AsReadOnly());
+                    _modules.Add(key, contents);
+                    scope.Statements.Add(new ModuleStatement(key, import.Alias, contents.Statements, import.Span));
+                }
             }
             finally
             {
@@ -289,4 +306,12 @@ internal static class ModuleLoader
         string DisplayName,
         string BaseDirectory,
         bool IsBundled);
+
+    private sealed record ModuleContents(string Key, IReadOnlyList<Statement> Statements);
+
+    private sealed class ImportScope(int capacity)
+    {
+        internal List<Statement> Statements { get; } = new(capacity);
+        internal HashSet<string> InlineImports { get; } = new(ModuleKeyComparer);
+    }
 }

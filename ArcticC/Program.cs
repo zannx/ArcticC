@@ -346,11 +346,25 @@ namespace ArcticC
             switch (statement)
             {
                 case ImportStatement import:
-                    WriteNode(output, indent, $"Import \"{Escape(import.Path)}\"", import.Span);
+                    string alias = import.Alias is null ? string.Empty : $" as {import.Alias}";
+                    WriteNode(output, indent, $"Import \"{Escape(import.Path)}\"{alias}", import.Span);
                     break;
 
                 case AssignmentStatement assignment:
                     WriteNode(output, indent, $"Assignment {assignment.Name}", assignment.Span);
+                    WriteExpression(assignment.Value, output, indent + 1, depth + 1);
+                    break;
+
+                case IndexAssignmentStatement assignment:
+                    WriteNode(output, indent, "Index assignment", assignment.Span);
+                    WriteExpression(assignment.Target, output, indent + 1, depth + 1);
+                    WriteExpression(assignment.Index, output, indent + 1, depth + 1);
+                    WriteExpression(assignment.Value, output, indent + 1, depth + 1);
+                    break;
+
+                case MemberAssignmentStatement assignment:
+                    WriteNode(output, indent, $"Member assignment {assignment.Name}", assignment.Span);
+                    WriteExpression(assignment.Target, output, indent + 1, depth + 1);
                     WriteExpression(assignment.Value, output, indent + 1, depth + 1);
                     break;
 
@@ -427,6 +441,10 @@ namespace ArcticC
                     WriteNode(output, indent, "Continue", continueStatement.Span);
                     break;
 
+                case FallthroughStatement fallthrough:
+                    WriteNode(output, indent, "Fallthrough", fallthrough.Span);
+                    break;
+
                 case SwitchStatement selection:
                     WriteNode(output, indent, "Switch", selection.Span);
                     WriteIndented(output, indent + 1, "Value");
@@ -444,6 +462,10 @@ namespace ArcticC
                         $"Function {function.Name}({string.Join(", ", function.Parameters)})",
                         function.Span);
                     WriteStatement(function.Body, output, indent + 1, depth + 1);
+                    break;
+
+                case TypeStatement type:
+                    WriteNode(output, indent, $"Type {type.Name} ({string.Join(", ", type.Fields)})", type.Span);
                     break;
 
                 case ReturnStatement returnStatement:
@@ -514,6 +536,23 @@ namespace ArcticC
                     WriteNode(output, indent, $"Name {name.Name}", name.Span);
                     break;
 
+                case ArrayExpression array:
+                    WriteNode(output, indent, $"Array ({array.Elements.Count} elements)", array.Span);
+                    foreach (Expression element in array.Elements)
+                        WriteExpression(element, output, indent + 1, depth + 1);
+                    break;
+
+                case IndexExpression index:
+                    WriteNode(output, indent, "Index", index.Span);
+                    WriteExpression(index.Target, output, indent + 1, depth + 1);
+                    WriteExpression(index.Index, output, indent + 1, depth + 1);
+                    break;
+
+                case MemberExpression member:
+                    WriteNode(output, indent, $"Member {member.Name}", member.Span);
+                    WriteExpression(member.Target, output, indent + 1, depth + 1);
+                    break;
+
                 case UnaryExpression unary:
                     WriteNode(output, indent, $"Unary {unary.Operator}", unary.Span);
                     WriteExpression(unary.Operand, output, indent + 1, depth + 1);
@@ -529,16 +568,28 @@ namespace ArcticC
 
                 case CallExpression call:
                     WriteNode(output, indent, $"Call {call.Name}", call.Span);
-                    for (int index = 0; index < call.Arguments.Count; index++)
-                    {
-                        WriteIndented(output, indent + 1, $"Argument {index + 1}");
-                        WriteExpression(call.Arguments[index], output, indent + 2, depth + 1);
-                    }
+                    WriteCallArguments(call.Arguments, output, indent, depth);
+                    break;
+
+                case MemberCallExpression call:
+                    WriteNode(output, indent, $"Member call {call.Name}", call.Span);
+                    WriteExpression(call.Target, output, indent + 1, depth + 1);
+                    WriteCallArguments(call.Arguments, output, indent, depth);
                     break;
 
                 default:
                     WriteNode(output, indent, expression.GetType().Name, expression.Span);
                     break;
+            }
+        }
+
+        private static void WriteCallArguments(
+            IReadOnlyList<Expression> arguments, TextWriter output, int indent, int depth)
+        {
+            for (int index = 0; index < arguments.Count; index++)
+            {
+                WriteIndented(output, indent + 1, $"Argument {index + 1}");
+                WriteExpression(arguments[index], output, indent + 2, depth + 1);
             }
         }
 

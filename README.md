@@ -4,20 +4,21 @@
 [![CodeQL](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-ArcticC is a small, experimental programming language interpreter written in
-C#. Source files use the `.arcticc` extension and pass through a lexer, parser,
-and evaluator.
+ArcticC is a small, experimental programming language with an interpreter and
+a native compiler written in C#. Source files use the `.arcticc` extension.
 
 The project is in alpha. Its deliberately small language currently includes:
 
-- decimal, Boolean, string, character, and `null` values;
+- decimal, Boolean, string, character, and `null` values, plus mutable arrays
+  and instances of user-defined types;
 - Unicode identifiers and assignment-based variables;
-- arithmetic, comparison, and strict logical expressions, including the
-  `and`, `or`, `not`, and `xor` keywords;
+- arithmetic, string concatenation, numeric string conversions, and strict
+  logical expressions with `and`, `or`, `not`, and `xor`;
 - `if`/`else if`/`else`, `while`/`for` with `break` and `continue`, and
-  non-fallthrough `switch` control flow;
+  `switch` with explicit `fallthrough`;
 - functions, numeric math built-ins, and a bounded `sleep` built-in;
-- top-level source imports and a bundled `std:math` library;
+- top-level source imports with optional namespaces and a bundled `std:math`
+  library;
 - native executable compilation through a trusted GCC toolchain;
 - a REPL plus commands for running and inspecting source files.
 
@@ -98,6 +99,22 @@ sin(90 degrees) = 1
 
 See the [language reference](docs/language-reference.md#bundled-math-library)
 for the complete API and import behavior.
+
+## Arrays, types, and namespaces
+
+This example stores `Point` instances in an array, updates a field, and calls
+`math.clamp` through an import alias. Its `switch` uses `fallthrough;` to run a
+second arm. [Source](Examples/language-features.arcticc)
+
+~~~powershell
+dotnet run --project ArcticC -c Release -- run Examples/language-features.arcticc
+~~~
+
+~~~text
+Tocki: 2
+A: 1, 5
+B: 7, 3
+~~~
 
 ## Animated ASCII donut
 
@@ -248,13 +265,6 @@ The main directories are:
 
 CI runs the build and test suite on Windows and Linux. It also verifies that the
 local .NET tool package can be created and launched.
-
-## Current limits
-
-ArcticC intentionally exposes only the syntax documented in the language
-reference. In particular, it does not currently implement arrays, user-defined
-types, implicit conversions, string concatenation, or fallthrough between
-`switch` arms. Imports share the current scope rather than creating namespaces.
 
 ## License
 

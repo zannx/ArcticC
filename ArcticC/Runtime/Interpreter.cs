@@ -13,7 +13,8 @@ public sealed class Interpreter(TextWriter output)
     public void Execute(IReadOnlyList<Statement> program, string? entryPath)
     {
         IReadOnlyList<Statement> expanded = ModuleLoader.Expand(program, entryPath);
-        ControlFlow result = ExecuteStatements(expanded, new Scope(), callDepth: 0, depth: 0);
+        var state = new ExecutionState();
+        ControlFlow result = ExecuteStatements(expanded, new Scope(state), callDepth: 0, depth: 0);
         CheckUnconsumedJump(result);
     }
 
@@ -38,6 +39,9 @@ public sealed class Interpreter(TextWriter output)
             case AssignmentStatement assignment:
                 scope.Assign(assignment.Name, Evaluate(assignment.Value, scope, callDepth, depth));
                 break;
+            case ModuleStatement module:
+                ExecuteModule(module, scope, callDepth, depth);
+                break;
             case BlockStatement block:
                 return ExecuteStatements(block.Statements, scope, callDepth, depth);
             case IfStatement conditional:
@@ -56,9 +60,21 @@ public sealed class Interpreter(TextWriter output)
                 return new ControlFlow(FlowKind.Break, statement.Span);
             case ContinueStatement:
                 return new ControlFlow(FlowKind.Continue, statement.Span);
+            case FallthroughStatement:
+                return new ControlFlow(FlowKind.Fallthrough, statement.Span);
             case FunctionStatement function:
                 if (function.Name == "izpisi" || !scope.DefineFunction(function))
-                    throw new LanguageException(function.Span, $"Function '{function.Name}' is already defined.");
+                    throw new LanguageException(function.Span, $"Function or type '{function.Name}' is already defined.");
+                break;
+            case TypeStatement type:
+                if (type.Name == "izpisi" || !scope.DefineType(type))
+                    throw new LanguageException(type.Span, $"Function or type '{type.Name}' is already defined.");
+                break;
+            case IndexAssignmentStatement assignment:
+                AssignIndex(assignment, scope, callDepth, depth);
+                break;
+            case MemberAssignmentStatement assignment:
+                AssignMember(assignment, scope, callDepth, depth);
                 break;
             case ReturnStatement returnStatement:
                 if (callDepth == 0)
@@ -77,6 +93,70 @@ public sealed class Interpreter(TextWriter output)
         return default;
     }
 
+    private void ExecuteModule(ModuleStatement statement, Scope importingScope, int callDepth, int depth)
+    {
+        Dictionary<string, ModuleValue> modules = importingScope.State.Modules;
+        if (importingScope.TryGetLocalValue(statement.Alias, out object? existing))
+        {
+            if (modules.TryGetValue(statement.Key, out ModuleValue? existingModule) &&
+                ReferenceEquals(existing, existingModule))
+            {
+                return;
+            }
+
+            throw new LanguageException(
+                statement.Span,
+                $"Module alias '{statement.Alias}' is already bound.");
+        }
+
+        if (!modules.TryGetValue(statement.Key, out ModuleValue? module))
+        {
+            var moduleScope = new Scope(importingScope.State);
+            module = new ModuleValue(moduleScope);
+            modules.Add(statement.Key, module);
+
+            ControlFlow result = ExecuteStatements(statement.Statements, moduleScope, callDepth, depth);
+            CheckUnconsumedJump(result);
+        }
+
+        importingScope.BindModuleAlias(statement.Alias, module, statement.Span);
+    }
+
+    private void AssignIndex(
+        IndexAssignmentStatement assignment, Scope scope, int callDepth, int depth)
+    {
+        object? target = Evaluate(assignment.Target, scope, callDepth, depth);
+        object? indexValue = Evaluate(assignment.Index, scope, callDepth, depth);
+        ArrayValue array = RequireArray(target, assignment.Target.Span);
+        int index = RequireArrayIndex(indexValue, array.Count, assignment.Index.Span);
+        object? value = Evaluate(assignment.Value, scope, callDepth, depth);
+        array[index] = value;
+    }
+
+    private void AssignMember(
+        MemberAssignmentStatement assignment, Scope scope, int callDepth, int depth)
+    {
+        object? target = Evaluate(assignment.Target, scope, callDepth, depth);
+        if (target is ModuleValue)
+        {
+            throw new LanguageException(
+                assignment.Span,
+                $"Module namespace member '{assignment.Name}' cannot be assigned.");
+        }
+
+        if (target is not InstanceValue instance)
+            throw new LanguageException(assignment.Target.Span, "Member assignment requires a type instance.");
+        if (!instance.HasField(assignment.Name))
+        {
+            throw new LanguageException(
+                assignment.Span,
+                $"Type '{instance.Type.Name}' has no field '{assignment.Name}'.");
+        }
+
+        object? value = Evaluate(assignment.Value, scope, callDepth, depth);
+        instance.SetField(assignment.Name, value);
+    }
+
     private ControlFlow ExecuteWhile(WhileStatement loop, Scope scope, int callDepth, int depth)
     {
         while (EvaluateCondition(loop.Condition, "while", scope, callDepth, depth))
@@ -84,7 +164,7 @@ public sealed class Interpreter(TextWriter output)
             ControlFlow result = ExecuteStatements(loop.Body.Statements, scope, callDepth, depth);
             if (result.Kind == FlowKind.Break)
                 return default;
-            if (result.Kind == FlowKind.Return)
+            if (result.Kind is FlowKind.Return or FlowKind.Fallthrough)
                 return result;
         }
 
@@ -101,7 +181,7 @@ public sealed class Interpreter(TextWriter output)
             ControlFlow result = ExecuteStatements(loop.Body.Statements, scope, callDepth, depth);
             if (result.Kind == FlowKind.Break)
                 return default;
-            if (result.Kind == FlowKind.Return)
+            if (result.Kind is FlowKind.Return or FlowKind.Fallthrough)
                 return result;
 
             if (loop.Increment is not null)
@@ -114,26 +194,39 @@ public sealed class Interpreter(TextWriter output)
     private ControlFlow ExecuteSwitch(SwitchStatement selection, Scope scope, int callDepth, int depth)
     {
         object? value = Evaluate(selection.Value, scope, callDepth, depth);
-        SwitchArm? selected = null;
-        SwitchArm? fallback = null;
+        int selected = -1;
+        int fallback = -1;
 
-        foreach (SwitchArm arm in selection.Arms)
+        for (int i = 0; i < selection.Arms.Count; i++)
         {
+            SwitchArm arm = selection.Arms[i];
             if (arm.Label is null)
-                fallback = arm;
+                fallback = i;
             else if (Equals(value, Evaluate(arm.Label, scope, callDepth, depth)))
             {
-                selected = arm;
+                selected = i;
                 break;
             }
         }
 
-        selected ??= fallback;
-        if (selected is null)
+        if (selected < 0)
+            selected = fallback;
+        if (selected < 0)
             return default;
 
-        ControlFlow result = ExecuteStatements(selected.Body.Statements, scope, callDepth, depth);
-        return result.Kind == FlowKind.Break ? default : result;
+        for (int i = selected; i < selection.Arms.Count; i++)
+        {
+            ControlFlow result = ExecuteStatements(
+                selection.Arms[i].Body.Statements,
+                scope,
+                callDepth,
+                depth);
+            if (result.Kind == FlowKind.Fallthrough)
+                continue;
+            return result.Kind == FlowKind.Break ? default : result;
+        }
+
+        return default;
     }
 
     private bool EvaluateCondition(Expression expression, string construct, Scope scope, int callDepth, int depth)
@@ -150,6 +243,8 @@ public sealed class Interpreter(TextWriter output)
             throw new LanguageException(result.Span, "'break' is only valid inside a loop or switch.");
         if (result.Kind == FlowKind.Continue)
             throw new LanguageException(result.Span, "'continue' is only valid inside a loop.");
+        if (result.Kind == FlowKind.Fallthrough)
+            throw new LanguageException(result.Span, "'fallthrough' is only valid inside a switch.");
     }
 
     private object? Evaluate(Expression expression, Scope scope, int callDepth, int depth)
@@ -183,6 +278,27 @@ public sealed class Interpreter(TextWriter output)
                 return EvaluateBinary(binary, left, right);
             case CallExpression call:
                 return Call(call, scope, callDepth, nextDepth);
+            case ArrayExpression array:
+                {
+                    var values = new object?[array.Elements.Count];
+                    for (int i = 0; i < values.Length; i++)
+                        values[i] = Evaluate(array.Elements[i], scope, callDepth, nextDepth);
+                    return new ArrayValue(values);
+                }
+            case IndexExpression index:
+                {
+                    object? target = Evaluate(index.Target, scope, callDepth, nextDepth);
+                    object? indexValue = Evaluate(index.Index, scope, callDepth, nextDepth);
+                    ArrayValue array = RequireArray(target, index.Target.Span);
+                    return array[RequireArrayIndex(indexValue, array.Count, index.Index.Span)];
+                }
+            case MemberExpression member:
+                return ReadMember(
+                    Evaluate(member.Target, scope, callDepth, nextDepth),
+                    member.Name,
+                    member.Span);
+            case MemberCallExpression call:
+                return CallMember(call, scope, callDepth, nextDepth);
             default:
                 throw new InvalidOperationException($"Unexpected expression {expression.GetType().Name}.");
         }
@@ -211,6 +327,8 @@ public sealed class Interpreter(TextWriter output)
             return Equals(left, right);
         if (expression.Operator == "!=")
             return !Equals(left, right);
+        if (expression.Operator == "+" && (left is string || right is string))
+            return Format(left) + Format(right);
 
         decimal a = RequireNumber(left, expression.Span, expression.Operator);
         decimal b = RequireNumber(right, expression.Span, expression.Operator);
@@ -243,10 +361,61 @@ public sealed class Interpreter(TextWriter output)
 
     private static decimal RequireNumber(object? value, SourceSpan span, string operation)
     {
+        return ParseNumber(
+            value,
+            span,
+            $"Operator '{operation}' requires numbers.");
+    }
+
+    private static decimal ParseNumber(object? value, SourceSpan span, string invalidMessage)
+    {
         if (value is decimal number)
             return number;
 
-        throw new LanguageException(span, $"Operator '{operation}' requires numbers.");
+        if (value is string text && IsAsciiDecimal(text))
+        {
+            if (decimal.TryParse(
+                text,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out decimal parsed))
+            {
+                return parsed;
+            }
+
+            throw new LanguageException(span, "Number is out of range.");
+        }
+
+        throw new LanguageException(span, invalidMessage);
+    }
+
+    private static bool IsAsciiDecimal(string text)
+    {
+        if (text.Length == 0)
+            return false;
+
+        int index = text[0] is '+' or '-' ? 1 : 0;
+        bool hasDigit = false;
+        bool hasPoint = false;
+        for (; index < text.Length; index++)
+        {
+            char character = text[index];
+            if (character is >= '0' and <= '9')
+            {
+                hasDigit = true;
+                continue;
+            }
+
+            if (character == '.' && !hasPoint)
+            {
+                hasPoint = true;
+                continue;
+            }
+
+            return false;
+        }
+
+        return hasDigit;
     }
 
     private static bool RequireBoolean(object? value, SourceSpan span, string operation)
@@ -261,25 +430,80 @@ public sealed class Interpreter(TextWriter output)
     {
         if (call.Name == "izpisi")
         {
-            CheckArity(call, 1);
+            CheckArity(call.Name, call.Arguments, call.Span, 1);
             object? value = Evaluate(call.Arguments[0], scope, callDepth, depth);
             output.Write(Format(value));
             return null;
         }
 
-        Function? function = scope.FindFunction(call.Name);
-        if (function is null)
+        Callable? callable = scope.FindCallable(call.Name);
+        if (callable is null)
             return CallBuiltin(call, scope, callDepth, depth);
 
+        return CallCallable(
+            call.Name,
+            call.Arguments,
+            call.Span,
+            callable,
+            scope,
+            callDepth,
+            depth);
+    }
+
+    private object? CallMember(
+        MemberCallExpression call, Scope scope, int callDepth, int depth)
+    {
+        object? target = Evaluate(call.Target, scope, callDepth, depth);
+        if (target is not ModuleValue module)
+            throw new LanguageException(call.Target.Span, "Member calls require a module namespace.");
+
+        Callable? callable = module.Scope.FindCallable(call.Name);
+        if (callable is null)
+        {
+            throw new LanguageException(
+                call.Span,
+                $"Module has no function or type '{call.Name}'.");
+        }
+
+        return CallCallable(
+            call.Name,
+            call.Arguments,
+            call.Span,
+            callable,
+            scope,
+            callDepth,
+            depth);
+    }
+
+    private object? CallCallable(
+        string name,
+        IReadOnlyList<Expression> arguments,
+        SourceSpan span,
+        Callable callable,
+        Scope callerScope,
+        int callDepth,
+        int depth)
+    {
+        if (callable is UserType type)
+        {
+            IReadOnlyList<string> fields = type.Declaration.Fields;
+            CheckArity(name, arguments, span, fields.Count);
+            var values = new object?[fields.Count];
+            for (int i = 0; i < fields.Count; i++)
+                values[i] = Evaluate(arguments[i], callerScope, callDepth, depth);
+            return new InstanceValue(type, values);
+        }
+
+        var function = (Function)callable;
         IReadOnlyList<string> parameters = function.Declaration.Parameters;
-        CheckArity(call, parameters.Count);
+        CheckArity(name, arguments, span, parameters.Count);
         if (callDepth >= MaxCallDepth)
-            throw new LanguageException(call.Span, "Maximum function call depth exceeded.");
+            throw new LanguageException(span, "Maximum function call depth exceeded.");
 
         var local = new Scope(function.Closure);
         for (int i = 0; i < parameters.Count; i++)
         {
-            object? argument = Evaluate(call.Arguments[i], scope, callDepth, depth);
+            object? argument = Evaluate(arguments[i], callerScope, callDepth, depth);
             local.BindParameter(parameters[i], argument);
         }
 
@@ -294,9 +518,18 @@ public sealed class Interpreter(TextWriter output)
         {
             "abs" or "floor" or "sin" or "cos" or "sqrt" or "sleep" => 1,
             "pow" => 2,
+            "len" => 1,
             _ => throw new LanguageException(call.Span, $"Unknown function '{call.Name}'."),
         };
-        CheckArity(call, arity);
+        CheckArity(call.Name, call.Arguments, call.Span, arity);
+
+        if (call.Name == "len")
+        {
+            object? value = Evaluate(call.Arguments[0], scope, callDepth, depth);
+            if (value is ArrayValue array)
+                return (decimal)array.Count;
+            throw new LanguageException(call.Arguments[0].Span, "Argument 1 of 'len' must be an array.");
+        }
 
         decimal first = EvaluateNumberArgument(call, 0, scope, callDepth, depth);
         return call.Name switch
@@ -315,10 +548,10 @@ public sealed class Interpreter(TextWriter output)
     private decimal EvaluateNumberArgument(CallExpression call, int index, Scope scope, int callDepth, int depth)
     {
         Expression argument = call.Arguments[index];
-        if (Evaluate(argument, scope, callDepth, depth) is decimal number)
-            return number;
-
-        throw new LanguageException(argument.Span,
+        object? value = Evaluate(argument, scope, callDepth, depth);
+        return ParseNumber(
+            value,
+            argument.Span,
             $"Argument {index + 1} of '{call.Name}' must be a number.");
     }
 
@@ -360,13 +593,50 @@ public sealed class Interpreter(TextWriter output)
         return null;
     }
 
-    private static void CheckArity(CallExpression call, int expected)
+    private static void CheckArity(
+        string name, IReadOnlyList<Expression> arguments, SourceSpan span, int expected)
     {
-        if (call.Arguments.Count != expected)
+        if (arguments.Count != expected)
         {
-            throw new LanguageException(call.Span,
-                $"Function '{call.Name}' expects {expected} argument(s), got {call.Arguments.Count}.");
+            throw new LanguageException(span,
+                $"Function '{name}' expects {expected} argument(s), got {arguments.Count}.");
         }
+    }
+
+    private static object? ReadMember(object? target, string name, SourceSpan span)
+    {
+        if (target is InstanceValue instance)
+        {
+            if (instance.TryGetField(name, out object? value))
+                return value;
+            throw new LanguageException(span, $"Type '{instance.Type.Name}' has no field '{name}'.");
+        }
+
+        if (target is ModuleValue module)
+            return module.Scope.ReadExport(name, span);
+
+        throw new LanguageException(span, "Member access requires a type instance or module namespace.");
+    }
+
+    private static ArrayValue RequireArray(object? value, SourceSpan span)
+    {
+        if (value is ArrayValue array)
+            return array;
+        throw new LanguageException(span, "Indexing requires an array.");
+    }
+
+    private static int RequireArrayIndex(object? value, int length, SourceSpan span)
+    {
+        if (value is not decimal number || number != decimal.Truncate(number))
+            throw new LanguageException(span, "Array index must be a whole number.");
+        if (number < 0 || number >= length)
+        {
+            throw new LanguageException(
+                span,
+                $"Array index {number.ToString(CultureInfo.InvariantCulture)} is out of bounds for length {length}.");
+        }
+
+        return decimal.ToInt32(number);
     }
 
     private static string Format(object? value) => value switch
@@ -374,21 +644,98 @@ public sealed class Interpreter(TextWriter output)
         null => "",
         bool boolean => boolean ? "true" : "false",
         decimal number => number.ToString(CultureInfo.InvariantCulture),
+        ArrayValue => "<array>",
+        InstanceValue instance => $"<{instance.Type.Name}>",
+        ModuleValue => "<module>",
         _ => value.ToString() ?? "",
     };
 
-    private enum FlowKind { Next, Break, Continue, Return }
+    private enum FlowKind { Next, Break, Continue, Fallthrough, Return }
 
     private readonly record struct ControlFlow(FlowKind Kind, SourceSpan Span, object? Value = null);
 
-    private sealed record Function(FunctionStatement Declaration, Scope Closure);
+    private abstract record Callable;
 
-    private sealed class Scope(Scope? parent = null)
+    private sealed record Function(FunctionStatement Declaration, Scope Closure) : Callable;
+
+    private sealed record UserType(TypeStatement Declaration) : Callable
+    {
+        public string Name => Declaration.Name;
+    }
+
+    private sealed class ArrayValue(object?[] values)
+    {
+        public int Count => values.Length;
+
+        public object? this[int index]
+        {
+            get => values[index];
+            set => values[index] = value;
+        }
+    }
+
+    private sealed class InstanceValue
+    {
+        private readonly Dictionary<string, object?> _fields;
+
+        public InstanceValue(UserType type, IReadOnlyList<object?> values)
+        {
+            Type = type;
+            _fields = new Dictionary<string, object?>(type.Declaration.Fields.Count, StringComparer.Ordinal);
+            for (int i = 0; i < type.Declaration.Fields.Count; i++)
+                _fields.Add(type.Declaration.Fields[i], values[i]);
+        }
+
+        public UserType Type { get; }
+
+        public bool HasField(string name) => _fields.ContainsKey(name);
+
+        public bool TryGetField(string name, out object? value) => _fields.TryGetValue(name, out value);
+
+        public void SetField(string name, object? value) => _fields[name] = value;
+    }
+
+    private sealed class ModuleValue(Scope scope)
+    {
+        public Scope Scope { get; } = scope;
+    }
+
+    private sealed class ExecutionState
+    {
+        public Dictionary<string, ModuleValue> Modules { get; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed class Scope
     {
         private readonly Dictionary<string, object?> _variables = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Function> _functions = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Callable> _callables = new(StringComparer.Ordinal);
+
+        public Scope(ExecutionState state)
+        {
+            State = state;
+        }
+
+        public Scope(Scope parent)
+        {
+            Parent = parent;
+            State = parent.State;
+        }
+
+        public ExecutionState State { get; }
 
         public void BindParameter(string name, object? value) => _variables.Add(name, value);
+
+        public void BindModuleAlias(string name, ModuleValue module, SourceSpan span)
+        {
+            if (_variables.TryGetValue(name, out object? existing))
+            {
+                if (ReferenceEquals(existing, module))
+                    return;
+                throw new LanguageException(span, $"Module alias '{name}' is already bound.");
+            }
+
+            _variables.Add(name, module);
+        }
 
         public void Assign(string name, object? value)
         {
@@ -403,6 +750,16 @@ public sealed class Interpreter(TextWriter output)
             return owner._variables[name.Name];
         }
 
+        public object? ReadExport(string name, SourceSpan span)
+        {
+            if (_variables.TryGetValue(name, out object? value))
+                return value;
+            throw new LanguageException(span, $"Module has no exported value '{name}'.");
+        }
+
+        public bool TryGetLocalValue(string name, out object? value) =>
+            _variables.TryGetValue(name, out value);
+
         private Scope? FindVariableScope(string name)
         {
             for (Scope? scope = this; scope is not null; scope = scope.Parent)
@@ -415,19 +772,22 @@ public sealed class Interpreter(TextWriter output)
         }
 
         public bool DefineFunction(FunctionStatement declaration) =>
-            _functions.TryAdd(declaration.Name, new Function(declaration, this));
+            _callables.TryAdd(declaration.Name, new Function(declaration, this));
 
-        public Function? FindFunction(string name)
+        public bool DefineType(TypeStatement declaration) =>
+            _callables.TryAdd(declaration.Name, new UserType(declaration));
+
+        public Callable? FindCallable(string name)
         {
             for (Scope? scope = this; scope is not null; scope = scope.Parent)
             {
-                if (scope._functions.TryGetValue(name, out Function? function))
-                    return function;
+                if (scope._callables.TryGetValue(name, out Callable? callable))
+                    return callable;
             }
 
             return null;
         }
 
-        private Scope? Parent { get; } = parent;
+        private Scope? Parent { get; }
     }
 }
