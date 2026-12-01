@@ -1,0 +1,2 @@
+import "dep:scores" as scores;
+izpisi("Tocke: " + scores.total([2, 4, 7]) + "\n");

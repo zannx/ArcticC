@@ -1,5 +1,6 @@
 using System.Security;
 using System.Text;
+using ArcticC.Projects;
 using ArcticC.Syntax;
 
 namespace ArcticC.Runtime;
@@ -8,8 +9,14 @@ internal static class ModuleLoader
 {
     private const int MaxModuleDepth = 64;
     private const string StandardPrefix = "std:";
-    private const string MathAlias = "std:math";
-    private const string MathResourceName = "ArcticC.Library.math.arcticc";
+    private const string DependencyPrefix = "dep:";
+
+    private static readonly Dictionary<string, string> StandardModules = new(StringComparer.Ordinal)
+    {
+        ["std:math"] = "ArcticC.Library.math.arcticc",
+        ["std:string"] = "ArcticC.Library.string.arcticc",
+        ["std:fs"] = "ArcticC.Library.fs.arcticc",
+    };
 
     private static readonly StringComparer ModuleKeyComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
@@ -28,6 +35,8 @@ internal static class ModuleLoader
         private readonly string _currentDirectory = Path.GetFullPath(Directory.GetCurrentDirectory());
         private readonly string? _entryPath;
         private readonly Dictionary<string, ModuleContents> _modules = new(ModuleKeyComparer);
+        private readonly Dictionary<string, string?> _nearestManifests = new(ModuleKeyComparer);
+        private readonly Dictionary<string, ProjectManifest> _manifests = new(ModuleKeyComparer);
         private readonly HashSet<string> _active = new(ModuleKeyComparer);
         private readonly List<ModuleContext> _stack = new();
 
@@ -168,7 +177,7 @@ internal static class ModuleLoader
 
             if (requested.StartsWith(StandardPrefix, StringComparison.Ordinal))
             {
-                if (!string.Equals(requested, MathAlias, StringComparison.Ordinal))
+                if (!StandardModules.ContainsKey(requested))
                 {
                     throw new LanguageException(
                         import.Span,
@@ -176,8 +185,8 @@ internal static class ModuleLoader
                 }
 
                 return new ModuleContext(
-                    Key: $"library:{MathAlias}",
-                    DisplayName: MathAlias,
+                    Key: $"library:{requested}",
+                    DisplayName: requested,
                     BaseDirectory: _currentDirectory,
                     IsBundled: true);
             }
@@ -188,6 +197,9 @@ internal static class ModuleLoader
                     import.Span,
                     $"Bundled module '{importer.DisplayName}' cannot import local path '{requested}'.");
             }
+
+            if (requested.StartsWith(DependencyPrefix, StringComparison.Ordinal))
+                return ResolveDependencyImport(import, importer, requested[DependencyPrefix.Length..]);
 
             try
             {
@@ -212,6 +224,60 @@ internal static class ModuleLoader
             }
         }
 
+        private ModuleContext ResolveDependencyImport(
+            ImportStatement import,
+            ModuleContext importer,
+            string dependencyName)
+        {
+            if (dependencyName.Length == 0)
+            {
+                throw new LanguageException(
+                    import.Span,
+                    "Dependency import name cannot be empty.");
+            }
+
+            try
+            {
+                if (!_nearestManifests.TryGetValue(
+                    importer.BaseDirectory,
+                    out string? manifestPath))
+                {
+                    manifestPath = ProjectManifest.FindNearest(importer.BaseDirectory);
+                    _nearestManifests.Add(importer.BaseDirectory, manifestPath);
+                }
+
+                if (manifestPath is null)
+                {
+                    throw new LanguageException(
+                        import.Span,
+                        $"Could not resolve dependency '{dependencyName}': no 'arcticc.json' " +
+                        $"was found in '{importer.BaseDirectory}' or an ancestor directory.");
+                }
+
+                if (!_manifests.TryGetValue(manifestPath, out ProjectManifest? manifest))
+                {
+                    manifest = ProjectManifest.Load(manifestPath);
+                    _manifests.Add(manifestPath, manifest);
+                }
+
+                if (!manifest.Dependencies.TryGetValue(
+                    dependencyName,
+                    out string? dependencyPath))
+                {
+                    throw new LanguageException(
+                        import.Span,
+                        $"Dependency '{dependencyName}' is not defined in project manifest " +
+                        $"'{manifestPath}'.");
+                }
+
+                return CreateFileContext(dependencyPath);
+            }
+            catch (ProjectManifestException exception)
+            {
+                throw new LanguageException(import.Span, exception.Message);
+            }
+        }
+
         private ModuleContext CreateFileContext(string fullPath)
         {
             string baseDirectory = Path.GetDirectoryName(fullPath) ?? _currentDirectory;
@@ -230,7 +296,7 @@ internal static class ModuleLoader
                     return File.ReadAllText(module.DisplayName);
 
                 Stream? stream = typeof(ModuleLoader).Assembly
-                    .GetManifestResourceStream(MathResourceName);
+                    .GetManifestResourceStream(StandardModules[module.DisplayName]);
                 if (stream is null)
                 {
                     throw new LanguageException(

@@ -13,10 +13,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <wchar.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <fcntl.h>
+#include <io.h>
 #endif
 
 #define AC_MAX_CALL_DEPTH 256
@@ -27,6 +30,23 @@ typedef struct AcArray AcArray;
 typedef struct AcObject AcObject;
 typedef struct AcModule AcModule;
 typedef struct AcType AcType;
+typedef struct AcList AcList;
+typedef struct AcDict AcDict;
+typedef struct AcAllocation AcAllocation;
+
+typedef enum {
+    AC_HEAP_TEXT,
+    AC_HEAP_ARRAY,
+    AC_HEAP_OBJECT,
+    AC_HEAP_LIST,
+    AC_HEAP_DICT
+} AcHeapKind;
+
+#ifdef _WIN32
+typedef wchar_t AcArgumentChar;
+#else
+typedef char AcArgumentChar;
+#endif
 
 typedef enum {
     AC_VALUE_NULL,
@@ -35,7 +55,9 @@ typedef enum {
     AC_VALUE_TEXT,
     AC_VALUE_ARRAY,
     AC_VALUE_OBJECT,
-    AC_VALUE_MODULE
+    AC_VALUE_MODULE,
+    AC_VALUE_LIST,
+    AC_VALUE_DICT
 } AcValueKind;
 
 typedef struct {
@@ -46,6 +68,7 @@ typedef struct {
 
 typedef struct {
     AcValueKind kind;
+    AcAllocation *allocation;
     union {
         long double number;
         int boolean;
@@ -53,8 +76,17 @@ typedef struct {
         AcArray *array;
         AcObject *object;
         AcModule *module;
+        AcList *list;
+        AcDict *dict;
     } as;
 } AcValue;
+
+typedef struct AcRootFrame {
+    struct AcRootFrame *previous;
+    AcScope *scope;
+    AcValue *slots;
+    size_t slot_count;
+} AcRootFrame;
 
 typedef struct {
     const char *file;
@@ -90,6 +122,21 @@ typedef enum {
     AC_CALL_POW,
     AC_CALL_SLEEP,
     AC_CALL_LEN,
+    AC_CALL_LIST,
+    AC_CALL_PUSH,
+    AC_CALL_POP,
+    AC_CALL_DICT,
+    AC_CALL_HAS,
+    AC_CALL_REMOVE,
+    AC_CALL_KEYS,
+    AC_CALL_ASSERT,
+    AC_CALL_READ,
+    AC_CALL_ARGS,
+    AC_CALL_STRING_TRIM,
+    AC_CALL_STRING_SPLIT,
+    AC_CALL_STRING_PARSE_NUMBER,
+    AC_CALL_FS_READ,
+    AC_CALL_FS_WRITE,
     AC_CALL_TYPE
 } AcCallableKind;
 
@@ -153,19 +200,41 @@ struct AcModule {
     int state;
 };
 
-typedef struct AcAllocation {
-    void *pointer;
-    struct AcAllocation *next;
-} AcAllocation;
-
-static AcAllocation *ac_allocations;
 static AcModule **ac_modules;
 static size_t ac_module_count;
 static size_t ac_module_capacity;
+static AcArray *ac_command_arguments;
+static int ac_input_skip_lf;
+static int ac_byte_input_at_start;
+#ifdef _WIN32
+static int ac_stdin_binary;
+#endif
 
 static _Noreturn void ac_fail(AcSpan span, const char *format, ...);
 static void ac_runtime_cleanup(void);
 static void ac_scope_dispose(AcScope *scope);
+static AcValue ac_fs_read(AcValue path, AcSpan span);
+static AcValue ac_fs_write(AcValue path, AcValue content, AcSpan span);
+static void *ac_heap_allocate(size_t size, AcHeapKind kind, AcSpan span);
+static AcAllocation *ac_heap_owner(void *payload);
+static void ac_heap_account_resize(void *owner, size_t old_bytes, size_t new_bytes, AcSpan span);
+static void ac_heap_dispose(void);
+static void ac_gc_mark(AcValue value);
+static AcValue ac_list_new(AcSpan span);
+static AcValue ac_list_push(AcValue target, AcValue value, AcSpan span);
+static AcValue ac_list_pop(AcValue target, AcSpan span);
+static AcValue ac_dict_new(AcSpan span);
+static AcValue ac_dict_has(AcValue target, AcValue key, AcSpan span);
+static AcValue ac_dict_remove(AcValue target, AcValue key, AcSpan span);
+static AcValue ac_dict_keys(AcValue target, AcSpan span);
+static size_t ac_collection_length(AcValue target, AcSpan span);
+static AcValue ac_collection_get(AcValue target, AcValue index, AcSpan span);
+static void ac_collection_check_assignment(AcValue target, AcValue index, AcSpan span);
+static void ac_collection_assign(AcValue target, AcValue index, AcValue value, AcSpan span);
+static void ac_list_trace(AcList *list);
+static void ac_dict_trace(AcDict *dict);
+static void ac_list_dispose(AcList *list);
+static void ac_dict_dispose(AcDict *dict);
 
 static AcValue ac_null(void)
 {
@@ -201,10 +270,18 @@ static AcValue ac_text(const char *bytes, size_t length, int is_char)
     return value;
 }
 
+static AcValue ac_owned_text(char *bytes, size_t length)
+{
+    AcValue value = ac_text(bytes, length, 0);
+    value.allocation = ac_heap_owner(bytes);
+    return value;
+}
+
 static AcValue ac_array_value(AcArray *array)
 {
     AcValue value = ac_null();
     value.kind = AC_VALUE_ARRAY;
+    value.allocation = ac_heap_owner(array);
     value.as.array = array;
     return value;
 }
@@ -213,6 +290,7 @@ static AcValue ac_object_value(AcObject *object)
 {
     AcValue value = ac_null();
     value.kind = AC_VALUE_OBJECT;
+    value.allocation = ac_heap_owner(object);
     value.as.object = object;
     return value;
 }
@@ -259,27 +337,6 @@ static AcSpan ac_runtime_span(void)
 {
     AcSpan span = { "<native>", 1, 1 };
     return span;
-}
-
-static void *ac_heap_allocate(size_t size, AcSpan span)
-{
-    AcAllocation *allocation;
-    void *pointer;
-
-    if (size == 0)
-        size = 1;
-    pointer = calloc(1, size);
-    if (pointer == NULL)
-        ac_fail(span, "Out of memory.");
-    allocation = (AcAllocation *)malloc(sizeof(*allocation));
-    if (allocation == NULL) {
-        free(pointer);
-        ac_fail(span, "Out of memory.");
-    }
-    allocation->pointer = pointer;
-    allocation->next = ac_allocations;
-    ac_allocations = allocation;
-    return pointer;
 }
 
 static _Noreturn void ac_fail(AcSpan span, const char *format, ...)
@@ -389,6 +446,9 @@ static size_t ac_display_length(AcValue value, AcSpan span)
         return value.as.text.length;
     case AC_VALUE_ARRAY:
         return 7;
+    case AC_VALUE_LIST:
+    case AC_VALUE_DICT:
+        return 6;
     case AC_VALUE_MODULE:
         return 8;
     case AC_VALUE_OBJECT:
@@ -427,6 +487,14 @@ static size_t ac_append_display(char *destination, AcValue value, AcSpan span)
     case AC_VALUE_ARRAY:
         bytes = "<array>";
         length = 7;
+        break;
+    case AC_VALUE_LIST:
+        bytes = "<list>";
+        length = 6;
+        break;
+    case AC_VALUE_DICT:
+        bytes = "<dict>";
+        length = 6;
         break;
     case AC_VALUE_MODULE:
         bytes = "<module>";
@@ -467,11 +535,11 @@ static AcValue ac_concat(AcValue left, AcValue right, AcSpan span)
     if (left_length > SIZE_MAX - right_length || left_length + right_length == SIZE_MAX)
         ac_fail(span, "Runtime text is too large.");
     total = left_length + right_length;
-    bytes = (char *)ac_heap_allocate(total + 1, span);
+    bytes = (char *)ac_heap_allocate(total + 1, AC_HEAP_TEXT, span);
     offset = ac_append_display(bytes, left, span);
     offset += ac_append_display(bytes + offset, right, span);
     bytes[offset] = '\0';
-    return ac_text(bytes, total, 0);
+    return ac_owned_text(bytes, total);
 }
 
 static void ac_print_value(AcValue value)
@@ -497,6 +565,12 @@ static void ac_print_value(AcValue value)
         return;
     case AC_VALUE_ARRAY:
         ac_write_stdout("<array>", 7);
+        return;
+    case AC_VALUE_LIST:
+        ac_write_stdout("<list>", 6);
+        return;
+    case AC_VALUE_DICT:
+        ac_write_stdout("<dict>", 6);
         return;
     case AC_VALUE_MODULE:
         ac_write_stdout("<module>", 8);
@@ -537,24 +611,21 @@ static void ac_scope_dispose(AcScope *scope)
 
 static void ac_runtime_cleanup(void)
 {
-    AcAllocation *allocation;
     size_t index;
 
     for (index = 0; index < ac_module_count; index++) {
-        if (ac_modules[index] != NULL)
-            ac_scope_dispose(&ac_modules[index]->scope);
+        ac_scope_dispose(&ac_modules[index]->scope);
+        free(ac_modules[index]);
     }
     free(ac_modules);
     ac_modules = NULL;
     ac_module_count = 0;
     ac_module_capacity = 0;
+    ac_command_arguments = NULL;
 
-    while (ac_allocations != NULL) {
-        allocation = ac_allocations;
-        ac_allocations = allocation->next;
-        free(allocation->pointer);
-        free(allocation);
-    }
+    ac_heap_dispose();
+    ac_input_skip_lf = 0;
+    ac_byte_input_at_start = 0;
 }
 
 static void ac_reserve(
@@ -585,6 +656,239 @@ static void ac_reserve(
 
     *items = grown;
     *capacity = next;
+}
+
+static AcValue ac_copy_input_text(const void *bytes, size_t length, AcSpan span)
+{
+    char *owned;
+
+    if (length == 0)
+        return ac_text("", 0, 0);
+    if (bytes == NULL || length == SIZE_MAX)
+        ac_fail(span, "Input line is too large.");
+    owned = (char *)ac_heap_allocate(length + 1, AC_HEAP_TEXT, span);
+    memcpy(owned, bytes, length);
+    owned[length] = '\0';
+    return ac_owned_text(owned, length);
+}
+
+static int ac_read_input_byte(AcSpan span, void *temporary)
+{
+    int character;
+
+    errno = 0;
+    character = fgetc(stdin);
+    if (character == EOF && ferror(stdin)) {
+        int error = errno;
+        free(temporary);
+        if (error != 0)
+            ac_fail(span, "Could not read from standard input: %s.", strerror(error));
+        ac_fail(span, "Could not read from standard input.");
+    }
+    return character;
+}
+
+static void ac_append_input_byte(
+    unsigned char **buffer,
+    size_t *count,
+    size_t *capacity,
+    int character,
+    AcSpan span)
+{
+    if (*count == SIZE_MAX) {
+        free(*buffer);
+        ac_fail(span, "Input line is too large.");
+    }
+    ac_reserve(
+        (void **)buffer,
+        capacity,
+        *count + 1,
+        sizeof(**buffer),
+        span);
+    (*buffer)[(*count)++] = (unsigned char)character;
+}
+
+static AcValue ac_read_byte_line(AcSpan span)
+{
+    unsigned char *buffer = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    AcValue result;
+
+    for (;;) {
+        int character = ac_read_input_byte(span, buffer);
+
+        if (ac_byte_input_at_start) {
+            ac_byte_input_at_start = 0;
+            if (character == 0xEF) {
+                int second = ac_read_input_byte(span, buffer);
+                if (second == EOF) {
+                    ac_append_input_byte(&buffer, &count, &capacity, character, span);
+                    break;
+                }
+                if (second == 0xBB) {
+                    int third = ac_read_input_byte(span, buffer);
+                    if (third == EOF) {
+                        ac_append_input_byte(&buffer, &count, &capacity, character, span);
+                        ac_append_input_byte(&buffer, &count, &capacity, second, span);
+                        break;
+                    }
+                    if (third == 0xBF)
+                        continue;
+                    ac_append_input_byte(&buffer, &count, &capacity, character, span);
+                    ac_append_input_byte(&buffer, &count, &capacity, second, span);
+                    character = third;
+                } else {
+                    ac_append_input_byte(&buffer, &count, &capacity, character, span);
+                    character = second;
+                }
+            }
+        }
+
+        if (character == EOF) {
+            if (count == 0) {
+                free(buffer);
+                return ac_null();
+            }
+            break;
+        }
+
+        if (ac_input_skip_lf) {
+            ac_input_skip_lf = 0;
+            if (character == '\n')
+                continue;
+        }
+        if (character == '\n')
+            break;
+        if (character == '\r') {
+            ac_input_skip_lf = 1;
+            break;
+        }
+
+        ac_append_input_byte(&buffer, &count, &capacity, character, span);
+    }
+
+    result = ac_copy_input_text(buffer, count, span);
+    free(buffer);
+    return result;
+}
+
+#ifdef _WIN32
+static AcValue ac_owned_wide_text(
+    const wchar_t *text,
+    size_t length,
+    const char *context,
+    AcSpan span)
+{
+    char *utf8;
+    int utf8_length;
+    int converted;
+
+    if (length == 0)
+        return ac_text("", 0, 0);
+    if (text == NULL || context == NULL || length > (size_t)INT_MAX)
+        ac_fail(span, "%s is too large.", context != NULL ? context : "Wide text");
+    utf8_length = WideCharToMultiByte(
+        CP_UTF8, WC_ERR_INVALID_CHARS, text, (int)length, NULL, 0, NULL, NULL);
+    if (utf8_length <= 0)
+        ac_fail(span, "Could not convert %s to UTF-8 (error %lu).",
+            context, (unsigned long)GetLastError());
+    utf8 = (char *)ac_heap_allocate((size_t)utf8_length + 1, AC_HEAP_TEXT, span);
+    converted = WideCharToMultiByte(
+        CP_UTF8, WC_ERR_INVALID_CHARS, text, (int)length,
+        utf8, utf8_length, NULL, NULL);
+    if (converted != utf8_length)
+        ac_fail(span, "Could not convert %s to UTF-8 (error %lu).",
+            context, (unsigned long)GetLastError());
+    utf8[utf8_length] = '\0';
+    return ac_owned_text(utf8, (size_t)utf8_length);
+}
+
+static AcValue ac_read_console_line(HANDLE input, AcSpan span)
+{
+    WCHAR *buffer = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    AcValue result;
+
+    for (;;) {
+        WCHAR character;
+        DWORD read = 0;
+        if (!ReadConsoleW(input, &character, 1, &read, NULL)) {
+            DWORD error = GetLastError();
+            free(buffer);
+            ac_fail(span, "Could not read from the Windows console (error %lu).",
+                (unsigned long)error);
+        }
+        if (read == 0) {
+            if (count == 0) {
+                free(buffer);
+                return ac_null();
+            }
+            break;
+        }
+
+        if (ac_input_skip_lf) {
+            ac_input_skip_lf = 0;
+            if (character == L'\n')
+                continue;
+        }
+        if (character == L'\n')
+            break;
+        if (character == L'\r') {
+            ac_input_skip_lf = 1;
+            break;
+        }
+
+        if (count == SIZE_MAX) {
+            free(buffer);
+            ac_fail(span, "Input line is too large.");
+        }
+        ac_reserve(
+            (void **)&buffer,
+            &capacity,
+            count + 1,
+            sizeof(*buffer),
+            span);
+        buffer[count++] = character;
+    }
+
+    result = ac_owned_wide_text(buffer, count, "Windows console input", span);
+    free(buffer);
+    return result;
+}
+#endif
+
+static AcValue ac_read_line(AcSpan span)
+{
+    if (fflush(stdout) != 0) {
+        int error = errno;
+        if (error != 0)
+            ac_fail(span, "Could not flush standard output before reading input: %s.",
+                strerror(error));
+        ac_fail(span, "Could not flush standard output before reading input.");
+    }
+
+#ifdef _WIN32
+    {
+        HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+        DWORD mode;
+        if (input != NULL && input != INVALID_HANDLE_VALUE && GetConsoleMode(input, &mode))
+            return ac_read_console_line(input, span);
+    }
+    if (!ac_stdin_binary) {
+        int descriptor = _fileno(stdin);
+        if (descriptor < 0 || _setmode(descriptor, _O_BINARY) == -1) {
+            int error = errno;
+            if (error != 0)
+                ac_fail(span, "Could not configure standard input: %s.", strerror(error));
+            ac_fail(span, "Could not configure standard input.");
+        }
+        ac_stdin_binary = 1;
+    }
+#endif
+
+    return ac_read_byte_line(span);
 }
 
 static AcScope *ac_find_variable_scope(AcScope *scope, const char *name)
@@ -782,11 +1086,49 @@ static AcValue ac_array(const AcValue *elements, size_t count, AcSpan span)
     if (count > (SIZE_MAX - sizeof(*array)) / sizeof(*array->values))
         ac_fail(span, "Array is too large.");
     bytes = sizeof(*array) + count * sizeof(*array->values);
-    array = (AcArray *)ac_heap_allocate(bytes, span);
+    array = (AcArray *)ac_heap_allocate(bytes, AC_HEAP_ARRAY, span);
     array->count = count;
     if (count != 0)
         memcpy(array->values, elements, count * sizeof(*elements));
     return ac_array_value(array);
+}
+
+static void ac_initialize_arguments(int argc, AcArgumentChar **argv)
+{
+    AcSpan span = ac_runtime_span();
+    AcValue *values = NULL;
+    AcValue array;
+    size_t count;
+    size_t index;
+
+    if (argc < 0 || (argc != 0 && argv == NULL))
+        ac_fail(span, "Invalid process arguments.");
+    count = argc > 1 ? (size_t)(argc - 1) : 0;
+    if (count != 0) {
+        if (count > SIZE_MAX / sizeof(*values))
+            ac_fail(span, "Process argument list is too large.");
+        values = (AcValue *)malloc(count * sizeof(*values));
+        if (values == NULL)
+            ac_fail(span, "Out of memory while reading process arguments.");
+    }
+
+    for (index = 0; index < count; index++) {
+        AcArgumentChar *argument = argv[index + 1];
+        if (argument == NULL) {
+            free(values);
+            ac_fail(span, "Invalid process argument.");
+        }
+#ifdef _WIN32
+        values[index] = ac_owned_wide_text(
+            argument, wcslen(argument), "Windows command-line argument", span);
+#else
+        values[index] = ac_copy_input_text(argument, strlen(argument), span);
+#endif
+    }
+
+    array = ac_array(values, count, span);
+    free(values);
+    ac_command_arguments = array.as.array;
 }
 
 static AcValue *ac_index_slot(AcValue target, AcValue index, AcSpan span)
@@ -795,7 +1137,7 @@ static AcValue *ac_index_slot(AcValue target, AcValue index, AcSpan span)
     size_t position;
 
     if (target.kind != AC_VALUE_ARRAY || target.as.array == NULL)
-        ac_fail(span, "Only arrays can be indexed.");
+        ac_fail(span, "Only arrays, lists, and dictionaries can be indexed.");
     if (index.kind != AC_VALUE_NUMBER || !isfinite(index.as.number) ||
         truncl(index.as.number) != index.as.number || index.as.number < 0.0L ||
         index.as.number > (long double)SIZE_MAX)
@@ -810,7 +1152,25 @@ static AcValue *ac_index_slot(AcValue target, AcValue index, AcSpan span)
 
 static AcValue ac_index_get(AcValue target, AcValue index, AcSpan span)
 {
+    if (target.kind == AC_VALUE_LIST || target.kind == AC_VALUE_DICT)
+        return ac_collection_get(target, index, span);
     return *ac_index_slot(target, index, span);
+}
+
+static void ac_check_index_assignment(AcValue target, AcValue index, AcSpan span)
+{
+    if (target.kind == AC_VALUE_LIST || target.kind == AC_VALUE_DICT)
+        ac_collection_check_assignment(target, index, span);
+    else
+        (void)ac_index_slot(target, index, span);
+}
+
+static void ac_index_assign(AcValue target, AcValue index, AcValue value, AcSpan span)
+{
+    if (target.kind == AC_VALUE_LIST || target.kind == AC_VALUE_DICT)
+        ac_collection_assign(target, index, value, span);
+    else
+        *ac_index_slot(target, index, span) = value;
 }
 
 static size_t ac_object_field(AcObject *object, const char *name, AcSpan span)
@@ -930,7 +1290,9 @@ static void ac_load_module(
         ac_module_count + 1,
         sizeof(*ac_modules),
         span);
-    module = (AcModule *)ac_heap_allocate(sizeof(*module), span);
+    module = (AcModule *)calloc(1, sizeof(*module));
+    if (module == NULL)
+        ac_fail(span, "Out of memory while loading a module.");
     module->key = key;
     module->state = 1;
     ac_scope_init(&module->scope, NULL);
@@ -1004,6 +1366,120 @@ static int ac_try_number(AcValue value, long double *result)
     return 1;
 }
 
+static AcText ac_require_string(
+    AcValue value,
+    const char *function,
+    size_t argument,
+    AcSpan span)
+{
+    if (value.kind != AC_VALUE_TEXT || value.as.text.is_char)
+        ac_fail(span, "Argument %zu of '%s' must be a string.", argument, function);
+    if (value.as.text.length != 0 && value.as.text.bytes == NULL)
+        ac_fail(span, "Invalid string argument %zu of '%s'.", argument, function);
+    return value.as.text;
+}
+
+static int ac_is_trim_byte(unsigned char value)
+{
+    return value == ' ' || value == '\t' || value == '\n' || value == '\r' ||
+        value == '\v' || value == '\f';
+}
+
+static AcValue ac_string_trim(AcValue value, AcSpan span)
+{
+    AcText text = ac_require_string(value, "__string_trim", 1, span);
+    size_t start = 0;
+    size_t end = text.length;
+
+    while (start < end && ac_is_trim_byte((unsigned char)text.bytes[start]))
+        start++;
+    while (end > start && ac_is_trim_byte((unsigned char)text.bytes[end - 1]))
+        end--;
+    return ac_copy_input_text(
+        text.bytes == NULL ? NULL : text.bytes + start,
+        end - start,
+        span);
+}
+
+static size_t ac_find_bytes(
+    const char *text,
+    size_t text_length,
+    size_t start,
+    const char *delimiter,
+    size_t delimiter_length)
+{
+    size_t index;
+
+    if (start > text_length || delimiter_length > text_length - start)
+        return SIZE_MAX;
+    for (index = start; index <= text_length - delimiter_length; index++) {
+        if (memcmp(text + index, delimiter, delimiter_length) == 0)
+            return index;
+    }
+    return SIZE_MAX;
+}
+
+static AcValue ac_string_split(AcValue value, AcValue separator, AcSpan span)
+{
+    AcText text = ac_require_string(value, "__string_split", 1, span);
+    AcText delimiter = ac_require_string(separator, "__string_split", 2, span);
+    AcValue *entries;
+    AcValue result;
+    size_t entry_count = 1;
+    size_t position = 0;
+    size_t found;
+    size_t index;
+
+    if (delimiter.length == 0)
+        ac_fail(span, "Argument 2 of '__string_split' must not be an empty string.");
+    while ((found = ac_find_bytes(
+        text.bytes, text.length, position, delimiter.bytes, delimiter.length)) != SIZE_MAX) {
+        if (entry_count == SIZE_MAX)
+            ac_fail(span, "Split result is too large.");
+        entry_count++;
+        position = found + delimiter.length;
+    }
+    if (entry_count > SIZE_MAX / sizeof(*entries))
+        ac_fail(span, "Split result is too large.");
+    entries = (AcValue *)malloc(entry_count * sizeof(*entries));
+    if (entries == NULL)
+        ac_fail(span, "Out of memory while splitting a string.");
+
+    position = 0;
+    for (index = 0; index + 1 < entry_count; index++) {
+        found = ac_find_bytes(
+            text.bytes, text.length, position, delimiter.bytes, delimiter.length);
+        if (found == SIZE_MAX) {
+            free(entries);
+            ac_fail(span, "Invalid split state.");
+        }
+        entries[index] = ac_copy_input_text(
+            text.bytes == NULL ? NULL : text.bytes + position,
+            found - position,
+            span);
+        position = found + delimiter.length;
+    }
+    entries[entry_count - 1] = ac_copy_input_text(
+        text.bytes == NULL ? NULL : text.bytes + position,
+        text.length - position,
+        span);
+    result = ac_array(entries, entry_count, span);
+    free(entries);
+    return result;
+}
+
+static AcValue ac_string_parse_number(AcValue value, AcSpan span)
+{
+    long double number;
+
+    (void)ac_require_string(value, "__string_parseNumber", 1, span);
+    if (!ac_try_number(value, &number))
+        return ac_null();
+    if (fabsl(number) > 79228162514264337593543950335.0L)
+        return ac_null();
+    return ac_num(number);
+}
+
 static long double ac_require_number(AcValue value, const char *operation, AcSpan span)
 {
     long double number;
@@ -1042,6 +1518,10 @@ static int ac_equal(AcValue left, AcValue right)
         return memcmp(left.as.text.bytes, right.as.text.bytes, left.as.text.length) == 0;
     case AC_VALUE_ARRAY:
         return left.as.array == right.as.array;
+    case AC_VALUE_LIST:
+        return left.as.list == right.as.list;
+    case AC_VALUE_DICT:
+        return left.as.dict == right.as.dict;
     case AC_VALUE_OBJECT:
         return left.as.object == right.as.object;
     case AC_VALUE_MODULE:
@@ -1171,6 +1651,51 @@ static int ac_builtin(const char *name, AcCallableKind *kind, size_t *arity)
     } else if (strcmp(name, "len") == 0) {
         *kind = AC_CALL_LEN;
         *arity = 1;
+    } else if (strcmp(name, "list") == 0) {
+        *kind = AC_CALL_LIST;
+        *arity = 0;
+    } else if (strcmp(name, "push") == 0) {
+        *kind = AC_CALL_PUSH;
+        *arity = 2;
+    } else if (strcmp(name, "pop") == 0) {
+        *kind = AC_CALL_POP;
+        *arity = 1;
+    } else if (strcmp(name, "dict") == 0) {
+        *kind = AC_CALL_DICT;
+        *arity = 0;
+    } else if (strcmp(name, "has") == 0) {
+        *kind = AC_CALL_HAS;
+        *arity = 2;
+    } else if (strcmp(name, "remove") == 0) {
+        *kind = AC_CALL_REMOVE;
+        *arity = 2;
+    } else if (strcmp(name, "keys") == 0) {
+        *kind = AC_CALL_KEYS;
+        *arity = 1;
+    } else if (strcmp(name, "assert") == 0) {
+        *kind = AC_CALL_ASSERT;
+        *arity = 1;
+    } else if (strcmp(name, "preberi") == 0) {
+        *kind = AC_CALL_READ;
+        *arity = 0;
+    } else if (strcmp(name, "args") == 0) {
+        *kind = AC_CALL_ARGS;
+        *arity = 0;
+    } else if (strcmp(name, "__string_trim") == 0) {
+        *kind = AC_CALL_STRING_TRIM;
+        *arity = 1;
+    } else if (strcmp(name, "__string_split") == 0) {
+        *kind = AC_CALL_STRING_SPLIT;
+        *arity = 2;
+    } else if (strcmp(name, "__string_parseNumber") == 0) {
+        *kind = AC_CALL_STRING_PARSE_NUMBER;
+        *arity = 1;
+    } else if (strcmp(name, "__fs_readText") == 0) {
+        *kind = AC_CALL_FS_READ;
+        *arity = 1;
+    } else if (strcmp(name, "__fs_writeText") == 0) {
+        *kind = AC_CALL_FS_WRITE;
+        *arity = 2;
     } else {
         return 0;
     }
@@ -1387,7 +1912,7 @@ static AcValue ac_invoke(
                 ac_fail(span, "Constructed value is too large.");
             bytes = sizeof(*object) +
                 callable.type->field_count * sizeof(*object->fields);
-            object = (AcObject *)ac_heap_allocate(bytes, span);
+            object = (AcObject *)ac_heap_allocate(bytes, AC_HEAP_OBJECT, span);
             object->type_name = callable.type->name;
             object->field_names = callable.type->fields;
             object->field_count = callable.type->field_count;
@@ -1437,15 +1962,56 @@ static AcValue ac_invoke(
         ac_sleep(first, span);
         return ac_null();
     case AC_CALL_LEN:
+        if (arguments[0].kind == AC_VALUE_LIST || arguments[0].kind == AC_VALUE_DICT)
+            return ac_num((long double)ac_collection_length(arguments[0], span));
         if (arguments[0].kind != AC_VALUE_ARRAY || arguments[0].as.array == NULL)
-            ac_fail(span, "Argument 1 of 'len' must be an array.");
+            ac_fail(span, "Argument 1 of 'len' must be an array, list, or dictionary.");
         return ac_num((long double)arguments[0].as.array->count);
+    case AC_CALL_LIST:
+        return ac_list_new(span);
+    case AC_CALL_PUSH:
+        return ac_list_push(arguments[0], arguments[1], span);
+    case AC_CALL_POP:
+        return ac_list_pop(arguments[0], span);
+    case AC_CALL_DICT:
+        return ac_dict_new(span);
+    case AC_CALL_HAS:
+        return ac_dict_has(arguments[0], arguments[1], span);
+    case AC_CALL_REMOVE:
+        return ac_dict_remove(arguments[0], arguments[1], span);
+    case AC_CALL_KEYS:
+        return ac_dict_keys(arguments[0], span);
+    case AC_CALL_ASSERT:
+        if (arguments[0].kind != AC_VALUE_BOOL)
+            ac_fail(span, "Argument 1 of 'assert' must be a boolean.");
+        if (!arguments[0].as.boolean)
+            ac_fail(span, "Assertion failed.");
+        return ac_null();
+    case AC_CALL_READ:
+        return ac_read_line(span);
+    case AC_CALL_ARGS:
+        if (ac_command_arguments == NULL)
+            ac_fail(span, "Process arguments are unavailable.");
+        return ac_array(
+            ac_command_arguments->values,
+            ac_command_arguments->count,
+            span);
+    case AC_CALL_STRING_TRIM:
+        return ac_string_trim(arguments[0], span);
+    case AC_CALL_STRING_SPLIT:
+        return ac_string_split(arguments[0], arguments[1], span);
+    case AC_CALL_STRING_PARSE_NUMBER:
+        return ac_string_parse_number(arguments[0], span);
+    case AC_CALL_FS_READ:
+        return ac_fs_read(arguments[0], span);
+    case AC_CALL_FS_WRITE:
+        return ac_fs_write(arguments[0], arguments[1], span);
     default:
         ac_fail(span, "Invalid callable.");
     }
 }
 
-static int ac_run(AcBlock entry)
+static int ac_run(AcBlock entry, int argc, AcArgumentChar **argv)
 {
     AcScope global;
     AcFlow flow;
@@ -1453,6 +2019,9 @@ static int ac_run(AcBlock entry)
     if (entry == NULL)
         ac_fail(ac_runtime_span(), "Native entry point is missing.");
 
+    ac_input_skip_lf = 0;
+    ac_byte_input_at_start = 1;
+    ac_initialize_arguments(argc, argv);
     ac_scope_init(&global, NULL);
     flow = entry(&global, 0);
     ac_scope_dispose(&global);

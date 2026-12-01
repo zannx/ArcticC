@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Text;
 using ArcticC.Compiler;
 using ArcticC.Syntax;
+using ArcticC.Tooling;
 using RuntimeInterpreter = ArcticC.Runtime.Interpreter;
 using SyntaxLexer = ArcticC.Syntax.Lexer;
 using SyntaxParser = ArcticC.Syntax.Parser;
@@ -45,22 +46,46 @@ namespace ArcticC
                 return RunRepl(input, output, error, interactive);
             }
 
-            if (args.Any(IsHelpOption))
+            int separatorIndex = Array.IndexOf(args, "--");
+            bool hasProgramArgumentSeparator = separatorIndex >= 0;
+            string[] commandArguments = hasProgramArgumentSeparator
+                ? args[..separatorIndex]
+                : args;
+            string[] programArguments = hasProgramArgumentSeparator
+                ? args[(separatorIndex + 1)..]
+                : [];
+
+            if (commandArguments.Length == 0)
+                return UsageError(error, "Missing command.");
+
+            if (commandArguments.Any(IsHelpOption))
             {
                 WriteHelp(output);
                 return Success;
             }
 
-            if (args.Length == 1 && IsVersionOption(args[0]))
+            if (commandArguments.Length == 1 && IsVersionOption(commandArguments[0]))
             {
                 output.WriteLine($"ArcticC {GetVersion()}");
                 return Success;
             }
 
-            if (EqualsCommand(args[0], "compile"))
-                return RunCompile(args.AsSpan(1), output, error);
+            string toolCommand = commandArguments[0].ToLowerInvariant();
+            if (toolCommand is "compile" or "test" or "fmt")
+            {
+                if (hasProgramArgumentSeparator)
+                    return UsageError(error, "Program arguments are only valid with the run command.");
 
-            var arguments = args.ToList();
+                ReadOnlySpan<string> options = commandArguments.AsSpan(1);
+                return toolCommand switch
+                {
+                    "test" => TestCommand.Run(options, output, error),
+                    "fmt" => FormatCommand.Run(options, output, error),
+                    _ => RunCompile(options, output, error)
+                };
+            }
+
+            var arguments = commandArguments.ToList();
             var trace = arguments.RemoveAll(argument =>
                 string.Equals(argument, "--trace", StringComparison.OrdinalIgnoreCase)) > 0;
 
@@ -72,7 +97,7 @@ namespace ArcticC
             var command = arguments[0].ToLowerInvariant();
             if (command == "repl")
             {
-                if (trace || arguments.Count != 1)
+                if (trace || arguments.Count != 1 || hasProgramArgumentSeparator)
                 {
                     return UsageError(error, "Usage: arcticc repl");
                 }
@@ -90,13 +115,26 @@ namespace ArcticC
                 return UsageError(error, "The --trace option is only valid with the run command.");
             }
 
+            if (hasProgramArgumentSeparator && command != "run")
+                return UsageError(error, "Program arguments are only valid with the run command.");
+
             if (arguments.Count != 2)
             {
                 var traceUsage = command == "run" ? " [--trace]" : string.Empty;
-                return UsageError(error, $"Usage: arcticc {command}{traceUsage} <file|->");
+                var argumentUsage = command == "run" ? " [-- <arg>...]" : string.Empty;
+                return UsageError(
+                    error,
+                    $"Usage: arcticc {command}{traceUsage} <file|->{argumentUsage}");
             }
 
-            return ExecuteCommand(command, arguments[1], trace, input, output, error);
+            return ExecuteCommand(
+                command,
+                arguments[1],
+                trace,
+                input,
+                output,
+                error,
+                programArguments);
         }
 
         private static int RunCompile(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
@@ -176,7 +214,8 @@ namespace ArcticC
             bool trace,
             TextReader input,
             TextWriter output,
-            TextWriter error)
+            TextWriter error,
+            IReadOnlyList<string> programArguments)
         {
             string source;
             string? sourcePath = sourceArgument == "-" ? null : sourceArgument;
@@ -199,7 +238,15 @@ namespace ArcticC
 
             return command switch
             {
-                "run" => RunSource(source, sourceName, trace, output, error, sourcePath),
+                "run" => RunSource(
+                    source,
+                    sourceName,
+                    trace,
+                    output,
+                    error,
+                    sourcePath is null ? TextReader.Null : input,
+                    programArguments,
+                    sourcePath),
                 "tokens" => WriteTokens(source, sourceName, output, error),
                 "ast" => WriteAst(source, sourceName, output, error),
                 _ => UsageError(error, $"Unknown command '{command}'."),
@@ -212,6 +259,8 @@ namespace ArcticC
             bool trace,
             TextWriter output,
             TextWriter error,
+            TextReader runtimeInput,
+            IReadOnlyList<string> programArguments,
             string? sourcePath = null)
         {
             var stopwatch = Stopwatch.StartNew();
@@ -233,7 +282,7 @@ namespace ArcticC
                 }
 
                 // A fresh interpreter keeps repeated REPL executions independent.
-                var interpreter = new RuntimeInterpreter(output);
+                var interpreter = new RuntimeInterpreter(output, runtimeInput, programArguments);
                 interpreter.Execute(statements, sourcePath);
 
                 stopwatch.Stop();
@@ -643,7 +692,14 @@ namespace ArcticC
                 {
                     if (EnsureReplSource(source, error))
                     {
-                        RunSource(source.ToString(), "<repl>", trace: false, output, error);
+                        RunSource(
+                            source.ToString(),
+                            "<repl>",
+                            trace: false,
+                            output,
+                            error,
+                            input,
+                            []);
                     }
 
                     continue;
@@ -684,7 +740,7 @@ namespace ArcticC
             return false;
         }
 
-        private static void WriteLanguageDiagnostic(
+        internal static void WriteLanguageDiagnostic(
             TextWriter error,
             string sourceName,
             LanguageException exception)
@@ -719,8 +775,10 @@ namespace ArcticC
             output.WriteLine("ArcticC - a small programming language");
             output.WriteLine();
             output.WriteLine("Usage:");
-            output.WriteLine("  arcticc run [--trace] <file|->   Run a source file (or read '-' from stdin)");
+            output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
             output.WriteLine("  arcticc compile <file> [--target native|freestanding] [-o <output>] [--gcc <path>]");
+            output.WriteLine("  arcticc test [<file|directory>]  Run ArcticC test files");
+            output.WriteLine("  arcticc fmt [--check] <file|directory>  Format ArcticC source");
             output.WriteLine("  arcticc tokens <file|->          Print lexer tokens");
             output.WriteLine("  arcticc ast <file|->             Print the parsed syntax tree");
             output.WriteLine("  arcticc repl                     Start the interactive REPL");
@@ -728,6 +786,7 @@ namespace ArcticC
             output.WriteLine("  arcticc --version                Show the version");
             output.WriteLine();
             output.WriteLine("For run, --trace may appear before or after the source file.");
+            output.WriteLine("Arguments after -- are passed to the program unchanged.");
             output.WriteLine("Running arcticc without arguments also starts the REPL.");
         }
 

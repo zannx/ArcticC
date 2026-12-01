@@ -38,6 +38,7 @@ internal static class CEmitter
         private readonly List<ModuleInfo> _modules = new();
         private int _indent;
         private int _nextLocal;
+        private int _nextRootSlot;
 
         public Emitter(string sourceName)
         {
@@ -64,10 +65,17 @@ internal static class CEmitter
                 EmitCallback(module.Callback, module.Module.Statements);
             EmitCallback(ProgramCallback, program);
 
-            Line("int main(void)");
+            Line("#ifdef _WIN32");
+            Line("int wmain(int argc, AcArgumentChar **argv)");
             OpenBrace();
-            Line($"return ac_run({ProgramCallback});");
+            Line($"return ac_run({ProgramCallback}, argc, argv);");
             CloseBrace();
+            Line("#else");
+            Line("int main(int argc, AcArgumentChar **argv)");
+            OpenBrace();
+            Line($"return ac_run({ProgramCallback}, argc, argv);");
+            CloseBrace();
+            Line("#endif");
 
             return _output.ToString();
         }
@@ -109,12 +117,32 @@ internal static class CEmitter
 
         private void EmitCallback(string name, IReadOnlyList<Statement> statements)
         {
+            int rootSlotCount = CountValueTemporaries(statements);
+            _nextRootSlot = 0;
+
             Line($"static AcFlow {name}(AcScope *scope, int call_depth)");
             OpenBrace();
             Line("(void)scope;");
             Line("(void)call_depth;");
+            if (rootSlotCount == 0)
+            {
+                Line("AcRootFrame frame;");
+                Line("ac_gc_enter(&frame, scope, NULL, (size_t)0);");
+            }
+            else
+            {
+                Line($"AcValue slots[{rootSlotCount}] = {{ 0 }};");
+                Line("AcRootFrame frame;");
+                Line($"ac_gc_enter(&frame, scope, slots, (size_t){rootSlotCount});");
+            }
             EmitStatements(statements);
-            Line("return ac_next();");
+            Line("return ac_gc_leave(&frame, ac_next());");
+            if (_nextRootSlot != rootSlotCount)
+            {
+                throw new InvalidOperationException(
+                    $"Native root slot count mismatch in callback '{name}': " +
+                    $"counted {rootSlotCount}, emitted {_nextRootSlot}.");
+            }
             CloseBrace();
             Line();
         }
@@ -122,7 +150,10 @@ internal static class CEmitter
         private void EmitStatements(IReadOnlyList<Statement> statements)
         {
             foreach (Statement statement in statements)
+            {
                 EmitStatement(statement);
+                Line("ac_gc_safepoint(&frame);");
+            }
         }
 
         private void EmitStatement(Statement statement)
@@ -153,7 +184,7 @@ internal static class CEmitter
                 case BlockStatement block:
                 {
                     string flow = EmitBlockCall(block);
-                    Line($"if ({flow}.kind != AC_NEXT) return {flow};");
+                    Line($"if ({flow}.kind != AC_NEXT) return ac_gc_leave(&frame, {flow});");
                     break;
                 }
 
@@ -170,15 +201,15 @@ internal static class CEmitter
                     break;
 
                 case BreakStatement:
-                    Line("return ac_break();");
+                    Line("return ac_gc_leave(&frame, ac_break());");
                     break;
 
                 case ContinueStatement:
-                    Line("return ac_continue();");
+                    Line("return ac_gc_leave(&frame, ac_continue());");
                     break;
 
                 case FallthroughStatement:
-                    Line("return ac_fallthrough();");
+                    Line("return ac_gc_leave(&frame, ac_fallthrough());");
                     break;
 
                 case SwitchStatement selection:
@@ -197,12 +228,13 @@ internal static class CEmitter
                 {
                     string target = EmitExpression(assignment.Target);
                     string index = EmitExpression(assignment.Index);
-                    string destination = Local("slot");
                     Line(
-                        $"AcValue *{destination} = ac_index_slot({target}, {index}, " +
+                        $"ac_check_index_assignment({target}, {index}, " +
                         $"{Span(assignment.Span)});");
                     string value = EmitExpression(assignment.Value);
-                    Line($"*{destination} = {value};");
+                    Line(
+                        $"ac_index_assign({target}, {index}, {value}, " +
+                        $"{Span(assignment.Span)});");
                     break;
                 }
 
@@ -240,7 +272,7 @@ internal static class CEmitter
             Line($"if (ac_truth({condition}, {CString("if")}, {Span(conditional.Condition.Span)}))");
             OpenBrace();
             string thenFlow = EmitBlockCall(conditional.Then);
-            Line($"if ({thenFlow}.kind != AC_NEXT) return {thenFlow};");
+            Line($"if ({thenFlow}.kind != AC_NEXT) return ac_gc_leave(&frame, {thenFlow});");
             CloseBrace();
 
             if (conditional.Else is null)
@@ -256,11 +288,12 @@ internal static class CEmitter
         {
             Line("for (;;)");
             OpenBrace();
+            Line("ac_gc_safepoint(&frame);");
             string condition = EmitExpression(loop.Condition);
             Line($"if (!ac_truth({condition}, {CString("while")}, {Span(loop.Condition.Span)})) break;");
             string flow = EmitBlockCall(loop.Body);
-            Line($"if ({flow}.kind == AC_RETURN) return {flow};");
-            Line($"if ({flow}.kind == AC_FALLTHROUGH) return {flow};");
+            Line($"if ({flow}.kind == AC_RETURN) return ac_gc_leave(&frame, {flow});");
+            Line($"if ({flow}.kind == AC_FALLTHROUGH) return ac_gc_leave(&frame, {flow});");
             Line($"if ({flow}.kind == AC_BREAK) break;");
             // AC_CONTINUE and AC_NEXT both begin the next iteration.
             CloseBrace();
@@ -273,6 +306,7 @@ internal static class CEmitter
 
             Line("for (;;)");
             OpenBrace();
+            Line("ac_gc_safepoint(&frame);");
             if (loop.Condition is not null)
             {
                 string condition = EmitExpression(loop.Condition);
@@ -280,9 +314,10 @@ internal static class CEmitter
             }
 
             string flow = EmitBlockCall(loop.Body);
-            Line($"if ({flow}.kind == AC_RETURN) return {flow};");
-            Line($"if ({flow}.kind == AC_FALLTHROUGH) return {flow};");
+            Line($"if ({flow}.kind == AC_RETURN) return ac_gc_leave(&frame, {flow});");
+            Line($"if ({flow}.kind == AC_FALLTHROUGH) return ac_gc_leave(&frame, {flow});");
             Line($"if ({flow}.kind == AC_BREAK) break;");
+            Line("ac_gc_safepoint(&frame);");
             // A continue still executes the classic for-loop increment.
             if (loop.Increment is not null)
                 EmitStatement(loop.Increment);
@@ -325,7 +360,9 @@ internal static class CEmitter
                 Line($"case {index}:");
                 OpenBrace();
                 string flow = EmitBlockCall(arm.Body);
-                Line($"if ({flow}.kind == AC_RETURN || {flow}.kind == AC_CONTINUE) return {flow};");
+                Line(
+                    $"if ({flow}.kind == AC_RETURN || {flow}.kind == AC_CONTINUE) " +
+                    $"return ac_gc_leave(&frame, {flow});");
                 // AC_BREAK is consumed; AC_NEXT stops, while AC_FALLTHROUGH enters the next arm.
                 Line($"if ({flow}.kind != AC_FALLTHROUGH) break;");
                 CloseBrace();
@@ -359,12 +396,12 @@ internal static class CEmitter
 
             if (statement.Value is null)
             {
-                Line("return ac_return(ac_null());");
+                Line("return ac_gc_leave(&frame, ac_return(ac_null()));");
                 return;
             }
 
             string value = EmitExpression(statement.Value);
-            Line($"return ac_return({value});");
+            Line($"return ac_gc_leave(&frame, ac_return({value}));");
         }
 
         private string EmitExpression(Expression expression)
@@ -376,9 +413,9 @@ internal static class CEmitter
 
                 case NameExpression name:
                 {
-                    string result = Local("value");
+                    string result = RootValue();
                     Line(
-                        $"AcValue {result} = ac_get(scope, {CString(name.Name)}, " +
+                        $"{result} = ac_get(scope, {CString(name.Name)}, " +
                         $"{Span(name.Span)});");
                     return result;
                 }
@@ -386,9 +423,9 @@ internal static class CEmitter
                 case UnaryExpression unary:
                 {
                     string operand = EmitExpression(unary.Operand);
-                    string result = Local("value");
+                    string result = RootValue();
                     Line(
-                        $"AcValue {result} = ac_unary({CString(unary.Operator)}, {operand}, " +
+                        $"{result} = ac_unary({CString(unary.Operator)}, {operand}, " +
                         $"{Span(unary.Span)});");
                     return result;
                 }
@@ -403,9 +440,9 @@ internal static class CEmitter
                 {
                     string left = EmitExpression(binary.Left);
                     string right = EmitExpression(binary.Right);
-                    string result = Local("value");
+                    string result = RootValue();
                     Line(
-                        $"AcValue {result} = ac_binary({CString(binary.Operator)}, {left}, {right}, " +
+                        $"{result} = ac_binary({CString(binary.Operator)}, {left}, {right}, " +
                         $"{Span(binary.Span)});");
                     return result;
                 }
@@ -420,9 +457,9 @@ internal static class CEmitter
                 {
                     string target = EmitExpression(index.Target);
                     string subscript = EmitExpression(index.Index);
-                    string result = Local("value");
+                    string result = RootValue();
                     Line(
-                        $"AcValue {result} = ac_index_get({target}, {subscript}, " +
+                        $"{result} = ac_index_get({target}, {subscript}, " +
                         $"{Span(index.Span)});");
                     return result;
                 }
@@ -430,9 +467,9 @@ internal static class CEmitter
                 case MemberExpression member:
                 {
                     string target = EmitExpression(member.Target);
-                    string result = Local("value");
+                    string result = RootValue();
                     Line(
-                        $"AcValue {result} = ac_member_get({target}, {CString(member.Name)}, " +
+                        $"{result} = ac_member_get({target}, {CString(member.Name)}, " +
                         $"{Span(member.Span)});");
                     return result;
                 }
@@ -459,17 +496,16 @@ internal static class CEmitter
                     $"Unsupported literal type '{literal.Value.GetType().Name}' in native code generation."),
             };
 
-            string result = Local("value");
-            Line($"AcValue {result} = {initializer};");
+            string result = RootValue();
+            Line($"{result} = {initializer};");
             return result;
         }
 
         private string EmitLazyBinary(BinaryExpression binary, bool whenLeftIs)
         {
             string left = EmitExpression(binary.Left);
-            string result = Local("value");
+            string result = RootValue();
             string leftTruth = Local("truth");
-            Line($"AcValue {result};");
             Line(
                 $"int {leftTruth} = ac_truth({left}, {CString(binary.Operator)}, " +
                 $"{Span(binary.Span)});");
@@ -508,9 +544,9 @@ internal static class CEmitter
                 }
             }
 
-            string result = Local("value");
+            string result = RootValue();
             Line(
-                $"AcValue {result} = ac_invoke({callable}, {arguments}, call_depth, " +
+                $"{result} = ac_invoke({callable}, {arguments}, call_depth, " +
                 $"{Span(call.Span)});");
             return result;
         }
@@ -529,9 +565,9 @@ internal static class CEmitter
                 }
             }
 
-            string result = Local("value");
+            string result = RootValue();
             Line(
-                $"AcValue {result} = ac_array({elements}, (size_t){array.Elements.Count}, " +
+                $"{result} = ac_array({elements}, (size_t){array.Elements.Count}, " +
                 $"{Span(array.Span)});");
             return result;
         }
@@ -556,9 +592,9 @@ internal static class CEmitter
                 }
             }
 
-            string result = Local("value");
+            string result = RootValue();
             Line(
-                $"AcValue {result} = ac_invoke({callable}, {arguments}, call_depth, " +
+                $"{result} = ac_invoke({callable}, {arguments}, call_depth, " +
                 $"{Span(call.Span)});");
             return result;
         }
@@ -568,6 +604,212 @@ internal static class CEmitter
             string flow = Local("flow");
             Line($"AcFlow {flow} = {BlockName(block)}(scope, call_depth);");
             return flow;
+        }
+
+        private static int CountValueTemporaries(IReadOnlyList<Statement> statements)
+        {
+            int count = 0;
+            foreach (Statement statement in statements)
+                count = AddValueCounts(count, CountValueTemporaries(statement), statement.Span);
+            return count;
+        }
+
+        private static int CountValueTemporaries(Statement statement)
+        {
+            switch (statement)
+            {
+                case AssignmentStatement assignment:
+                    return CountValueTemporaries(assignment.Value);
+
+                case IfStatement conditional:
+                {
+                    int count = CountValueTemporaries(conditional.Condition);
+                    if (conditional.Else is not null and not BlockStatement)
+                    {
+                        count = AddValueCounts(
+                            count,
+                            CountValueTemporaries(conditional.Else),
+                            conditional.Span);
+                    }
+                    return count;
+                }
+
+                case WhileStatement loop:
+                    return CountValueTemporaries(loop.Condition);
+
+                case ForStatement loop:
+                {
+                    int count = 0;
+                    if (loop.Initializer is not null)
+                    {
+                        count = AddValueCounts(
+                            count,
+                            CountValueTemporaries(loop.Initializer),
+                            loop.Span);
+                    }
+                    if (loop.Condition is not null)
+                    {
+                        count = AddValueCounts(
+                            count,
+                            CountValueTemporaries(loop.Condition),
+                            loop.Span);
+                    }
+                    if (loop.Increment is not null)
+                    {
+                        count = AddValueCounts(
+                            count,
+                            CountValueTemporaries(loop.Increment),
+                            loop.Span);
+                    }
+                    return count;
+                }
+
+                case SwitchStatement selection:
+                {
+                    int count = CountValueTemporaries(selection.Value);
+                    foreach (SwitchArm arm in selection.Arms)
+                    {
+                        if (arm.Label is not null)
+                        {
+                            count = AddValueCounts(
+                                count,
+                                CountValueTemporaries(arm.Label),
+                                selection.Span);
+                        }
+                    }
+                    return count;
+                }
+
+                case IndexAssignmentStatement assignment:
+                {
+                    int count = CountValueTemporaries(assignment.Target);
+                    count = AddValueCounts(
+                        count,
+                        CountValueTemporaries(assignment.Index),
+                        assignment.Span);
+                    return AddValueCounts(
+                        count,
+                        CountValueTemporaries(assignment.Value),
+                        assignment.Span);
+                }
+
+                case MemberAssignmentStatement assignment:
+                    return AddValueCounts(
+                        CountValueTemporaries(assignment.Target),
+                        CountValueTemporaries(assignment.Value),
+                        assignment.Span);
+
+                case ReturnStatement returnStatement when returnStatement.Value is not null:
+                    return CountValueTemporaries(returnStatement.Value);
+
+                case ExpressionStatement expressionStatement:
+                    return CountValueTemporaries(expressionStatement.Expression);
+
+                case ImportStatement:
+                case ModuleStatement:
+                case BlockStatement:
+                case BreakStatement:
+                case ContinueStatement:
+                case FallthroughStatement:
+                case FunctionStatement:
+                case TypeStatement:
+                case ReturnStatement:
+                    return 0;
+
+                default:
+                    throw Unsupported(statement.Span, statement.GetType().Name);
+            }
+        }
+
+        private static int CountValueTemporaries(Expression expression)
+        {
+            int count = 1;
+            switch (expression)
+            {
+                case LiteralExpression:
+                case NameExpression:
+                    return count;
+
+                case UnaryExpression unary:
+                    return AddValueCounts(
+                        count,
+                        CountValueTemporaries(unary.Operand),
+                        unary.Span);
+
+                case BinaryExpression binary:
+                    count = AddValueCounts(
+                        count,
+                        CountValueTemporaries(binary.Left),
+                        binary.Span);
+                    return AddValueCounts(
+                        count,
+                        CountValueTemporaries(binary.Right),
+                        binary.Span);
+
+                case CallExpression call:
+                    foreach (Expression argument in call.Arguments)
+                    {
+                        count = AddValueCounts(
+                            count,
+                            CountValueTemporaries(argument),
+                            call.Span);
+                    }
+                    return count;
+
+                case ArrayExpression array:
+                    foreach (Expression element in array.Elements)
+                    {
+                        count = AddValueCounts(
+                            count,
+                            CountValueTemporaries(element),
+                            array.Span);
+                    }
+                    return count;
+
+                case IndexExpression index:
+                    count = AddValueCounts(
+                        count,
+                        CountValueTemporaries(index.Target),
+                        index.Span);
+                    return AddValueCounts(
+                        count,
+                        CountValueTemporaries(index.Index),
+                        index.Span);
+
+                case MemberExpression member:
+                    return AddValueCounts(
+                        count,
+                        CountValueTemporaries(member.Target),
+                        member.Span);
+
+                case MemberCallExpression call:
+                    count = AddValueCounts(
+                        count,
+                        CountValueTemporaries(call.Target),
+                        call.Span);
+                    foreach (Expression argument in call.Arguments)
+                    {
+                        count = AddValueCounts(
+                            count,
+                            CountValueTemporaries(argument),
+                            call.Span);
+                    }
+                    return count;
+
+                default:
+                    throw Unsupported(expression.Span, expression.GetType().Name);
+            }
+        }
+
+        private static int AddValueCounts(int left, int right, SourceSpan span)
+        {
+            if (right > int.MaxValue - left)
+            {
+                throw new LanguageException(
+                    span,
+                    "Native callback requires too many temporary values.");
+            }
+            return left + right;
         }
 
         private void DiscoverStatements(IReadOnlyList<Statement> statements, int depth)
@@ -833,6 +1075,8 @@ internal static class CEmitter
         }
 
         private string Local(string purpose) => $"ac_{purpose}_{_nextLocal++}";
+
+        private string RootValue() => $"slots[{_nextRootSlot++}]";
 
         private static LanguageException Unsupported(SourceSpan span, string type) =>
             new(span, $"Unsupported syntax node '{type}' in native code generation.");

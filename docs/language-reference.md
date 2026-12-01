@@ -41,11 +41,9 @@ import "./other.arcticc";
 izpisi(math.clamp(12, 0, 10));
 ~~~
 
-`std:math` is the bundled math library described below and is the only
-supported `std:` alias. Other `std:` names are diagnostics. Its ArcticC source
-is embedded in the executable and .NET tool package, so it does not depend on a
-`Lib` directory beside the installed program. A bundled standard-library module
-cannot itself import a local filesystem path.
+ArcticC bundles `std:math`, `std:string`, and `std:fs`. Their source is embedded
+in the application and .NET tool package. An unknown `std:` name produces a
+diagnostic. Bundled modules may import other bundled modules.
 
 Other import strings are filesystem paths to ArcticC source; local module
 filenames should use the `.arcticc` extension. Relative paths are resolved from
@@ -71,6 +69,31 @@ language diagnostic.
 The `run` command resolves and executes imports. `tokens` and `ast` inspect only
 the requested source and do not load imported files.
 
+### Project dependencies
+
+Put `arcticc.json` at the project root and map dependency names to local
+`.arcticc` source files.
+
+~~~json
+{
+  "dependencies": {
+    "scores": "lib/scores.arcticc"
+  }
+}
+~~~
+
+~~~arcticc
+import "dep:scores" as scores;
+~~~
+
+A `dep:` import uses the nearest `arcticc.json` at or above the directory of
+the importing source file. Relative dependency paths resolve from that
+manifest's directory. Names are case-sensitive. Source entered in the REPL
+or read from standard input starts the manifest search in the current working
+directory. A dependency can belong to another project and resolve its own
+imports from that project's manifest. Loaded dependency files participate in
+normal import deduplication and cycle detection.
+
 ## Values and literals
 
 ArcticC supports the following value kinds.
@@ -83,6 +106,8 @@ ArcticC supports the following value kinds.
 | Character | `'A'`, `'\n'` | Exactly one character after escape processing. |
 | Null | `null` | The single no-value value. |
 | Array | `[1, "two", true]`, `[]` | Fixed-length, mutable sequence. |
+| List | `list()` | Growable, mutable sequence. |
+| Dictionary | `dict()` | Mutable mapping from string keys to values. |
 | Instance | `Point(1, 2)` | Mutable fields defined by a `type` declaration. |
 | Module namespace | `math` after `import "std:math" as math;` | Provides access to the module's named members. |
 
@@ -123,6 +148,31 @@ izpisi(len(students));
 
 Assigning an array to another variable or passing it to a function shares the
 same array. Updating an element is visible through either reference.
+
+### Lists and dictionaries
+
+`list()` starts empty. Use `push(list, value)` to append and get the new length.
+`pop(list)` removes and returns the last value, or returns `null` when the list
+is empty. List reads and writes use zero-based whole-number indices in range.
+
+`dict()` starts empty. `dictionary[key] = value` inserts or updates an entry.
+Keys are case-sensitive strings. Indexing a missing key returns `null`, so use
+`has(dictionary, key)` to distinguish a missing entry from a stored `null`.
+`remove(dictionary, key)` returns `true` if it removed an entry. Otherwise it
+returns `false`. `keys(dictionary)` returns a new fixed array of keys in
+unspecified order.
+
+`len` returns the number of elements in an array or list, or the number of
+entries in a dictionary. Assigning a list or dictionary to another variable
+shares that collection.
+
+~~~arcticc
+names = list();
+push(names, "Ana");
+scores = dict();
+scores[names[0]] = 3;
+izpisi(names[0] + ": " + scores["Ana"]);
+~~~
 
 ### User-defined types
 
@@ -188,7 +238,8 @@ izpisi(total);
 `+` adds numbers when both operands are numeric. If either operand is a
 string, `+` formats both operands as text and concatenates them. It formats
 values like `izpisi`, with lower-case Booleans and an empty string for `null`.
-Compound values display as `<array>`, `<TypeName>`, or `<module>`.
+Compound values display as `<array>`, `<list>`, `<dict>`, `<TypeName>`, or
+`<module>`.
 
 `-`, `*`, `/`, `%`, unary `+` and `-`, and ordered comparisons accept numbers
 and implicitly convert decimal strings. The string may start with `+` or `-`
@@ -226,8 +277,8 @@ are runtime diagnostics.
 `<`, `<=`, `>`, and `>=` compare numeric values using the same numeric
 conversions as subtraction. For example, `"10" > "2"` is `true`.
 
-`==` and `!=` compare scalar values of the same type by value. Arrays,
-instances, and module namespaces compare by identity. Equality uses the
+`==` and `!=` compare scalar values of the same type by value. Arrays, lists,
+dictionaries, instances, and module namespaces compare by identity. Equality uses the
 original types, so `4 == "4"` is `false`.
 
 ~~~arcticc
@@ -389,7 +440,7 @@ announce("ready\n");
 value = twice(5);
 ~~~
 
-## Built-in output
+## Console input and output
 
 `izpisi(value)` accepts exactly one argument and writes its formatted value to
 standard output. It does not append a newline:
@@ -402,7 +453,26 @@ izpisi("second line\n");
 Use `\n` when a newline is required. It always represents LF, independently of
 the host operating system.
 
-## Math, timing, and array built-ins
+`preberi()` takes no arguments and reads one line from standard input. It
+flushes pending output before reading so prompts are visible. The return
+value is a string with the line ending removed. An empty line returns `""`.
+End of input returns `null`. The interpreter and hosted GCC target both
+support this function.
+
+~~~arcticc
+izpisi("Ime: ");
+ime = preberi();
+if (ime != null) {
+    izpisi("Zivjo, " + ime + "!\n");
+}
+~~~
+
+Use `run <file>` for a program that needs standard input. `run -` reads its
+source from standard input to EOF, so `preberi()` returns `null` in that mode.
+The tic-tac-toe example reads moves from a terminal or redirected input.
+[Example source](../Examples/tic-tac-toe.arcticc)
+
+## Math, timing, and length built-ins
 
 ArcticC provides these runtime functions:
 
@@ -415,7 +485,7 @@ ArcticC provides these runtime functions:
 | `sqrt(x)` | Square root of nonnegative decimal `x`. |
 | `pow(x, y)` | Decimal `x` raised to decimal power `y`. |
 | `sleep(ms)` | Wait for `ms` milliseconds and return no value. |
-| `len(array)` | Number of elements in `array`. |
+| `len(collection)` | Number of elements in an array or list, or entries in a dictionary. |
 
 The math functions require the shown number of numeric arguments and apply
 the arithmetic rules for numeric strings. They return a number. The
@@ -454,6 +524,34 @@ Run the complete example with:
 ~~~console
 dotnet run --project ArcticC -c Release -- run Examples/math-library.arcticc
 ~~~
+
+## Bundled string library
+
+Use `import "std:string" as str;` and call the following functions through
+`str`.
+
+| Function | Behavior |
+| --- | --- |
+| `trim(text)` | Remove leading and trailing ASCII whitespace, including space, tab, LF, CR, vertical tab, and form feed. |
+| `split(text, delimiter)` | Return an array by splitting at the exact, case-sensitive delimiter. Keeps empty fields. An empty delimiter produces a diagnostic. |
+| `parseNumber(text)` | Parse an invariant decimal string and return the number. Returns `null` for invalid syntax or an out-of-range value. Use `trim` first to accept surrounding whitespace. |
+
+These functions require strings. `parseNumber` uses the decimal-string syntax
+described under [arithmetic](#arithmetic).
+
+## Bundled text file library
+
+Use `import "std:fs" as fs;` to work with UTF-8 text files. Relative paths
+resolve from the running process's current working directory.
+
+| Function | Result |
+| --- | --- |
+| `readText(path)` | An instance with `ok`, `text`, `missing`, and `error` fields. On success, `text` contains the contents and `error` is `null`. If the file or a parent directory is missing, `missing` is `true`. Other failures, including invalid UTF-8, report an error string with `missing` set to `false`. |
+| `writeText(path, text)` | An instance with `ok` and `error` fields. An unsuccessful write reports an error string. |
+
+`readText` accepts an optional UTF-8 BOM. `writeText` writes UTF-8 without a
+BOM. It writes to a temporary sibling file and replaces the destination after
+the write succeeds. The parent directory must already exist.
 
 ## Animated donut example
 
@@ -571,24 +669,31 @@ useful for function calls.
 ## Command-line interface
 
 Use the development form `dotnet run --project ArcticC -- <command>` or install
-the `arcticc` .NET tool. Native compilation currently requires a development
-checkout; the existing `ArcticC 0.1.0-alpha` package does not include
-`compile`:
+the `arcticc` .NET tool.
 
 | Command | Behavior |
 | --- | --- |
-| `run <source>` | Execute a file, or read standard input when `<source>` is `-`. |
-| `run --trace <source>` | Show the lexer/parser trace, then execute the source. |
+| `run <source> [-- <args...>]` | Execute a file or stdin source, with optional program arguments. |
+| `run --trace <source> [-- <args...>]` | Show the lexer/parser trace, then execute the source. |
 | `tokens <source>` | Print tokens without execution. |
 | `ast <source>` | Print the parsed representation without execution. |
 | `compile <file> [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
 | `compile --target freestanding <file> [-o <image>] [--gcc <path>]` | Build a raw Multiboot image. |
+| `test [<file\|directory>]` | Run test scripts in the interpreter. |
+| `fmt [--check] <file\|directory>` | Format source files or check their formatting. |
 | `repl` | Start an interactive session. |
 
 Use `--help`/`-h` for usage and `--version`/`-V` for the installed version.
 Invoking ArcticC with no arguments starts the REPL. For `run`, `--trace` may
-appear before or after the source argument. For `compile`, `-o`, `--gcc`, and
+appear on either side of the source argument before the `--` separator.
+For `compile`, `-o`, `--gcc`, and
 `--target freestanding` may appear before or after the source file.
+
+`args()` returns a fresh array of strings for every call. With `run`, it holds
+the arguments after `--`, including empty arguments and strings that look like
+ArcticC flags. For a hosted executable, it holds the arguments given directly
+to the executable. The array starts with the first program argument. With no
+arguments, including in the REPL, it is empty.
 
 Program output goes to standard output. Trace output and diagnostics go to
 standard error. ArcticC uses these process exit codes:
@@ -602,6 +707,27 @@ standard error. ArcticC uses these process exit codes:
 Diagnostics use `<source>:<line>:<column>: error: <message>` with one-based
 positions. Standard input is named `<stdin>` and buffered REPL source is named
 `<repl>`.
+
+### Tests
+
+`assert(condition)` takes one Boolean. A false condition produces a language
+diagnostic at the call site. Both the interpreter and hosted GCC target can
+execute assertions.
+
+`arcticc test` looks for `tests/` under the nearest project manifest, or under
+the current directory when it finds no manifest. Pass a directory to search
+it recursively for `*.test.arcticc` files, or pass one `.arcticc` file to
+execute it as a test. Each test runs with fresh interpreter state and empty
+standard input. The command reports each result and a summary. Test failures
+return exit code `1`. Invalid usage or a missing test path returns `2`.
+
+### Formatting
+
+`arcticc fmt` normalizes spacing and indentation. It accepts a single
+`.arcticc` file or recursively processes the `.arcticc` files in a directory.
+The formatter validates syntax and preserves comments and literal text.
+`arcticc fmt --check` reports files that need formatting and returns `1`
+without writing them.
 
 ### Native compilation
 
@@ -642,9 +768,10 @@ arithmetic uses C `long double`: it offers high precision, but decimal
 comparisons and formatted numeric output can differ from the interpreter's
 .NET `decimal` behavior.
 
-Native concatenation, array literals, and type constructors allocate memory
-that the runtime releases at program exit. Frequent allocation in a
-long-running loop can therefore increase the program's memory use.
+Hosted executables automatically collect unreachable strings, arrays, lists,
+dictionaries, and instances during execution, including cycles. The runtime
+checks for collection between statements and loop iterations. It preserves
+objects reachable from variables, active calls, or loaded modules.
 
 From a development checkout, this PowerShell example compiles and then
 explicitly runs the fixed output path:

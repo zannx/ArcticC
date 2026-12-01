@@ -14,6 +14,54 @@ public sealed class CommandLineTests
     }
 
     [Fact]
+    public void RunFileUsesTheInjectedReaderForProgramInput()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("arcticc-input-tests-");
+        try
+        {
+            string path = Path.Combine(directory.FullName, "read.arcticc");
+            File.WriteAllText(path, "value = preberi(); izpisi(\"read: \" + value);");
+
+            var result = Run(["run", path], "injected value\r\n");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("read: injected value", result.Output);
+            Assert.Empty(result.Error);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RunFromStdinLeavesPreberiAtEofAfterConsumingTheSource()
+    {
+        var result = Run(["run", "-"], "izpisi(preberi() == null);");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("true", result.Output);
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public void RunPassesArgumentsAfterTheSeparatorLiterally()
+    {
+        var result = Run(
+            ["run", "-", "--", "--help", "--trace", "", "Živa pot"],
+            """
+            first = args();
+            first[0] = "changed";
+            actual = args();
+            izpisi(len(actual) + "|" + actual[0] + "|" + actual[1] + "|" + actual[2] + "|" + actual[3]);
+            """);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4|--help|--trace||Živa pot", result.Output);
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
     public void RunsControlFlowExample()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Examples", "control-flow.arcticc");
