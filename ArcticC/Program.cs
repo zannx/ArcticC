@@ -772,7 +772,7 @@ namespace ArcticC
 
         private static void WriteHelp(TextWriter output)
         {
-            output.WriteLine("ArcticC - a small programming language");
+            output.WriteLine("ArcticC - a general-purpose programming language in alpha");
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
