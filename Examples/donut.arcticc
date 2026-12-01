@@ -1,0 +1,133 @@
+°
+  An original finite ASCII torus animation.
+
+  Each character casts an orthographic ray through a signed-distance field.
+  The hit normal is calculated analytically, then rotated back into view space
+  for simple upper-left lighting. No frame buffer or depth array is required.
+°
+
+func shade(light) {
+  if (light < -0.25) { return "."; }
+  if (light < -0.10) { return ","; }
+  if (light < 0.05) { return "-"; }
+  if (light < 0.20) { return "~"; }
+  if (light < 0.35) { return ":"; }
+  if (light < 0.50) { return "="; }
+  if (light < 0.65) { return "+"; }
+  if (light < 0.80) { return "*"; }
+  if (light < 0.95) { return "#"; }
+  return "@";
+}
+
+func donut(frameCount) {
+  if (frameCount <= 0) {
+    return;
+  }
+
+  width = 56;
+  height = 25;
+  majorRadius = 1.05;
+  minorRadius = 0.50;
+  frame = 0;
+
+  ° Clear once. Every frame returns to the terminal's home position. °
+  izpisi("\e[2J");
+
+  while (frame < frameCount) {
+    angleX = 0.55 + frame * 0.17;
+    angleY = frame * 0.23;
+    sinX = sin(angleX);
+    cosX = cos(angleX);
+    sinY = sin(angleY);
+    cosY = cos(angleY);
+
+    ° Repaint in place without clearing between frames. °
+    izpisi("\e[H");
+    row = 0;
+    while (row < height) {
+      screenY = (12 - row) * 0.145;
+      column = 0;
+
+      while (column < width) {
+        screenX = (column - 27.5) * 0.078;
+        hit = false;
+
+        ° The torus stays inside this projected bounding sphere. °
+        if (screenX * screenX + screenY * screenY <= 2.45) {
+          distanceAlongRay = 0;
+          marchStep = 0;
+
+          while (marchStep < 32 && distanceAlongRay < 6 && hit == false) {
+            rayZ = -3 + distanceAlongRay;
+
+            ° Inverse object rotation: view space to torus-local space. °
+            xAfterY = cosY * screenX - sinY * rayZ;
+            zAfterY = sinY * screenX + cosY * rayZ;
+            objectX = xAfterY;
+            objectY = cosX * screenY + sinX * zAfterY;
+            objectZ = -sinX * screenY + cosX * zAfterY;
+
+            radial = sqrt(objectX * objectX + objectY * objectY);
+            ringDistance = radial - majorRadius;
+            fieldDistance = sqrt(
+              ringDistance * ringDistance + objectZ * objectZ
+            ) - minorRadius;
+
+            if (fieldDistance < 0.025) {
+              hit = true;
+            } else {
+              distanceAlongRay = distanceAlongRay + fieldDistance;
+              marchStep = marchStep + 1;
+            }
+          }
+        }
+
+        if (hit) {
+          ° Analytic torus normal in object space. °
+          tubeLength = sqrt(
+            ringDistance * ringDistance + objectZ * objectZ
+          );
+          radialScale = ringDistance / (tubeLength * radial);
+          normalObjectX = objectX * radialScale;
+          normalObjectY = objectY * radialScale;
+          normalObjectZ = objectZ / tubeLength;
+
+          ° Forward rotation: torus-local normal back to view space. °
+          normalAfterXX = normalObjectX;
+          normalAfterXY = cosX * normalObjectY - sinX * normalObjectZ;
+          normalAfterXZ = sinX * normalObjectY + cosX * normalObjectZ;
+          normalViewX = cosY * normalAfterXX + sinY * normalAfterXZ;
+          normalViewY = normalAfterXY;
+          normalViewZ = -sinY * normalAfterXX + cosY * normalAfterXZ;
+
+          light = 0.18 + 0.82 * (
+            -0.35 * normalViewX +
+             0.55 * normalViewY -
+             0.75 * normalViewZ
+          );
+          izpisi(shade(light));
+        } else {
+          izpisi(" ");
+        }
+
+        column = column + 1;
+      }
+
+      if (row + 1 < height) {
+        izpisi("\r\n");
+      }
+      row = row + 1;
+    }
+
+    frame = frame + 1;
+    if (frame < frameCount) {
+      sleep(35);
+    }
+  }
+
+  if (frameCount > 0) {
+    izpisi("\r\n");
+  }
+}
+
+donut(20);

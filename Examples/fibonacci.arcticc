@@ -1,0 +1,29 @@
+° Print the first ten Fibonacci numbers. °
+func Fibonacci(dolzina) {
+    a = 0;
+    b = 1;
+    stevec = 2;
+
+    func Naslednji() {
+        if (stevec == dolzina) {
+            return;
+        }
+
+        c = a + b;
+        izpisi(c);
+        izpisi(" ");
+        a = b;
+        b = c;
+        stevec = stevec + 1;
+        Naslednji();
+    }
+
+    izpisi(a);
+    izpisi(" ");
+    izpisi(b);
+    izpisi(" ");
+    Naslednji();
+    izpisi("\n");
+}
+
+Fibonacci(10);

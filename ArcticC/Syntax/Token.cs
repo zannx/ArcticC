@@ -1,0 +1,51 @@
+namespace ArcticC.Syntax
+{
+    public enum TokenKind
+    {
+        EndOfFile,
+        Identifier,
+        Number,
+        String,
+        Character,
+        True,
+        False,
+        If,
+        Else,
+        While,
+        For,
+        Switch,
+        Case,
+        Default,
+        Break,
+        Continue,
+        Import,
+        Func,
+        Return,
+        Null,
+        LeftParenthesis,
+        RightParenthesis,
+        LeftBrace,
+        RightBrace,
+        Comma,
+        Colon,
+        Semicolon,
+        Equal,
+        EqualEqual,
+        Bang,
+        BangEqual,
+        Less,
+        LessEqual,
+        Greater,
+        GreaterEqual,
+        AndAnd,
+        Xor,
+        OrOr,
+        Plus,
+        Minus,
+        Star,
+        Slash,
+        Percent
+    }
+
+    public sealed record Token(TokenKind Kind, string Lexeme, SourceSpan Span);
+}

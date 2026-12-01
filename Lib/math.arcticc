@@ -1,0 +1,33 @@
+° ArcticC's bundled decimal math helpers. °
+
+func min(a, b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+func max(a, b) {
+    if (a > b) { return a; }
+    return b;
+}
+
+func clamp(value, low, high) {
+    lower = min(low, high);
+    upper = max(low, high);
+    return min(max(value, lower), upper);
+}
+
+func lerp(start, end, amount) {
+    return start + (end - start) * amount;
+}
+
+func pi() {
+    return 3.1415926535897932384626433833;
+}
+
+func toRadians(degrees) {
+    return degrees / 180 * pi();
+}
+
+func toDegrees(radians) {
+    return radians / pi() * 180;
+}

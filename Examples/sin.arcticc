@@ -1,3 +1,4 @@
+° Approximate sine using the first two Taylor series terms. °
 DrugaSumacija = 999999999999999;
 radian=0;
 ZacetekEna = 1;
@@ -103,7 +104,8 @@ func sin(e) {
     StevecDveEna = StevecDveEna + 1;
     radian=e;
     TretjiLoop();
-    sin();
+    TretjiLoop();
+    sin(e);
    }
 }
 

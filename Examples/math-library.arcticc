@@ -1,0 +1,15 @@
+° Import and use ArcticC's bundled math library. °
+
+import "std:math";
+
+izpisi("clamp(12, 10, 0) = ");
+izpisi(clamp(12, 10, 0));
+izpisi("\n");
+
+izpisi("lerp(10, 20, 0.25) = ");
+izpisi(lerp(10, 20, 0.25));
+izpisi("\n");
+
+izpisi("sin(90 degrees) = ");
+izpisi(sin(toRadians(90)));
+izpisi("\n");

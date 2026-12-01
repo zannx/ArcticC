@@ -2,7 +2,22 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>netcoreapp3.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>arcticc</ToolCommandName>
+    <Version>0.1.0-alpha</Version>
+    <Description>An interpreter for the ArcticC programming language.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/zannx/ArcticC</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../Lib/math.arcticc" LogicalName="ArcticC.Library.math.arcticc" />
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
 
 </Project>

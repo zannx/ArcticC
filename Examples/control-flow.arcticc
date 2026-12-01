@@ -1,0 +1,58 @@
+° A deterministic tour of ArcticC's common control-flow keywords. °
+
+izpisi("for:");
+for (index = 0; index < 10; index = index + 1) {
+  if (index == 2) {
+    continue;
+  }
+  if (index == 7) {
+    break;
+  }
+  izpisi(" ");
+  izpisi(index);
+}
+izpisi("\n");
+
+score = 82;
+izpisi("grade: ");
+if (score >= 90) {
+  izpisi("A\n");
+} else if (score >= 80) {
+  izpisi("B\n");
+} else {
+  izpisi("C\n");
+}
+
+choice = 2;
+izpisi("switch: ");
+switch (choice) {
+  case 1:
+    izpisi("one\n");
+  case 2:
+    izpisi("two\n");
+  case null:
+    izpisi("none\n");
+  default:
+    izpisi("other\n");
+}
+
+ready = true;
+blocked = false;
+if (ready and not blocked) {
+  izpisi("logic: ready");
+} else {
+  izpisi("logic: blocked");
+}
+if (ready xor blocked) {
+  izpisi(", exclusive");
+}
+if (blocked or false) {
+  izpisi(", blocked\n");
+} else {
+  izpisi(", clear\n");
+}
+
+optional = null;
+if (optional == null) {
+  izpisi("optional: null\n");
+}
