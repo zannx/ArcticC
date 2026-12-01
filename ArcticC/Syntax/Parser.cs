@@ -38,6 +38,8 @@ namespace ArcticC.Syntax
             private readonly IReadOnlyList<Token> _tokens;
             private int _index;
             private int _nestingDepth;
+            private int _loopDepth;
+            private int _switchDepth;
 
             public ParserState(IReadOnlyList<Token> tokens)
             {
@@ -68,6 +70,31 @@ namespace ArcticC.Syntax
                     return ParseIf(Previous);
                 }
 
+                if (Match(TokenKind.While))
+                {
+                    return ParseWhile(Previous);
+                }
+
+                if (Match(TokenKind.For))
+                {
+                    return ParseFor(Previous);
+                }
+
+                if (Match(TokenKind.Switch))
+                {
+                    return ParseSwitch(Previous);
+                }
+
+                if (Match(TokenKind.Break))
+                {
+                    return ParseBreak(Previous);
+                }
+
+                if (Match(TokenKind.Continue))
+                {
+                    return ParseContinue(Previous);
+                }
+
                 if (Match(TokenKind.Func))
                 {
                     return ParseFunction(Previous);
@@ -91,13 +118,28 @@ namespace ArcticC.Syntax
                 return ParseExpressionStatement();
             }
 
-            private Statement ParseAssignment()
+            private AssignmentStatement ParseAssignment(bool requireSemicolon = true)
             {
                 var name = Expect(TokenKind.Identifier, "Expected a variable name.");
                 Expect(TokenKind.Equal, "Expected '=' after the variable name.");
                 var value = ParseExpression();
-                Expect(TokenKind.Semicolon, "Expected ';' after assignment.");
+                if (requireSemicolon)
+                {
+                    Expect(TokenKind.Semicolon, "Expected ';' after assignment.");
+                }
+
                 return new AssignmentStatement(name.Lexeme, value, name.Span);
+            }
+
+            private Statement ParseBareAssignmentOrExpression()
+            {
+                if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Equal)
+                {
+                    return ParseAssignment(requireSemicolon: false);
+                }
+
+                var expression = ParseExpression();
+                return new ExpressionStatement(expression, expression.Span);
             }
 
             private IfStatement ParseIf(Token ifToken)
@@ -116,14 +158,231 @@ namespace ArcticC.Syntax
                 }
 
                 var thenBranch = ParseRequiredBlock("Expected '{' after the if condition.");
-                BlockStatement? elseBranch = null;
+                Statement? elseBranch = null;
 
                 if (Match(TokenKind.Else))
                 {
-                    elseBranch = ParseRequiredBlock("Expected '{' after 'else'.");
+                    if (Match(TokenKind.If))
+                    {
+                        var nestedIfToken = Previous;
+                        EnterNesting(nestedIfToken.Span);
+                        try
+                        {
+                            elseBranch = ParseIf(nestedIfToken);
+                        }
+                        finally
+                        {
+                            ExitNesting();
+                        }
+                    }
+                    else
+                    {
+                        elseBranch = ParseRequiredBlock("Expected '{' or 'if' after 'else'.");
+                    }
                 }
 
                 return new IfStatement(condition, thenBranch, elseBranch, ifToken.Span);
+            }
+
+            private WhileStatement ParseWhile(Token whileToken)
+            {
+                Expect(TokenKind.LeftParenthesis, "Expected '(' after 'while'.");
+                EnterNesting(whileToken.Span);
+                Expression condition;
+                try
+                {
+                    condition = ParseExpression();
+                    Expect(TokenKind.RightParenthesis, "Expected ')' after the while condition.");
+                }
+                finally
+                {
+                    ExitNesting();
+                }
+
+                BlockStatement body;
+                _loopDepth++;
+                try
+                {
+                    body = ParseRequiredBlock("Expected '{' after the while condition.");
+                }
+                finally
+                {
+                    _loopDepth--;
+                }
+
+                return new WhileStatement(condition, body, whileToken.Span);
+            }
+
+            private ForStatement ParseFor(Token forToken)
+            {
+                Expect(TokenKind.LeftParenthesis, "Expected '(' after 'for'.");
+                EnterNesting(forToken.Span);
+                try
+                {
+                    Statement? initializer = null;
+                    if (!Check(TokenKind.Semicolon))
+                    {
+                        initializer = ParseBareAssignmentOrExpression();
+                    }
+
+                    Expect(TokenKind.Semicolon, "Expected ';' after the for initializer.");
+
+                    Expression? condition = null;
+                    if (!Check(TokenKind.Semicolon))
+                    {
+                        condition = ParseExpression();
+                    }
+
+                    Expect(TokenKind.Semicolon, "Expected ';' after the for condition.");
+
+                    Statement? increment = null;
+                    if (!Check(TokenKind.RightParenthesis))
+                    {
+                        increment = ParseBareAssignmentOrExpression();
+                    }
+
+                    Expect(TokenKind.RightParenthesis, "Expected ')' after the for clauses.");
+
+                    BlockStatement body;
+                    _loopDepth++;
+                    try
+                    {
+                        body = ParseRequiredBlock("Expected '{' after the for clauses.");
+                    }
+                    finally
+                    {
+                        _loopDepth--;
+                    }
+
+                    return new ForStatement(
+                        initializer,
+                        condition,
+                        increment,
+                        body,
+                        forToken.Span);
+                }
+                finally
+                {
+                    ExitNesting();
+                }
+            }
+
+            private SwitchStatement ParseSwitch(Token switchToken)
+            {
+                Expect(TokenKind.LeftParenthesis, "Expected '(' after 'switch'.");
+                EnterNesting(switchToken.Span);
+                try
+                {
+                    var value = ParseExpression();
+                    Expect(TokenKind.RightParenthesis, "Expected ')' after the switch expression.");
+                    Expect(TokenKind.LeftBrace, "Expected '{' after the switch expression.");
+
+                    var arms = new List<SwitchArm>();
+                    var hasDefault = false;
+                    _switchDepth++;
+                    try
+                    {
+                        while (!Check(TokenKind.RightBrace) && !Check(TokenKind.EndOfFile))
+                        {
+                            if (Match(TokenKind.Case))
+                            {
+                                var caseToken = Previous;
+                                var label = ParseExpression();
+                                Expect(TokenKind.Colon, "Expected ':' after the case label.");
+                                arms.Add(new SwitchArm(
+                                    label,
+                                    ParseSwitchArmBody(caseToken),
+                                    caseToken.Span));
+                                continue;
+                            }
+
+                            if (Match(TokenKind.Default))
+                            {
+                                var defaultToken = Previous;
+                                if (hasDefault)
+                                {
+                                    throw new LanguageException(
+                                        defaultToken.Span,
+                                        "A switch statement can contain only one default arm.");
+                                }
+
+                                hasDefault = true;
+                                Expect(TokenKind.Colon, "Expected ':' after 'default'.");
+                                arms.Add(new SwitchArm(
+                                    null,
+                                    ParseSwitchArmBody(defaultToken),
+                                    defaultToken.Span));
+                                continue;
+                            }
+
+                            throw Error(Current, "Expected 'case', 'default', or '}' in switch statement.");
+                        }
+                    }
+                    finally
+                    {
+                        _switchDepth--;
+                    }
+
+                    Expect(TokenKind.RightBrace, "Expected '}' to close the switch statement.");
+
+                    if (arms.Count == 0)
+                    {
+                        throw new LanguageException(
+                            switchToken.Span,
+                            "A switch statement must contain at least one case or default arm.");
+                    }
+
+                    return new SwitchStatement(value, arms.AsReadOnly(), switchToken.Span);
+                }
+                finally
+                {
+                    ExitNesting();
+                }
+            }
+
+            private BlockStatement ParseSwitchArmBody(Token armToken)
+            {
+                var statements = new List<Statement>();
+                while (!Check(TokenKind.Case)
+                    && !Check(TokenKind.Default)
+                    && !Check(TokenKind.RightBrace)
+                    && !Check(TokenKind.EndOfFile))
+                {
+                    if (Match(TokenKind.Semicolon))
+                    {
+                        continue;
+                    }
+
+                    statements.Add(ParseStatement());
+                }
+
+                return new BlockStatement(statements.AsReadOnly(), armToken.Span);
+            }
+
+            private BreakStatement ParseBreak(Token breakToken)
+            {
+                if (_loopDepth == 0 && _switchDepth == 0)
+                {
+                    throw new LanguageException(
+                        breakToken.Span,
+                        "'break' is only valid inside a loop or switch statement.");
+                }
+
+                Expect(TokenKind.Semicolon, "Expected ';' after 'break'.");
+                return new BreakStatement(breakToken.Span);
+            }
+
+            private ContinueStatement ParseContinue(Token continueToken)
+            {
+                if (_loopDepth == 0)
+                {
+                    throw new LanguageException(
+                        continueToken.Span,
+                        "'continue' is only valid inside a loop.");
+                }
+
+                Expect(TokenKind.Semicolon, "Expected ';' after 'continue'.");
+                return new ContinueStatement(continueToken.Span);
             }
 
             private FunctionStatement ParseFunction(Token funcToken)
@@ -153,7 +412,22 @@ namespace ArcticC.Syntax
                 }
 
                 Expect(TokenKind.RightParenthesis, "Expected ')' after function parameters.");
-                var body = ParseRequiredBlock("Expected '{' before the function body.");
+
+                var enclosingLoopDepth = _loopDepth;
+                var enclosingSwitchDepth = _switchDepth;
+                _loopDepth = 0;
+                _switchDepth = 0;
+                BlockStatement body;
+                try
+                {
+                    body = ParseRequiredBlock("Expected '{' before the function body.");
+                }
+                finally
+                {
+                    _loopDepth = enclosingLoopDepth;
+                    _switchDepth = enclosingSwitchDepth;
+                }
+
                 return new FunctionStatement(
                     name.Lexeme,
                     parameters.AsReadOnly(),
@@ -218,14 +492,90 @@ namespace ArcticC.Syntax
 
             private Expression ParseExpression()
             {
-                return ParseEquality();
+                return ParseLogicalOr();
+            }
+
+            private Expression ParseLogicalOr()
+            {
+                var expression = ParseLogicalXor();
+
+                while (Match(TokenKind.OrOr))
+                {
+                    var operatorToken = Previous;
+                    var right = ParseLogicalXor();
+                    expression = new BinaryExpression(
+                        expression,
+                        operatorToken.Lexeme,
+                        right,
+                        operatorToken.Span);
+                }
+
+                return expression;
+            }
+
+            private Expression ParseLogicalXor()
+            {
+                var expression = ParseLogicalAnd();
+
+                while (Match(TokenKind.Xor))
+                {
+                    var operatorToken = Previous;
+                    var right = ParseLogicalAnd();
+                    expression = new BinaryExpression(
+                        expression,
+                        operatorToken.Lexeme,
+                        right,
+                        operatorToken.Span);
+                }
+
+                return expression;
+            }
+
+            private Expression ParseLogicalAnd()
+            {
+                var expression = ParseEquality();
+
+                while (Match(TokenKind.AndAnd))
+                {
+                    var operatorToken = Previous;
+                    var right = ParseEquality();
+                    expression = new BinaryExpression(
+                        expression,
+                        operatorToken.Lexeme,
+                        right,
+                        operatorToken.Span);
+                }
+
+                return expression;
             }
 
             private Expression ParseEquality()
             {
+                var expression = ParseOrdered();
+
+                while (Match(TokenKind.EqualEqual, TokenKind.BangEqual))
+                {
+                    var operatorToken = Previous;
+                    var right = ParseOrdered();
+                    expression = new BinaryExpression(
+                        expression,
+                        operatorToken.Lexeme,
+                        right,
+                        operatorToken.Span);
+                }
+
+                return expression;
+            }
+
+            private Expression ParseOrdered()
+            {
                 var expression = ParseAddition();
 
-                while (Match(TokenKind.EqualEqual))
+                while (Match(
+                    TokenKind.Less,
+                    TokenKind.LessEqual,
+                    TokenKind.Greater,
+                    TokenKind.GreaterEqual))
                 {
                     var operatorToken = Previous;
                     var right = ParseAddition();
@@ -261,7 +611,7 @@ namespace ArcticC.Syntax
             {
                 var expression = ParseUnary();
 
-                while (Match(TokenKind.Star, TokenKind.Slash))
+                while (Match(TokenKind.Star, TokenKind.Slash, TokenKind.Percent))
                 {
                     var operatorToken = Previous;
                     var right = ParseUnary();
@@ -277,7 +627,7 @@ namespace ArcticC.Syntax
 
             private Expression ParseUnary()
             {
-                if (!Match(TokenKind.Plus, TokenKind.Minus))
+                if (!Match(TokenKind.Plus, TokenKind.Minus, TokenKind.Bang))
                 {
                     return ParsePrimary();
                 }
@@ -337,6 +687,11 @@ namespace ArcticC.Syntax
                 if (Match(TokenKind.False))
                 {
                     return new LiteralExpression(false, Previous.Span);
+                }
+
+                if (Match(TokenKind.Null))
+                {
+                    return new LiteralExpression(null, Previous.Span);
                 }
 
                 if (Match(TokenKind.Identifier))

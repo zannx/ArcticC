@@ -14,6 +14,50 @@ public sealed class CommandLineTests
     }
 
     [Fact]
+    public void RunsControlFlowExample()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Examples", "control-flow.arcticc");
+        var result = Run(["run", path]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            "for: 0 1 3 4 5 6\ngrade: B\nswitch: two\nlogic: ready, exclusive, clear\noptional: null\n",
+            result.Output);
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public void DonutExampleRendersTwentyChangingFrames()
+    {
+        const string clear = "\u001b[2J";
+        const string home = "\u001b[H";
+        string path = Path.Combine(AppContext.BaseDirectory, "Examples", "donut.arcticc");
+        var result = Run(["run", path]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Empty(result.Error);
+        Assert.StartsWith(clear + home, result.Output, StringComparison.Ordinal);
+        Assert.EndsWith("\r\n", result.Output, StringComparison.Ordinal);
+        string[] frames = result.Output[(clear.Length + home.Length)..].Split(home);
+        Assert.Equal(20, frames.Length);
+        Assert.True(frames.Distinct(StringComparer.Ordinal).Count() >= 10);
+
+        foreach (string frame in frames)
+        {
+            string[] rows = frame.TrimEnd('\r', '\n').Split("\r\n");
+            Assert.Equal(25, rows.Length);
+            Assert.All(rows, row => Assert.Equal(56, row.Length));
+            Assert.DoesNotContain("\u001b", frame, StringComparison.Ordinal);
+            Assert.True(frame.Where(c => c is not (' ' or '\r' or '\n')).Distinct().Count() >= 3);
+        }
+
+        string firstCenterRow = frames[0].Split("\r\n")[12];
+        Assert.Equal("  ", firstCenterRow[27..29]);
+        Assert.Contains(firstCenterRow[..27], c => c != ' ');
+        Assert.Contains(firstCenterRow[29..], c => c != ' ');
+    }
+
+    [Fact]
     public void KeepsTraceOffProgramOutput()
     {
         var result = Run(["run", "--trace", "-"], "izpisi(\"hello\");");
@@ -31,6 +75,33 @@ public sealed class CommandLineTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("nested", result.Output);
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public void AstDisplaysWhileAndEscapesTerminalControls()
+    {
+        var result = Run(["ast", "-"], """while (false) { izpisi("\e[H"); }""");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("While", result.Output);
+        Assert.Contains(@"\e[H", result.Output);
+        Assert.DoesNotContain("\u001b", result.Output, StringComparison.Ordinal);
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public void AstDisplaysForAndNestedSwitchArms()
+    {
+        var result = Run(["ast", "-"], "for (;;) { switch (true) { case true: break; default: continue; } }");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("For", result.Output);
+        Assert.Contains("Switch", result.Output);
+        Assert.Contains("Case", result.Output);
+        Assert.Contains("Break", result.Output);
+        Assert.Contains("Default", result.Output);
+        Assert.Contains("Continue", result.Output);
         Assert.Empty(result.Error);
     }
 

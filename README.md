@@ -10,11 +10,13 @@ and evaluator.
 
 The project is in alpha. Its deliberately small language currently includes:
 
-- decimal, Boolean, string, and character values;
+- decimal, Boolean, string, character, and `null` values;
 - Unicode identifiers and assignment-based variables;
-- arithmetic expressions with conventional precedence;
-- `if`/`else` statements with strict Boolean conditions;
-- functions with parameters, calls, and optional return values;
+- arithmetic, comparison, and strict logical expressions, including the
+  `and`, `or`, `not`, and `xor` keywords;
+- `if`/`else if`/`else`, `while`/`for` with `break` and `continue`, and
+  non-fallthrough `switch` control flow;
+- functions, numeric math built-ins, and a bounded `sleep` built-in;
 - a REPL plus commands for running and inspecting source files.
 
 See the [language reference](docs/language-reference.md) for the exact supported
@@ -54,6 +56,39 @@ func greet(name) {
 
 greet("ArcticC");
 ~~~
+
+## Control-flow example
+
+`Examples/control-flow.arcticc` demonstrates `for`, `break`, `continue`,
+`else if`, `switch`, word-form logical operators, and `null`:
+
+~~~console
+dotnet run --project ArcticC -c Release -- run Examples/control-flow.arcticc
+~~~
+
+Expected output:
+
+~~~text
+for: 0 1 3 4 5 6
+grade: B
+switch: two
+logic: ready, exclusive, clear
+optional: null
+~~~
+
+## Animated ASCII donut
+
+`Examples/donut.arcticc` is an original ArcticC example that combines loops,
+math built-ins, ANSI escape sequences, and terminal output to render a 20-frame
+rotating ASCII donut:
+
+~~~console
+dotnet run --project ArcticC -c Release -- run Examples/donut.arcticc
+~~~
+
+Run it in an ANSI-compatible terminal at least 56 columns by 25 rows. The
+bundled `donut(20);` call ends after 20 frames; press Ctrl+C to interrupt it
+sooner.
 
 ## Command line
 
@@ -127,8 +162,9 @@ local .NET tool package can be created and launched.
 ## Current limits
 
 ArcticC intentionally exposes only the syntax documented in the language
-reference. In particular, it does not currently implement loops, `switch`,
-`break`, `continue`, imports, or comparison operators other than `==`.
+reference. In particular, it does not currently implement imports, arrays,
+user-defined types, implicit conversions, string concatenation, or fallthrough
+between `switch` arms.
 
 ## License
 

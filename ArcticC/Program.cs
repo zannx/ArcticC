@@ -293,6 +293,68 @@ namespace ArcticC
                     }
                     break;
 
+                case WhileStatement loop:
+                    WriteNode(output, indent, "While", loop.Span);
+                    WriteIndented(output, indent + 1, "Condition");
+                    WriteExpression(loop.Condition, output, indent + 2, depth + 1);
+                    WriteIndented(output, indent + 1, "Body");
+                    WriteStatement(loop.Body, output, indent + 2, depth + 1);
+                    break;
+
+                case ForStatement loop:
+                    WriteNode(output, indent, "For", loop.Span);
+                    WriteIndented(output, indent + 1, "Initializer");
+                    if (loop.Initializer is null)
+                    {
+                        WriteIndented(output, indent + 2, "<empty>");
+                    }
+                    else
+                    {
+                        WriteStatement(loop.Initializer, output, indent + 2, depth + 1);
+                    }
+
+                    WriteIndented(output, indent + 1, "Condition");
+                    if (loop.Condition is null)
+                    {
+                        WriteIndented(output, indent + 2, "<empty>");
+                    }
+                    else
+                    {
+                        WriteExpression(loop.Condition, output, indent + 2, depth + 1);
+                    }
+
+                    WriteIndented(output, indent + 1, "Increment");
+                    if (loop.Increment is null)
+                    {
+                        WriteIndented(output, indent + 2, "<empty>");
+                    }
+                    else
+                    {
+                        WriteStatement(loop.Increment, output, indent + 2, depth + 1);
+                    }
+
+                    WriteIndented(output, indent + 1, "Body");
+                    WriteStatement(loop.Body, output, indent + 2, depth + 1);
+                    break;
+
+                case BreakStatement breakStatement:
+                    WriteNode(output, indent, "Break", breakStatement.Span);
+                    break;
+
+                case ContinueStatement continueStatement:
+                    WriteNode(output, indent, "Continue", continueStatement.Span);
+                    break;
+
+                case SwitchStatement selection:
+                    WriteNode(output, indent, "Switch", selection.Span);
+                    WriteIndented(output, indent + 1, "Value");
+                    WriteExpression(selection.Value, output, indent + 2, depth + 1);
+                    foreach (SwitchArm arm in selection.Arms)
+                    {
+                        WriteSwitchArm(arm, output, indent + 1, depth + 1);
+                    }
+                    break;
+
                 case FunctionStatement function:
                     WriteNode(
                         output,
@@ -319,6 +381,33 @@ namespace ArcticC
                     WriteNode(output, indent, statement.GetType().Name, statement.Span);
                     break;
             }
+        }
+
+        private static void WriteSwitchArm(
+            SwitchArm arm,
+            TextWriter output,
+            int indent,
+            int depth)
+        {
+            if (depth >= MaxAstDisplayDepth)
+            {
+                WriteIndented(output, indent, "<maximum display depth reached>");
+                return;
+            }
+
+            if (arm.Label is null)
+            {
+                WriteNode(output, indent, "Default", arm.Span);
+            }
+            else
+            {
+                WriteNode(output, indent, "Case", arm.Span);
+                WriteIndented(output, indent + 1, "Label");
+                WriteExpression(arm.Label, output, indent + 2, depth + 1);
+            }
+
+            WriteIndented(output, indent + 1, "Body");
+            WriteStatement(arm.Body, output, indent + 2, depth + 1);
         }
 
         private static void WriteExpression(
@@ -568,6 +657,7 @@ namespace ArcticC
             return value
                 .Replace("\\", "\\\\")
                 .Replace("\0", "\\0")
+                .Replace("\u001b", "\\e")
                 .Replace("\r", "\\r")
                 .Replace("\n", "\\n")
                 .Replace("\t", "\\t")
@@ -579,6 +669,7 @@ namespace ArcticC
             return value switch
             {
                 '\0' => "\\0",
+                '\u001b' => "\\e",
                 '\r' => "\\r",
                 '\n' => "\\n",
                 '\t' => "\\t",

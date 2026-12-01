@@ -32,8 +32,36 @@ namespace ArcticC.Syntax
     public sealed record IfStatement(
         Expression Condition,
         BlockStatement Then,
-        BlockStatement? Else,
+        Statement? Else,
         SourceSpan Span) : Statement(Span);
+
+    public sealed record WhileStatement(
+        Expression Condition,
+        BlockStatement Body,
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record ForStatement(
+        Statement? Initializer,
+        Expression? Condition,
+        Statement? Increment,
+        BlockStatement Body,
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record BreakStatement(
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record ContinueStatement(
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record SwitchStatement(
+        Expression Value,
+        IReadOnlyList<SwitchArm> Arms,
+        SourceSpan Span) : Statement(Span);
+
+    public sealed record SwitchArm(
+        Expression? Label,
+        BlockStatement Body,
+        SourceSpan Span);
 
     public sealed record FunctionStatement(
         string Name,

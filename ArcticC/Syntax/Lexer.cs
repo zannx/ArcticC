@@ -22,6 +22,7 @@ namespace ArcticC.Syntax
                 'n' => '\n',
                 'r' => '\r',
                 't' => '\t',
+                'e' => '\u001b',
                 '0' => '\0',
                 '\\' => '\\',
                 '"' => '"',
@@ -37,10 +38,22 @@ namespace ArcticC.Syntax
                 {
                     ["if"] = TokenKind.If,
                     ["else"] = TokenKind.Else,
+                    ["while"] = TokenKind.While,
+                    ["for"] = TokenKind.For,
+                    ["switch"] = TokenKind.Switch,
+                    ["case"] = TokenKind.Case,
+                    ["default"] = TokenKind.Default,
+                    ["break"] = TokenKind.Break,
+                    ["continue"] = TokenKind.Continue,
                     ["func"] = TokenKind.Func,
                     ["return"] = TokenKind.Return,
                     ["true"] = TokenKind.True,
-                    ["false"] = TokenKind.False
+                    ["false"] = TokenKind.False,
+                    ["null"] = TokenKind.Null,
+                    ["and"] = TokenKind.AndAnd,
+                    ["or"] = TokenKind.OrOr,
+                    ["not"] = TokenKind.Bang,
+                    ["xor"] = TokenKind.Xor
                 };
 
             private readonly string _source;
@@ -109,6 +122,9 @@ namespace ArcticC.Syntax
                         case ',':
                             AddSingleCharacterToken(TokenKind.Comma, span);
                             break;
+                        case ':':
+                            AddSingleCharacterToken(TokenKind.Colon, span);
+                            break;
                         case ';':
                             AddSingleCharacterToken(TokenKind.Semicolon, span);
                             break;
@@ -124,6 +140,9 @@ namespace ArcticC.Syntax
                         case '/':
                             AddSingleCharacterToken(TokenKind.Slash, span);
                             break;
+                        case '%':
+                            AddSingleCharacterToken(TokenKind.Percent, span);
+                            break;
                         case '=':
                             Advance();
                             if (!IsAtEnd && Current == '=')
@@ -135,6 +154,33 @@ namespace ArcticC.Syntax
                             {
                                 _tokens.Add(new Token(TokenKind.Equal, "=", span));
                             }
+                            break;
+                        case '!':
+                            AddOptionalSecondCharacterToken(
+                                TokenKind.Bang,
+                                TokenKind.BangEqual,
+                                '=',
+                                span);
+                            break;
+                        case '<':
+                            AddOptionalSecondCharacterToken(
+                                TokenKind.Less,
+                                TokenKind.LessEqual,
+                                '=',
+                                span);
+                            break;
+                        case '>':
+                            AddOptionalSecondCharacterToken(
+                                TokenKind.Greater,
+                                TokenKind.GreaterEqual,
+                                '=',
+                                span);
+                            break;
+                        case '&':
+                            AddRequiredRepeatedCharacterToken(TokenKind.AndAnd, '&', span);
+                            break;
+                        case '|':
+                            AddRequiredRepeatedCharacterToken(TokenKind.OrOr, '|', span);
                             break;
                         default:
                             throw new LanguageException(
@@ -164,6 +210,47 @@ namespace ArcticC.Syntax
                 var lexeme = Current.ToString();
                 Advance();
                 _tokens.Add(new Token(kind, lexeme, span));
+            }
+
+            private void AddOptionalSecondCharacterToken(
+                TokenKind singleKind,
+                TokenKind doubleKind,
+                char secondCharacter,
+                SourceSpan span)
+            {
+                var firstCharacter = Current;
+                Advance();
+                if (!IsAtEnd && Current == secondCharacter)
+                {
+                    Advance();
+                    _tokens.Add(new Token(
+                        doubleKind,
+                        string.Concat(firstCharacter, secondCharacter),
+                        span));
+                    return;
+                }
+
+                _tokens.Add(new Token(singleKind, firstCharacter.ToString(), span));
+            }
+
+            private void AddRequiredRepeatedCharacterToken(
+                TokenKind kind,
+                char expectedCharacter,
+                SourceSpan span)
+            {
+                Advance();
+                if (IsAtEnd || Current != expectedCharacter)
+                {
+                    throw new LanguageException(
+                        span,
+                        $"Unsupported character '{expectedCharacter}'. Use '{expectedCharacter}{expectedCharacter}' instead.");
+                }
+
+                Advance();
+                _tokens.Add(new Token(
+                    kind,
+                    string.Concat(expectedCharacter, expectedCharacter),
+                    span));
             }
 
             private void ReadIdentifier(int start, SourceSpan span)
