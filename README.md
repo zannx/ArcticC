@@ -1,7 +1,7 @@
 # ArcticC
 
 [![CI](https://github.com/zannx/ArcticC/actions/workflows/ci.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/zannx/ArcticC/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/codeql-analysis.yml)
+[![CodeQL](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ArcticC is a small, experimental programming language interpreter written in
