@@ -95,6 +95,7 @@ public sealed class LanguageTests
     [InlineData("hello.arcticc", "Hello, world!\n")]
     [InlineData("function-arguments.arcticc", "Zvezek: 18.3 EUR\nPisalo: 4.88 EUR\n")]
     [InlineData("math-library.arcticc", "clamp(12, 10, 0) = 10\nlerp(10, 20, 0.25) = 12.50\nsin(90 degrees) = 1\n")]
+    [InlineData("language-features.arcticc", "Tocki: 2\nA: 1, 5\nB: 7, 3\n")]
     [InlineData("fibonacci.arcticc", "0 1 1 2 3 5 8 13 21 34 \n")]
     [InlineData("Example0.arcticc", "Pain has a value of: 2\nPain has a value of: 3\nPain has a value of: 4\nThe end!\nVariable Stevilo has a value of: -3\nHM is equals to: 6")]
     [InlineData("kite.arcticc", "   *\n  ***\n *****\n*******\n*******\n *****\n  ***\n   *\n")]

@@ -108,6 +108,16 @@ namespace ArcticC.Syntax
                     return ParseContinue(Previous);
                 }
 
+                if (Match(TokenKind.Fallthrough))
+                {
+                    return ParseFallthrough(Previous);
+                }
+
+                if (Match(TokenKind.Type))
+                {
+                    return ParseType(Previous);
+                }
+
                 if (Match(TokenKind.Func))
                 {
                     return ParseFunction(Previous);
@@ -123,12 +133,7 @@ namespace ArcticC.Syntax
                     return ParseBlock();
                 }
 
-                if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Equal)
-                {
-                    return ParseAssignment();
-                }
-
-                return ParseExpressionStatement();
+                return ParseAssignmentOrExpression(requireSemicolon: true);
             }
 
             private ImportStatement ParseImport(Token importToken)
@@ -144,32 +149,98 @@ namespace ArcticC.Syntax
                         "Import path cannot be empty or whitespace.");
                 }
 
+                string? alias = null;
+                if (Match(TokenKind.As))
+                {
+                    alias = Expect(
+                        TokenKind.Identifier,
+                        "Expected an alias name after 'as'.").Lexeme;
+                }
+
                 Expect(TokenKind.Semicolon, "Expected ';' after import statement.");
-                return new ImportStatement(path, importToken.Span);
+                return new ImportStatement(path, importToken.Span)
+                {
+                    Alias = alias
+                };
             }
 
-            private AssignmentStatement ParseAssignment(bool requireSemicolon = true)
+            private Statement ParseAssignmentOrExpression(bool requireSemicolon)
             {
-                var name = Expect(TokenKind.Identifier, "Expected a variable name.");
-                Expect(TokenKind.Equal, "Expected '=' after the variable name.");
-                var value = ParseExpression();
+                var target = ParseExpression();
+                if (Match(TokenKind.Equal))
+                {
+                    var equalsToken = Previous;
+                    var value = ParseExpression();
+                    Statement assignment = target switch
+                    {
+                        NameExpression name => new AssignmentStatement(
+                            name.Name,
+                            value,
+                            name.Span),
+                        IndexExpression index => new IndexAssignmentStatement(
+                            index.Target,
+                            index.Index,
+                            value,
+                            index.Span),
+                        MemberExpression member => new MemberAssignmentStatement(
+                            member.Target,
+                            member.Name,
+                            value,
+                            member.Span),
+                        _ => throw new LanguageException(
+                            equalsToken.Span,
+                            "The left side of an assignment must be a name, index, or member.")
+                    };
+
+                    if (requireSemicolon)
+                    {
+                        Expect(TokenKind.Semicolon, "Expected ';' after assignment.");
+                    }
+
+                    return assignment;
+                }
+
                 if (requireSemicolon)
                 {
-                    Expect(TokenKind.Semicolon, "Expected ';' after assignment.");
+                    Expect(TokenKind.Semicolon, "Expected ';' after expression.");
                 }
 
-                return new AssignmentStatement(name.Lexeme, value, name.Span);
+                return new ExpressionStatement(target, target.Span);
             }
 
-            private Statement ParseBareAssignmentOrExpression()
+            private TypeStatement ParseType(Token typeToken)
             {
-                if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Equal)
+                var name = Expect(TokenKind.Identifier, "Expected a type name after 'type'.");
+                Expect(TokenKind.LeftBrace, "Expected '{' after the type name.");
+                EnterNesting(typeToken.Span);
+                try
                 {
-                    return ParseAssignment(requireSemicolon: false);
-                }
+                    var fields = new List<string>();
+                    var fieldNames = new HashSet<string>(StringComparer.Ordinal);
+                    while (!Check(TokenKind.RightBrace) && !Check(TokenKind.EndOfFile))
+                    {
+                        var field = Expect(TokenKind.Identifier, "Expected a field name.");
+                        if (!fieldNames.Add(field.Lexeme))
+                        {
+                            throw new LanguageException(
+                                field.Span,
+                                $"Duplicate field name '{field.Lexeme}'.");
+                        }
 
-                var expression = ParseExpression();
-                return new ExpressionStatement(expression, expression.Span);
+                        fields.Add(field.Lexeme);
+                        Expect(TokenKind.Semicolon, "Expected ';' after the field name.");
+                    }
+
+                    Expect(TokenKind.RightBrace, "Expected '}' to close the type declaration.");
+                    return new TypeStatement(
+                        name.Lexeme,
+                        fields.AsReadOnly(),
+                        typeToken.Span);
+                }
+                finally
+                {
+                    ExitNesting();
+                }
             }
 
             private IfStatement ParseIf(Token ifToken)
@@ -252,7 +323,7 @@ namespace ArcticC.Syntax
                     Statement? initializer = null;
                     if (!Check(TokenKind.Semicolon))
                     {
-                        initializer = ParseBareAssignmentOrExpression();
+                        initializer = ParseAssignmentOrExpression(requireSemicolon: false);
                     }
 
                     Expect(TokenKind.Semicolon, "Expected ';' after the for initializer.");
@@ -268,7 +339,7 @@ namespace ArcticC.Syntax
                     Statement? increment = null;
                     if (!Check(TokenKind.RightParenthesis))
                     {
-                        increment = ParseBareAssignmentOrExpression();
+                        increment = ParseAssignmentOrExpression(requireSemicolon: false);
                     }
 
                     Expect(TokenKind.RightParenthesis, "Expected ')' after the for clauses.");
@@ -415,6 +486,19 @@ namespace ArcticC.Syntax
                 return new ContinueStatement(continueToken.Span);
             }
 
+            private FallthroughStatement ParseFallthrough(Token fallthroughToken)
+            {
+                if (_switchDepth == 0)
+                {
+                    throw new LanguageException(
+                        fallthroughToken.Span,
+                        "'fallthrough' is only valid inside a switch arm.");
+                }
+
+                Expect(TokenKind.Semicolon, "Expected ';' after 'fallthrough'.");
+                return new FallthroughStatement(fallthroughToken.Span);
+            }
+
             private FunctionStatement ParseFunction(Token funcToken)
             {
                 var name = Expect(TokenKind.Identifier, "Expected a function name after 'func'.");
@@ -511,13 +595,6 @@ namespace ArcticC.Syntax
                 {
                     ExitNesting();
                 }
-            }
-
-            private ExpressionStatement ParseExpressionStatement()
-            {
-                var expression = ParseExpression();
-                Expect(TokenKind.Semicolon, "Expected ';' after expression.");
-                return new ExpressionStatement(expression, expression.Span);
             }
 
             private Expression ParseExpression()
@@ -659,7 +736,7 @@ namespace ArcticC.Syntax
             {
                 if (!Match(TokenKind.Plus, TokenKind.Minus, TokenKind.Bang))
                 {
-                    return ParsePrimary();
+                    return ParsePostfix();
                 }
 
                 var operatorToken = Previous;
@@ -674,6 +751,61 @@ namespace ArcticC.Syntax
                 finally
                 {
                     ExitNesting();
+                }
+            }
+
+            private Expression ParsePostfix()
+            {
+                var expression = ParsePrimary();
+
+                while (true)
+                {
+                    if (Match(TokenKind.LeftBracket))
+                    {
+                        var openingBracket = Previous;
+                        EnterNesting(openingBracket.Span);
+                        try
+                        {
+                            var index = ParseExpression();
+                            Expect(TokenKind.RightBracket, "Expected ']' after the index expression.");
+                            expression = new IndexExpression(
+                                expression,
+                                index,
+                                openingBracket.Span);
+                        }
+                        finally
+                        {
+                            ExitNesting();
+                        }
+
+                        continue;
+                    }
+
+                    if (Match(TokenKind.Dot))
+                    {
+                        var member = Expect(
+                            TokenKind.Identifier,
+                            "Expected a member name after '.'.");
+                        if (Match(TokenKind.LeftParenthesis))
+                        {
+                            expression = new MemberCallExpression(
+                                expression,
+                                member.Lexeme,
+                                ParseArguments(Previous.Span),
+                                member.Span);
+                        }
+                        else
+                        {
+                            expression = new MemberExpression(
+                                expression,
+                                member.Lexeme,
+                                member.Span);
+                        }
+
+                        continue;
+                    }
+
+                    return expression;
                 }
             }
 
@@ -732,21 +864,30 @@ namespace ArcticC.Syntax
                         return new NameExpression(name.Lexeme, name.Span);
                     }
 
-                    EnterNesting(name.Span);
+                    return new CallExpression(
+                        name.Lexeme,
+                        ParseArguments(Previous.Span),
+                        name.Span);
+                }
+
+                if (Match(TokenKind.LeftBracket))
+                {
+                    var openingBracket = Previous;
+                    EnterNesting(openingBracket.Span);
                     try
                     {
-                        var arguments = new List<Expression>();
-                        if (!Check(TokenKind.RightParenthesis))
+                        var elements = new List<Expression>();
+                        if (!Check(TokenKind.RightBracket))
                         {
                             do
                             {
-                                arguments.Add(ParseExpression());
+                                elements.Add(ParseExpression());
                             }
                             while (Match(TokenKind.Comma));
                         }
 
-                        Expect(TokenKind.RightParenthesis, "Expected ')' after function arguments.");
-                        return new CallExpression(name.Lexeme, arguments.AsReadOnly(), name.Span);
+                        Expect(TokenKind.RightBracket, "Expected ']' after array elements.");
+                        return new ArrayExpression(elements.AsReadOnly(), openingBracket.Span);
                     }
                     finally
                     {
@@ -776,6 +917,30 @@ namespace ArcticC.Syntax
                 }
 
                 throw Error(Current, $"Expected an expression, but found {Describe(Current)}.");
+            }
+
+            private IReadOnlyList<Expression> ParseArguments(SourceSpan openingSpan)
+            {
+                EnterNesting(openingSpan);
+                try
+                {
+                    var arguments = new List<Expression>();
+                    if (!Check(TokenKind.RightParenthesis))
+                    {
+                        do
+                        {
+                            arguments.Add(ParseExpression());
+                        }
+                        while (Match(TokenKind.Comma));
+                    }
+
+                    Expect(TokenKind.RightParenthesis, "Expected ')' after function arguments.");
+                    return arguments.AsReadOnly();
+                }
+                finally
+                {
+                    ExitNesting();
+                }
             }
 
             private Token Current => Peek(0);

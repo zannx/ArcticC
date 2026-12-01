@@ -28,6 +28,14 @@ internal static class CEmitter
         private readonly Dictionary<FunctionStatement, FunctionInfo> _functionInfos =
             new(ReferenceEqualityComparer.Instance);
         private readonly List<FunctionInfo> _functions = new();
+        private readonly Dictionary<TypeStatement, TypeInfo> _typeInfos =
+            new(ReferenceEqualityComparer.Instance);
+        private readonly List<TypeInfo> _types = new();
+        private readonly Dictionary<ModuleStatement, ModuleInfo> _moduleInfos =
+            new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<string, ModuleInfo> _modulesByKey =
+            new(StringComparer.Ordinal);
+        private readonly List<ModuleInfo> _modules = new();
         private int _indent;
         private int _nextLocal;
 
@@ -45,11 +53,15 @@ internal static class CEmitter
             Line($"static AcFlow {ProgramCallback}(AcScope *scope, int call_depth);");
             foreach (BlockStatement block in _blocks)
                 Line($"static AcFlow {BlockName(block)}(AcScope *scope, int call_depth);");
+            foreach (ModuleInfo module in _modules)
+                Line($"static AcFlow {module.Callback}(AcScope *scope, int call_depth);");
             Line();
 
-            EmitParameterTables();
+            EmitNameTables();
             foreach (BlockStatement block in _blocks)
                 EmitCallback(BlockName(block), block.Statements);
+            foreach (ModuleInfo module in _modules)
+                EmitCallback(module.Callback, module.Module.Statements);
             EmitCallback(ProgramCallback, program);
 
             Line("int main(void)");
@@ -60,7 +72,7 @@ internal static class CEmitter
             return _output.ToString();
         }
 
-        private void EmitParameterTables()
+        private void EmitNameTables()
         {
             foreach (FunctionInfo info in _functions)
             {
@@ -73,6 +85,22 @@ internal static class CEmitter
                 {
                     string comma = index + 1 == info.Function.Parameters.Count ? string.Empty : ",";
                     Line($"{CString(info.Function.Parameters[index])}{comma}");
+                }
+                CloseBrace(";");
+                Line();
+            }
+
+            foreach (TypeInfo info in _types)
+            {
+                if (info.Type.Fields.Count == 0)
+                    continue;
+
+                Line($"static const char *const {info.FieldTable}[] =");
+                OpenBrace();
+                for (int index = 0; index < info.Type.Fields.Count; index++)
+                {
+                    string comma = index + 1 == info.Type.Fields.Count ? string.Empty : ",";
+                    Line($"{CString(info.Type.Fields[index])}{comma}");
                 }
                 CloseBrace(";");
                 Line();
@@ -113,6 +141,15 @@ internal static class CEmitter
                         import.Span,
                         "Import statements must be expanded before native code generation.");
 
+                case ModuleStatement module:
+                {
+                    ModuleInfo info = _moduleInfos[module];
+                    Line(
+                        $"ac_load_module(scope, {CString(module.Key)}, {CString(module.Alias)}, " +
+                        $"{info.Callback}, call_depth, {Span(module.Span)});");
+                    break;
+                }
+
                 case BlockStatement block:
                 {
                     string flow = EmitBlockCall(block);
@@ -140,6 +177,10 @@ internal static class CEmitter
                     Line("return ac_continue();");
                     break;
 
+                case FallthroughStatement:
+                    Line("return ac_fallthrough();");
+                    break;
+
                 case SwitchStatement selection:
                     EmitSwitch(selection);
                     break;
@@ -147,6 +188,35 @@ internal static class CEmitter
                 case FunctionStatement function:
                     EmitFunctionDefinition(function);
                     break;
+
+                case TypeStatement type:
+                    EmitTypeDefinition(type);
+                    break;
+
+                case IndexAssignmentStatement assignment:
+                {
+                    string target = EmitExpression(assignment.Target);
+                    string index = EmitExpression(assignment.Index);
+                    string destination = Local("slot");
+                    Line(
+                        $"AcValue *{destination} = ac_index_slot({target}, {index}, " +
+                        $"{Span(assignment.Span)});");
+                    string value = EmitExpression(assignment.Value);
+                    Line($"*{destination} = {value};");
+                    break;
+                }
+
+                case MemberAssignmentStatement assignment:
+                {
+                    string target = EmitExpression(assignment.Target);
+                    string destination = Local("slot");
+                    Line(
+                        $"AcValue *{destination} = ac_member_slot({target}, {CString(assignment.Name)}, " +
+                        $"{Span(assignment.Span)});");
+                    string value = EmitExpression(assignment.Value);
+                    Line($"*{destination} = {value};");
+                    break;
+                }
 
                 case ReturnStatement returnStatement:
                     EmitReturn(returnStatement);
@@ -190,6 +260,7 @@ internal static class CEmitter
             Line($"if (!ac_truth({condition}, {CString("while")}, {Span(loop.Condition.Span)})) break;");
             string flow = EmitBlockCall(loop.Body);
             Line($"if ({flow}.kind == AC_RETURN) return {flow};");
+            Line($"if ({flow}.kind == AC_FALLTHROUGH) return {flow};");
             Line($"if ({flow}.kind == AC_BREAK) break;");
             // AC_CONTINUE and AC_NEXT both begin the next iteration.
             CloseBrace();
@@ -210,6 +281,7 @@ internal static class CEmitter
 
             string flow = EmitBlockCall(loop.Body);
             Line($"if ({flow}.kind == AC_RETURN) return {flow};");
+            Line($"if ({flow}.kind == AC_FALLTHROUGH) return {flow};");
             Line($"if ({flow}.kind == AC_BREAK) break;");
             // A continue still executes the classic for-loop increment.
             if (loop.Increment is not null)
@@ -254,8 +326,8 @@ internal static class CEmitter
                 OpenBrace();
                 string flow = EmitBlockCall(arm.Body);
                 Line($"if ({flow}.kind == AC_RETURN || {flow}.kind == AC_CONTINUE) return {flow};");
-                // AC_BREAK is consumed by the switch; AC_NEXT also finishes the arm.
-                Line("break;");
+                // AC_BREAK is consumed; AC_NEXT stops, while AC_FALLTHROUGH enters the next arm.
+                Line($"if ({flow}.kind != AC_FALLTHROUGH) break;");
                 CloseBrace();
             }
             CloseBrace();
@@ -268,6 +340,15 @@ internal static class CEmitter
             Line(
                 $"ac_define(scope, {CString(function.Name)}, {parameters}, " +
                 $"(size_t){function.Parameters.Count}, {info.Callback}, {Span(function.Span)});");
+        }
+
+        private void EmitTypeDefinition(TypeStatement type)
+        {
+            TypeInfo info = _typeInfos[type];
+            string fields = type.Fields.Count == 0 ? "NULL" : info.FieldTable;
+            Line(
+                $"ac_define_type(scope, {CString(type.Name)}, {fields}, " +
+                $"(size_t){type.Fields.Count}, {Span(type.Span)});");
         }
 
         private void EmitReturn(ReturnStatement statement)
@@ -331,6 +412,33 @@ internal static class CEmitter
 
                 case CallExpression call:
                     return EmitCall(call);
+
+                case ArrayExpression array:
+                    return EmitArray(array);
+
+                case IndexExpression index:
+                {
+                    string target = EmitExpression(index.Target);
+                    string subscript = EmitExpression(index.Index);
+                    string result = Local("value");
+                    Line(
+                        $"AcValue {result} = ac_index_get({target}, {subscript}, " +
+                        $"{Span(index.Span)});");
+                    return result;
+                }
+
+                case MemberExpression member:
+                {
+                    string target = EmitExpression(member.Target);
+                    string result = Local("value");
+                    Line(
+                        $"AcValue {result} = ac_member_get({target}, {CString(member.Name)}, " +
+                        $"{Span(member.Span)});");
+                    return result;
+                }
+
+                case MemberCallExpression call:
+                    return EmitMemberCall(call);
 
                 default:
                     throw Unsupported(expression.Span, expression.GetType().Name);
@@ -407,6 +515,54 @@ internal static class CEmitter
             return result;
         }
 
+        private string EmitArray(ArrayExpression array)
+        {
+            string elements = "NULL";
+            if (array.Elements.Count > 0)
+            {
+                elements = Local("elements");
+                Line($"AcValue {elements}[{array.Elements.Count}];");
+                for (int index = 0; index < array.Elements.Count; index++)
+                {
+                    string value = EmitExpression(array.Elements[index]);
+                    Line($"{elements}[{index}] = {value};");
+                }
+            }
+
+            string result = Local("value");
+            Line(
+                $"AcValue {result} = ac_array({elements}, (size_t){array.Elements.Count}, " +
+                $"{Span(array.Span)});");
+            return result;
+        }
+
+        private string EmitMemberCall(MemberCallExpression call)
+        {
+            string target = EmitExpression(call.Target);
+            string callable = Local("call");
+            Line(
+                $"AcCallable {callable} = ac_prepare_member_call({target}, {CString(call.Name)}, " +
+                $"(size_t){call.Arguments.Count}, call_depth, {Span(call.Span)});");
+
+            string arguments = "NULL";
+            if (call.Arguments.Count > 0)
+            {
+                arguments = Local("args");
+                Line($"AcValue {arguments}[{call.Arguments.Count}];");
+                for (int index = 0; index < call.Arguments.Count; index++)
+                {
+                    string value = EmitExpression(call.Arguments[index]);
+                    Line($"{arguments}[{index}] = {value};");
+                }
+            }
+
+            string result = Local("value");
+            Line(
+                $"AcValue {result} = ac_invoke({callable}, {arguments}, call_depth, " +
+                $"{Span(call.Span)});");
+            return result;
+        }
+
         private string EmitBlockCall(BlockStatement block)
         {
             string flow = Local("flow");
@@ -433,6 +589,10 @@ internal static class CEmitter
                     throw new LanguageException(
                         import.Span,
                         "Import statements must be expanded before native code generation.");
+
+                case ModuleStatement module:
+                    DiscoverModule(module, depth + 1);
+                    break;
 
                 case BlockStatement block:
                     DiscoverBlock(block, depth + 1);
@@ -476,6 +636,21 @@ internal static class CEmitter
                     DiscoverFunction(function, depth + 1);
                     break;
 
+                case TypeStatement type:
+                    DiscoverType(type);
+                    break;
+
+                case IndexAssignmentStatement assignment:
+                    DiscoverExpression(assignment.Target, depth + 1);
+                    DiscoverExpression(assignment.Index, depth + 1);
+                    DiscoverExpression(assignment.Value, depth + 1);
+                    break;
+
+                case MemberAssignmentStatement assignment:
+                    DiscoverExpression(assignment.Target, depth + 1);
+                    DiscoverExpression(assignment.Value, depth + 1);
+                    break;
+
                 case ReturnStatement returnStatement when returnStatement.Value is not null:
                     DiscoverExpression(returnStatement.Value, depth + 1);
                     break;
@@ -486,6 +661,7 @@ internal static class CEmitter
 
                 case BreakStatement:
                 case ContinueStatement:
+                case FallthroughStatement:
                 case ReturnStatement:
                     break;
 
@@ -507,6 +683,35 @@ internal static class CEmitter
             _functionInfos.Add(function, info);
             _functions.Add(info);
             DiscoverBlock(function.Body, depth);
+        }
+
+        private void DiscoverType(TypeStatement type)
+        {
+            if (_typeInfos.ContainsKey(type))
+                return;
+
+            var info = new TypeInfo(type, $"ac_fields_{_types.Count}");
+            _typeInfos.Add(type, info);
+            _types.Add(info);
+        }
+
+        private void DiscoverModule(ModuleStatement module, int depth)
+        {
+            if (_moduleInfos.ContainsKey(module))
+                return;
+
+            CheckManagedDepth(module.Span, depth);
+            if (_modulesByKey.TryGetValue(module.Key, out ModuleInfo? existing))
+            {
+                _moduleInfos.Add(module, existing);
+                return;
+            }
+
+            var info = new ModuleInfo(module, $"ac_module_{_modules.Count}");
+            _moduleInfos.Add(module, info);
+            _modulesByKey.Add(module.Key, info);
+            _modules.Add(info);
+            DiscoverStatements(module.Statements, depth + 1);
         }
 
         private void DiscoverBlock(BlockStatement block, int depth)
@@ -538,6 +743,26 @@ internal static class CEmitter
                     break;
 
                 case CallExpression call:
+                    foreach (Expression argument in call.Arguments)
+                        DiscoverExpression(argument, depth + 1);
+                    break;
+
+                case ArrayExpression array:
+                    foreach (Expression element in array.Elements)
+                        DiscoverExpression(element, depth + 1);
+                    break;
+
+                case IndexExpression index:
+                    DiscoverExpression(index.Target, depth + 1);
+                    DiscoverExpression(index.Index, depth + 1);
+                    break;
+
+                case MemberExpression member:
+                    DiscoverExpression(member.Target, depth + 1);
+                    break;
+
+                case MemberCallExpression call:
+                    DiscoverExpression(call.Target, depth + 1);
                     foreach (Expression argument in call.Arguments)
                         DiscoverExpression(argument, depth + 1);
                     break;
@@ -636,4 +861,8 @@ internal static class CEmitter
         FunctionStatement Function,
         string Callback,
         string ParameterTable);
+
+    private sealed record TypeInfo(TypeStatement Type, string FieldTable);
+
+    private sealed record ModuleInfo(ModuleStatement Module, string Callback);
 }
