@@ -1,0 +1,11 @@
+func trim(text) {
+    return __string_trim(text);
+}
+
+func split(text, delimiter) {
+    return __string_split(text, delimiter);
+}
+
+func parseNumber(text) {
+    return __string_parseNumber(text);
+}

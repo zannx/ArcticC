@@ -1,12 +1,41 @@
 using System.Globalization;
+using System.Security;
+using System.Text;
 using ArcticC.Syntax;
 
 namespace ArcticC.Runtime;
 
-public sealed class Interpreter(TextWriter output)
+public sealed class Interpreter
 {
     private const int MaxCallDepth = 256;
     private const int MaxExecutionDepth = 768;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private readonly TextWriter output;
+    private readonly TextReader input;
+    private readonly string[] programArguments;
+
+    public Interpreter(TextWriter output)
+        : this(output, Console.In, [])
+    {
+    }
+
+    public Interpreter(TextWriter output, TextReader input)
+        : this(output, input, [])
+    {
+    }
+
+    public Interpreter(
+        TextWriter output,
+        TextReader input,
+        IReadOnlyList<string> programArguments)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(programArguments);
+        this.output = output;
+        this.input = input;
+        this.programArguments = programArguments.ToArray();
+    }
 
     public void Execute(IReadOnlyList<Statement> program) => Execute(program, entryPath: null);
 
@@ -127,10 +156,47 @@ public sealed class Interpreter(TextWriter output)
     {
         object? target = Evaluate(assignment.Target, scope, callDepth, depth);
         object? indexValue = Evaluate(assignment.Index, scope, callDepth, depth);
-        ArrayValue array = RequireArray(target, assignment.Target.Span);
-        int index = RequireArrayIndex(indexValue, array.Count, assignment.Index.Span);
-        object? value = Evaluate(assignment.Value, scope, callDepth, depth);
-        array[index] = value;
+        switch (target)
+        {
+            case ArrayValue array:
+                {
+                    int index = RequireSequenceIndex(
+                        indexValue,
+                        array.Count,
+                        assignment.Index.Span,
+                        "Array");
+                    object? value = Evaluate(assignment.Value, scope, callDepth, depth);
+                    array[index] = value;
+                    return;
+                }
+            case ListValue list:
+                {
+                    int index = RequireSequenceIndex(
+                        indexValue,
+                        list.Count,
+                        assignment.Index.Span,
+                        "List");
+                    object? value = Evaluate(assignment.Value, scope, callDepth, depth);
+                    index = RequireSequenceIndex(
+                        indexValue,
+                        list.Count,
+                        assignment.Index.Span,
+                        "List");
+                    list[index] = value;
+                    return;
+                }
+            case DictionaryValue dictionary:
+                {
+                    string key = RequireDictionaryKey(indexValue, assignment.Index.Span);
+                    object? value = Evaluate(assignment.Value, scope, callDepth, depth);
+                    dictionary[key] = value;
+                    return;
+                }
+            default:
+                throw new LanguageException(
+                    assignment.Target.Span,
+                    "Index assignment requires an array, list, or dictionary.");
+        }
     }
 
     private void AssignMember(
@@ -289,8 +355,7 @@ public sealed class Interpreter(TextWriter output)
                 {
                     object? target = Evaluate(index.Target, scope, callDepth, nextDepth);
                     object? indexValue = Evaluate(index.Index, scope, callDepth, nextDepth);
-                    ArrayValue array = RequireArray(target, index.Target.Span);
-                    return array[RequireArrayIndex(indexValue, array.Count, index.Index.Span)];
+                    return ReadIndex(target, indexValue, index.Target.Span, index.Index.Span);
                 }
             case MemberExpression member:
                 return ReadMember(
@@ -518,17 +583,131 @@ public sealed class Interpreter(TextWriter output)
         {
             "abs" or "floor" or "sin" or "cos" or "sqrt" or "sleep" => 1,
             "pow" => 2,
-            "len" => 1,
+            "len" or "pop" or "keys" or "assert" => 1,
+            "push" or "has" or "remove" => 2,
+            "args" or "preberi" or "list" or "dict" => 0,
+            "__string_trim" or "__string_parseNumber" or "__fs_readText" => 1,
+            "__string_split" or "__fs_writeText" => 2,
             _ => throw new LanguageException(call.Span, $"Unknown function '{call.Name}'."),
         };
         CheckArity(call.Name, call.Arguments, call.Span, arity);
 
+        if (call.Name == "args")
+            return CreateProgramArguments();
+
+        if (call.Name == "preberi")
+            return ReadInput(call.Span);
+
+        if (call.Name == "list")
+            return new ListValue();
+
+        if (call.Name == "dict")
+            return new DictionaryValue();
+
+        if (call.Name == "assert")
+        {
+            Expression argument = call.Arguments[0];
+            object? value = Evaluate(argument, scope, callDepth, depth);
+            if (value is not bool condition)
+            {
+                throw new LanguageException(
+                    argument.Span,
+                    "Argument 1 of 'assert' must be a boolean.");
+            }
+
+            if (!condition)
+                throw new LanguageException(call.Span, "Assertion failed.");
+            return null;
+        }
+
+        if (call.Name == "push")
+        {
+            ListValue list = EvaluateListArgument(call, 0, scope, callDepth, depth);
+            object? value = Evaluate(call.Arguments[1], scope, callDepth, depth);
+            list.Add(value);
+            return (decimal)list.Count;
+        }
+
+        if (call.Name == "pop")
+        {
+            ListValue list = EvaluateListArgument(call, 0, scope, callDepth, depth);
+            return list.Pop();
+        }
+
+        if (call.Name == "has")
+        {
+            DictionaryValue dictionary = EvaluateDictionaryArgument(
+                call, 0, scope, callDepth, depth);
+            string key = EvaluateStringArgument(call, 1, scope, callDepth, depth);
+            return dictionary.ContainsKey(key);
+        }
+
+        if (call.Name == "remove")
+        {
+            DictionaryValue dictionary = EvaluateDictionaryArgument(
+                call, 0, scope, callDepth, depth);
+            string key = EvaluateStringArgument(call, 1, scope, callDepth, depth);
+            return dictionary.Remove(key);
+        }
+
+        if (call.Name == "keys")
+        {
+            DictionaryValue dictionary = EvaluateDictionaryArgument(
+                call, 0, scope, callDepth, depth);
+            return dictionary.CreateKeysArray();
+        }
+
+        if (call.Name == "__string_trim")
+        {
+            string text = EvaluateStringArgument(call, 0, scope, callDepth, depth);
+            return TrimAsciiWhitespace(text);
+        }
+
+        if (call.Name == "__string_split")
+        {
+            string text = EvaluateStringArgument(call, 0, scope, callDepth, depth);
+            string delimiter = EvaluateStringArgument(call, 1, scope, callDepth, depth);
+            if (delimiter.Length == 0)
+            {
+                throw new LanguageException(
+                    call.Arguments[1].Span,
+                    "Argument 2 of '__string_split' must not be empty.");
+            }
+
+            return SplitString(text, delimiter);
+        }
+
+        if (call.Name == "__string_parseNumber")
+        {
+            string text = EvaluateStringArgument(call, 0, scope, callDepth, depth);
+            return TryParseNumber(text);
+        }
+
+        if (call.Name == "__fs_readText")
+        {
+            string path = EvaluateStringArgument(call, 0, scope, callDepth, depth);
+            return ReadTextFile(path);
+        }
+
+        if (call.Name == "__fs_writeText")
+        {
+            string path = EvaluateStringArgument(call, 0, scope, callDepth, depth);
+            string text = EvaluateStringArgument(call, 1, scope, callDepth, depth);
+            return WriteTextFile(path, text);
+        }
+
         if (call.Name == "len")
         {
             object? value = Evaluate(call.Arguments[0], scope, callDepth, depth);
-            if (value is ArrayValue array)
-                return (decimal)array.Count;
-            throw new LanguageException(call.Arguments[0].Span, "Argument 1 of 'len' must be an array.");
+            return value switch
+            {
+                ArrayValue array => (decimal)array.Count,
+                ListValue list => (decimal)list.Count,
+                DictionaryValue dictionary => (decimal)dictionary.Count,
+                _ => throw new LanguageException(
+                    call.Arguments[0].Span,
+                    "Argument 1 of 'len' must be an array, list, or dictionary."),
+            };
         }
 
         decimal first = EvaluateNumberArgument(call, 0, scope, callDepth, depth);
@@ -553,6 +732,42 @@ public sealed class Interpreter(TextWriter output)
             value,
             argument.Span,
             $"Argument {index + 1} of '{call.Name}' must be a number.");
+    }
+
+    private string EvaluateStringArgument(
+        CallExpression call, int index, Scope scope, int callDepth, int depth)
+    {
+        Expression argument = call.Arguments[index];
+        if (Evaluate(argument, scope, callDepth, depth) is string text)
+            return text;
+
+        throw new LanguageException(
+            argument.Span,
+            $"Argument {index + 1} of '{call.Name}' must be a string.");
+    }
+
+    private ListValue EvaluateListArgument(
+        CallExpression call, int index, Scope scope, int callDepth, int depth)
+    {
+        Expression argument = call.Arguments[index];
+        if (Evaluate(argument, scope, callDepth, depth) is ListValue list)
+            return list;
+
+        throw new LanguageException(
+            argument.Span,
+            $"Argument {index + 1} of '{call.Name}' must be a list.");
+    }
+
+    private DictionaryValue EvaluateDictionaryArgument(
+        CallExpression call, int index, Scope scope, int callDepth, int depth)
+    {
+        Expression argument = call.Arguments[index];
+        if (Evaluate(argument, scope, callDepth, depth) is DictionaryValue dictionary)
+            return dictionary;
+
+        throw new LanguageException(
+            argument.Span,
+            $"Argument {index + 1} of '{call.Name}' must be a dictionary.");
     }
 
     private static decimal Power(decimal value, decimal exponent, CallExpression call)
@@ -593,6 +808,170 @@ public sealed class Interpreter(TextWriter output)
         return null;
     }
 
+    private string? ReadInput(SourceSpan span)
+    {
+        try
+        {
+            output.Flush();
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            throw new LanguageException(
+                span,
+                $"Could not flush output before reading input: {exception.Message}");
+        }
+
+        try
+        {
+            return input.ReadLine();
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            throw new LanguageException(span, $"Could not read input: {exception.Message}");
+        }
+    }
+
+    private ArrayValue CreateProgramArguments()
+    {
+        var values = new object?[programArguments.Length];
+        for (int index = 0; index < programArguments.Length; index++)
+            values[index] = programArguments[index];
+        return new ArrayValue(values);
+    }
+
+    private static string TrimAsciiWhitespace(string text)
+    {
+        int start = 0;
+        while (start < text.Length && IsAsciiWhitespace(text[start]))
+            start++;
+
+        int end = text.Length;
+        while (end > start && IsAsciiWhitespace(text[end - 1]))
+            end--;
+
+        return start == 0 && end == text.Length ? text : text[start..end];
+    }
+
+    private static bool IsAsciiWhitespace(char character) =>
+        character is ' ' or '\t' or '\n' or '\r' or '\v' or '\f';
+
+    private static ArrayValue SplitString(string text, string delimiter)
+    {
+        var parts = new List<object?>();
+        int start = 0;
+        while (true)
+        {
+            int delimiterIndex = text.IndexOf(delimiter, start, StringComparison.Ordinal);
+            if (delimiterIndex < 0)
+            {
+                parts.Add(text[start..]);
+                return new ArrayValue(parts.ToArray());
+            }
+
+            parts.Add(text[start..delimiterIndex]);
+            start = delimiterIndex + delimiter.Length;
+        }
+    }
+
+    private static object? TryParseNumber(string text)
+    {
+        if (!IsAsciiDecimal(text))
+            return null;
+
+        return decimal.TryParse(
+            text,
+            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture,
+            out decimal number)
+            ? number
+            : null;
+    }
+
+    private static ArrayValue ReadTextFile(string path)
+    {
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(path);
+            int offset = bytes.Length >= 3 &&
+                bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf
+                ? 3
+                : 0;
+            string text = StrictUtf8.GetString(bytes, offset, bytes.Length - offset);
+            return FileReadResult(0, text);
+        }
+        catch (FileNotFoundException exception)
+        {
+            return FileReadResult(1, exception.Message);
+        }
+        catch (DirectoryNotFoundException exception)
+        {
+            return FileReadResult(1, exception.Message);
+        }
+        catch (Exception exception) when (IsRecoverableFileError(exception))
+        {
+            return FileReadResult(2, exception.Message);
+        }
+    }
+
+    private static ArrayValue FileReadResult(decimal status, string text) =>
+        new([status, text]);
+
+    private static object? WriteTextFile(string path, string text)
+    {
+        string? temporaryPath = null;
+        try
+        {
+            byte[] bytes = StrictUtf8.GetBytes(text);
+            string destinationPath = Path.GetFullPath(path);
+            string? directory = Path.GetDirectoryName(destinationPath);
+            if (string.IsNullOrEmpty(directory))
+                return "The destination path must name a file with a parent directory.";
+
+            string candidate = Path.Combine(
+                directory,
+                $".arcticc-{Guid.NewGuid():N}.tmp");
+            using (var stream = new FileStream(
+                candidate,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 4096,
+                FileOptions.SequentialScan))
+            {
+                temporaryPath = candidate;
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(candidate, destinationPath, overwrite: true);
+            temporaryPath = null;
+            return null;
+        }
+        catch (Exception exception) when (IsRecoverableFileError(exception))
+        {
+            return exception.Message;
+        }
+        finally
+        {
+            if (temporaryPath is not null)
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (Exception exception) when (IsRecoverableFileError(exception))
+                {
+                    // Best-effort cleanup is limited to the uniquely named file created above.
+                }
+            }
+        }
+    }
+
+    private static bool IsRecoverableFileError(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or ArgumentException or
+            NotSupportedException or SecurityException or DecoderFallbackException or
+            EncoderFallbackException;
+
     private static void CheckArity(
         string name, IReadOnlyList<Expression> arguments, SourceSpan span, int expected)
     {
@@ -618,25 +997,44 @@ public sealed class Interpreter(TextWriter output)
         throw new LanguageException(span, "Member access requires a type instance or module namespace.");
     }
 
-    private static ArrayValue RequireArray(object? value, SourceSpan span)
+    private static object? ReadIndex(
+        object? target, object? indexValue, SourceSpan targetSpan, SourceSpan indexSpan)
     {
-        if (value is ArrayValue array)
-            return array;
-        throw new LanguageException(span, "Indexing requires an array.");
+        return target switch
+        {
+            ArrayValue array => array[RequireSequenceIndex(
+                indexValue, array.Count, indexSpan, "Array")],
+            ListValue list => list[RequireSequenceIndex(
+                indexValue, list.Count, indexSpan, "List")],
+            DictionaryValue dictionary => dictionary.GetValueOrNull(
+                RequireDictionaryKey(indexValue, indexSpan)),
+            _ => throw new LanguageException(
+                targetSpan,
+                "Indexing requires an array, list, or dictionary."),
+        };
     }
 
-    private static int RequireArrayIndex(object? value, int length, SourceSpan span)
+    private static int RequireSequenceIndex(
+        object? value, int length, SourceSpan span, string collectionName)
     {
         if (value is not decimal number || number != decimal.Truncate(number))
-            throw new LanguageException(span, "Array index must be a whole number.");
+            throw new LanguageException(span, $"{collectionName} index must be a whole number.");
         if (number < 0 || number >= length)
         {
             throw new LanguageException(
                 span,
-                $"Array index {number.ToString(CultureInfo.InvariantCulture)} is out of bounds for length {length}.");
+                $"{collectionName} index {number.ToString(CultureInfo.InvariantCulture)} " +
+                $"is out of bounds for length {length}.");
         }
 
         return decimal.ToInt32(number);
+    }
+
+    private static string RequireDictionaryKey(object? value, SourceSpan span)
+    {
+        if (value is string key)
+            return key;
+        throw new LanguageException(span, "Dictionary keys must be strings.");
     }
 
     private static string Format(object? value) => value switch
@@ -645,6 +1043,8 @@ public sealed class Interpreter(TextWriter output)
         bool boolean => boolean ? "true" : "false",
         decimal number => number.ToString(CultureInfo.InvariantCulture),
         ArrayValue => "<array>",
+        ListValue => "<list>",
+        DictionaryValue => "<dict>",
         InstanceValue instance => $"<{instance.Type.Name}>",
         ModuleValue => "<module>",
         _ => value.ToString() ?? "",
@@ -671,6 +1071,60 @@ public sealed class Interpreter(TextWriter output)
         {
             get => values[index];
             set => values[index] = value;
+        }
+    }
+
+    private sealed class ListValue
+    {
+        private readonly List<object?> _values = [];
+
+        public int Count => _values.Count;
+
+        public object? this[int index]
+        {
+            get => _values[index];
+            set => _values[index] = value;
+        }
+
+        public void Add(object? value) => _values.Add(value);
+
+        public object? Pop()
+        {
+            if (_values.Count == 0)
+                return null;
+
+            int index = _values.Count - 1;
+            object? value = _values[index];
+            _values.RemoveAt(index);
+            return value;
+        }
+    }
+
+    private sealed class DictionaryValue
+    {
+        private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
+
+        public int Count => _values.Count;
+
+        public object? this[string key]
+        {
+            set => _values[key] = value;
+        }
+
+        public bool ContainsKey(string key) => _values.ContainsKey(key);
+
+        public object? GetValueOrNull(string key) =>
+            _values.TryGetValue(key, out object? value) ? value : null;
+
+        public bool Remove(string key) => _values.Remove(key);
+
+        public ArrayValue CreateKeysArray()
+        {
+            var keys = new object?[_values.Count];
+            int index = 0;
+            foreach (string key in _values.Keys)
+                keys[index++] = key;
+            return new ArrayValue(keys);
         }
     }
 

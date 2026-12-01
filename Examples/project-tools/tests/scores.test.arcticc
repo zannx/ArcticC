@@ -1,0 +1,3 @@
+import "dep:scores" as scores;
+assert(scores.total([2, 4, 7]) == 13);
+assert(scores.total([]) == 0);

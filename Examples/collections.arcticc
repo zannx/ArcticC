@@ -1,0 +1,18 @@
+igraci = list();
+push(igraci, "Ana");
+push(igraci, "Jan");
+push(igraci, "Maja");
+
+tocke = dict();
+tocke["Ana"] = 3;
+tocke["Jan"] = 2;
+tocke["Maja"] = 4;
+
+for (i = 0; i < len(igraci); i = i + 1) {
+    ime = igraci[i];
+    izpisi(ime + ": " + tocke[ime] + "\n");
+}
+
+zadnji = pop(igraci);
+remove(tocke, zadnji);
+izpisi("Ostalo igralcev: " + len(igraci) + "\n");

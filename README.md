@@ -9,16 +9,19 @@ a native compiler written in C#. Source files use the `.arcticc` extension.
 
 The project is in alpha. Its deliberately small language currently includes:
 
-- decimal, Boolean, string, character, and `null` values, plus mutable arrays
-  and instances of user-defined types;
+- decimal, Boolean, string, character, and `null` values, plus mutable arrays,
+  growable lists, dictionaries, and instances of user-defined types;
 - Unicode identifiers and assignment-based variables;
 - arithmetic, string concatenation, numeric string conversions, and strict
   logical expressions with `and`, `or`, `not`, and `xor`;
 - `if`/`else if`/`else`, `while`/`for` with `break` and `continue`, and
   `switch` with explicit `fallthrough`;
 - functions, numeric math built-ins, and a bounded `sleep` built-in;
-- top-level source imports with optional namespaces and a bundled `std:math`
-  library;
+- console input with `preberi()`, output with `izpisi(value)`, and command-line
+  arguments with `args()`;
+- top-level source imports with optional namespaces and bundled libraries
+  for math, strings, and text files;
+- project dependencies, a test runner, and a source formatter;
 - native executable compilation through a trusted GCC toolchain;
 - a REPL plus commands for running and inspecting source files.
 
@@ -58,6 +61,19 @@ func greet(name) {
 }
 
 greet("ArcticC");
+~~~
+
+## Project tools
+
+An `arcticc.json` manifest maps dependency names to local `.arcticc` files.
+Import one with `import "dep:scores" as scores;`. Test scripts can use
+`assert(condition)`, and `fmt --check` checks source formatting in automation.
+[Example project](Examples/project-tools/arcticc.json)
+
+~~~powershell
+dotnet run --project ArcticC -c Release -- run Examples/project-tools/main.arcticc
+dotnet run --project ArcticC -c Release -- test Examples/project-tools/tests
+dotnet run --project ArcticC -c Release -- fmt --check Examples/project-tools
 ~~~
 
 ## Control-flow example
@@ -116,6 +132,16 @@ A: 1, 5
 B: 7, 3
 ~~~
 
+## Growable lists and dictionaries
+
+`list()` creates a sequence that grows with `push`. `dict()` maps string keys
+to values. This example keeps player names in a list and looks up their scores
+in a dictionary. [Example source](Examples/collections.arcticc)
+
+~~~powershell
+dotnet run --project ArcticC -c Release -- run Examples/collections.arcticc
+~~~
+
 ## Animated ASCII donut
 
 `Examples/donut.arcticc` is an original ArcticC example that combines loops,
@@ -129,6 +155,29 @@ dotnet run --project ArcticC -c Release -- run Examples/donut.arcticc
 Run it in an ANSI-compatible terminal at least 56 columns by 25 rows. The
 bundled `donut(20);` call ends after 20 frames; press Ctrl+C to interrupt it
 sooner.
+
+## Interactive tic-tac-toe
+
+Two players take turns choosing a free square from `1` to `9`. Enter `q` to
+quit. The game loads scores when it starts and saves them after a win or a
+draw. Pass a score file as the first argument, or use the default
+`tic-tac-toe-results.txt` in the current directory. The file stores three
+comma-separated counts for X wins, O wins, and draws. [Game source](Examples/tic-tac-toe.arcticc)
+
+~~~powershell
+$scores = Join-Path $env:LOCALAPPDATA 'ArcticC-tic-tac-toe-results.txt'
+dotnet run --project ArcticC -c Release -- run Examples/tic-tac-toe.arcticc -- $scores
+~~~
+
+To play the standalone executable on Windows, build it with GCC and launch it
+from the same PowerShell window.
+
+~~~powershell
+$gameDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('ArcticC-' + [guid]::NewGuid().ToString('N')))
+$gameExe = Join-Path $gameDir.FullName 'tic-tac-toe.exe'
+dotnet run --project ArcticC -c Release -- compile Examples/tic-tac-toe.arcticc -o $gameExe
+if ($LASTEXITCODE -eq 0) { & $gameExe $scores }
+~~~
 
 ## Native compilation (development checkout)
 
@@ -199,20 +248,22 @@ During development, prefix each command with `dotnet run --project ArcticC --`:
 
 | Command | Purpose |
 | --- | --- |
-| `run <source>` | Run a file, or read standard input when `<source>` is `-`. |
-| `run --trace <source>` | Show the lexer/parser trace and run the source. |
+| `run <source> [-- <args...>]` | Run a file or stdin source, with optional program arguments. |
+| `run --trace <source> [-- <args...>]` | Show the lexer/parser trace and run the source. |
 | `tokens <source>` | Print the token stream without running the program. |
 | `ast <source>` | Print the parsed representation without running the program. |
 | `compile <file> [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
 | `compile --target freestanding <file> [-o <image>] [--gcc <path>]` | Build a raw Multiboot image. |
+| `test [<file\|directory>]` | Run ArcticC test scripts. Defaults to the project's `tests` directory. |
+| `fmt [--check] <file\|directory>` | Format ArcticC files or check their formatting. |
 | `repl` | Start the interactive read-evaluate-print loop. |
 | `--help`, `-h` | Show command usage. |
 | `--version`, `-V` | Show the ArcticC version. |
 
 Running ArcticC without arguments also starts the REPL for compatibility with
-the original interface. For `run`, `--trace` may appear before or after the
-source argument. For `compile`, `-o`, `--gcc`, and `--target freestanding` may
-appear before or after the source file.
+the original interface. For `run`, `--trace` may appear on either side of the
+source argument before the `--` separator. For `compile`, `-o`, `--gcc`, and
+`--target freestanding` may appear before or after the source file.
 
 Normal program output is written to standard output. Trace output and
 diagnostics are written to standard error. A command exits with `0` on success,

@@ -17,6 +17,9 @@ internal enum CompilationTarget
 internal static class NativeCompiler
 {
     private const string RuntimeResource = "ArcticC.Compiler.NativeRuntime.c";
+    private const string CollectionsResource = "ArcticC.Compiler.NativeCollections.c";
+    private const string FileSystemResource = "ArcticC.Compiler.NativeFileSystem.c";
+    private const string MemoryResource = "ArcticC.Compiler.NativeMemory.c";
     private const string BootObject = "kernel.o";
     private static readonly TimeSpan CompilerTimeout = TimeSpan.FromSeconds(60);
 
@@ -62,7 +65,18 @@ internal static class NativeCompiler
                 BuildBootImage(gcc, workspace, inputName, binaryName, binaryPath);
             else
             {
-                RunTool(gcc, workspace, "GCC", "-std=c11", "-O2", "-static", inputName, "-o", binaryName, "-lm");
+                if (OperatingSystem.IsWindows())
+                {
+                    RunTool(
+                        gcc, workspace, "GCC", "-std=c11", "-O2", "-static", "-municode",
+                        inputName, "-o", binaryName, "-lm");
+                }
+                else
+                {
+                    RunTool(
+                        gcc, workspace, "GCC", "-std=c11", "-O2", "-static",
+                        inputName, "-o", binaryName, "-lm");
+                }
                 VerifyExecutable(binaryPath);
             }
 
@@ -87,13 +101,21 @@ internal static class NativeCompiler
         using var output = new StreamWriter(new FileStream(path, FileMode.CreateNew), new UTF8Encoding(false));
         if (!freestanding)
         {
-            using Stream runtime = typeof(NativeCompiler).Assembly.GetManifestResourceStream(RuntimeResource)
-                ?? throw new NativeCompilationException("The bundled native runtime is missing.");
-            using var prelude = new StreamReader(runtime, Encoding.UTF8);
-            output.WriteLine(prelude.ReadToEnd());
+            WriteBundledSource(output, RuntimeResource, "native runtime");
+            WriteBundledSource(output, CollectionsResource, "native collections runtime");
+            WriteBundledSource(output, FileSystemResource, "native filesystem runtime");
+            WriteBundledSource(output, MemoryResource, "native memory runtime");
         }
 
         output.Write(code);
+    }
+
+    private static void WriteBundledSource(StreamWriter output, string resourceName, string description)
+    {
+        using Stream resource = typeof(NativeCompiler).Assembly.GetManifestResourceStream(resourceName)
+            ?? throw new NativeCompilationException($"The bundled {description} is missing.");
+        using var source = new StreamReader(resource, Encoding.UTF8);
+        output.WriteLine(source.ReadToEnd());
     }
 
     private static void BuildBootImage(

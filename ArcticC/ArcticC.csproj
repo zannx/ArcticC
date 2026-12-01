@@ -17,7 +17,12 @@
 
   <ItemGroup>
     <EmbeddedResource Include="../Lib/math.arcticc" LogicalName="ArcticC.Library.math.arcticc" />
+    <EmbeddedResource Include="../Lib/string.arcticc" LogicalName="ArcticC.Library.string.arcticc" />
+    <EmbeddedResource Include="../Lib/fs.arcticc" LogicalName="ArcticC.Library.fs.arcticc" />
     <EmbeddedResource Include="Compiler/NativeRuntime.c" LogicalName="ArcticC.Compiler.NativeRuntime.c" />
+    <EmbeddedResource Include="Compiler/NativeCollections.c" LogicalName="ArcticC.Compiler.NativeCollections.c" />
+    <EmbeddedResource Include="Compiler/NativeFileSystem.c" LogicalName="ArcticC.Compiler.NativeFileSystem.c" />
+    <EmbeddedResource Include="Compiler/NativeMemory.c" LogicalName="ArcticC.Compiler.NativeMemory.c" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 

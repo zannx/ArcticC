@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "scores": "lib/scores.arcticc"
+  }
+}

@@ -1,0 +1,15 @@
+type ReadResult { ok; text; missing; error; }
+type WriteResult { ok; error; }
+
+func readText(path) {
+    result = __fs_readText(path);
+    if (result[0] == 0) {
+        return ReadResult(true, result[1], false, null);
+    }
+    return ReadResult(false, null, result[0] == 1, result[1]);
+}
+
+func writeText(path, text) {
+    error = __fs_writeText(path, text);
+    return WriteResult(error == null, error);
+}
