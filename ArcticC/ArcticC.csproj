@@ -9,7 +9,7 @@
     <ToolCommandName>arcticc</ToolCommandName>
     <Version>0.5.0-beta.2</Version>
     <Description>An interpreter for the ArcticC programming language.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseExpression>MIT AND CC-BY-SA-4.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
     <RepositoryUrl>https://github.com/zannx/ArcticC</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -40,6 +40,7 @@
     <EmbeddedResource Include="Compiler/NativeStandardNetwork.c" LogicalName="ArcticC.Compiler.NativeStandardNetwork.c" />
     <EmbeddedResource Include="Compiler/NativeStandardTimeCrypto.c" LogicalName="ArcticC.Compiler.NativeStandardTimeCrypto.c" />
     <EmbeddedResource Include="Compiler/FreestandingRuntime.s" LogicalName="ArcticC.Compiler.FreestandingRuntime.s" />
+    <EmbeddedResource Include="Compiler/FreestandingMultiboot2.c" LogicalName="ArcticC.Compiler.FreestandingMultiboot2.c" />
     <EmbeddedResource Include="Compiler/FreestandingDiagnostics.s" LogicalName="ArcticC.Compiler.FreestandingDiagnostics.s" />
     <EmbeddedResource Include="Compiler/FreestandingValues.s" LogicalName="ArcticC.Compiler.FreestandingValues.s" />
     <EmbeddedResource Include="Compiler/FreestandingUserRuntime.s" LogicalName="ArcticC.Compiler.FreestandingUserRuntime.s" />
@@ -59,8 +60,16 @@
     <EmbeddedResource Include="Compiler/FreestandingCommandProcesses.s" LogicalName="ArcticC.Compiler.FreestandingCommandProcesses.s" />
     <EmbeddedResource Include="Compiler/FreestandingClock.s" LogicalName="ArcticC.Compiler.FreestandingClock.s" />
     <EmbeddedResource Include="Compiler/FreestandingGraphics.s" LogicalName="ArcticC.Compiler.FreestandingGraphics.s" />
+    <EmbeddedResource Include="Compiler/FreestandingZoom.c" LogicalName="ArcticC.Compiler.FreestandingZoom.c" />
+    <EmbeddedResource Include="Compiler/FreestandingDisplayPreferences.s" LogicalName="ArcticC.Compiler.FreestandingDisplayPreferences.s" />
     <EmbeddedResource Include="Compiler/FreestandingFont.s" LogicalName="ArcticC.Compiler.FreestandingFont.s" />
     <EmbeddedResource Include="Compiler/FreestandingTextInput.s" LogicalName="ArcticC.Compiler.FreestandingTextInput.s" />
+    <EmbeddedResource Include="Compiler/FreestandingNotepadTools.s" LogicalName="ArcticC.Compiler.FreestandingNotepadTools.s" />
+    <EmbeddedResource Include="Compiler/FreestandingNotepadMarkdown.s" LogicalName="ArcticC.Compiler.FreestandingNotepadMarkdown.s" />
+    <EmbeddedResource Include="Compiler/FreestandingNotepadRecent.s" LogicalName="ArcticC.Compiler.FreestandingNotepadRecent.s" />
+    <EmbeddedResource Include="Compiler/FreestandingNotepadSpell.s" LogicalName="ArcticC.Compiler.FreestandingNotepadSpell.s" />
+    <EmbeddedResource Include="Compiler/FreestandingNotepadSession.s" LogicalName="ArcticC.Compiler.FreestandingNotepadSession.s" />
+    <EmbeddedResource Include="Compiler/SlovenianWords.lex" LogicalName="ArcticC.Compiler.SlovenianWords.lex" />
     <EmbeddedResource Include="Compiler/FreestandingTerminal.s" LogicalName="ArcticC.Compiler.FreestandingTerminal.s" />
     <EmbeddedResource Include="Compiler/FreestandingCommandShell.s" LogicalName="ArcticC.Compiler.FreestandingCommandShell.s" />
     <EmbeddedResource Include="Compiler/FreestandingCommandPipeline.s" LogicalName="ArcticC.Compiler.FreestandingCommandPipeline.s" />
@@ -76,6 +85,53 @@
     <EmbeddedResource Include="Compiler/FreestandingCommandAssociations.s" LogicalName="ArcticC.Compiler.FreestandingCommandAssociations.s" />
     <EmbeddedResource Include="Compiler/FreestandingCommandAttributes.s" LogicalName="ArcticC.Compiler.FreestandingCommandAttributes.s" />
     <EmbeddedResource Include="Compiler/FreestandingCommandDevices.s" LogicalName="ArcticC.Compiler.FreestandingCommandDevices.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandNetwork.s" LogicalName="ArcticC.Compiler.FreestandingCommandNetwork.s" />
+    <EmbeddedResource Include="Compiler/FreestandingPci.c" LogicalName="ArcticC.Compiler.FreestandingPci.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAhci.c" LogicalName="ArcticC.Compiler.FreestandingAhci.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Pci.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Pci.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Rx.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Rx.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Io.h" LogicalName="ArcticC.Compiler.FreestandingAr9565Io.h" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Power.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Power.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Board.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Board.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565BoardTemplates.h" LogicalName="ArcticC.Compiler.FreestandingAr9565BoardTemplates.h" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565BoardLoad.c" LogicalName="ArcticC.Compiler.FreestandingAr9565BoardLoad.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565IniData.h" LogicalName="ArcticC.Compiler.FreestandingAr9565IniData.h" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Calibration.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Calibration.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Channel.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Channel.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565NoiseFloor.c" LogicalName="ArcticC.Compiler.FreestandingAr9565NoiseFloor.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Phy.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Phy.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565TxPower.c" LogicalName="ArcticC.Compiler.FreestandingAr9565TxPower.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Mac.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Mac.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Dma.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Dma.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565AmdDma.c" LogicalName="ArcticC.Compiler.FreestandingAr9565AmdDma.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565DmarScope.c" LogicalName="ArcticC.Compiler.FreestandingAr9565DmarScope.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAcpiMemory.c" LogicalName="ArcticC.Compiler.FreestandingAcpiMemory.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565HaswellMemory.c" LogicalName="ArcticC.Compiler.FreestandingAr9565HaswellMemory.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Mtrr.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Mtrr.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Platform.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Platform.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifiWpa2KeyData.c" LogicalName="ArcticC.Compiler.FreestandingWifiWpa2KeyData.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifiWpa2Handshake.c" LogicalName="ArcticC.Compiler.FreestandingWifiWpa2Handshake.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifiCcmp.c" LogicalName="ArcticC.Compiler.FreestandingWifiCcmp.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifiStation.c" LogicalName="ArcticC.Compiler.FreestandingWifiStation.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Station.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Station.c" />
+    <EmbeddedResource Include="Compiler/FreestandingAr9565Driver.c" LogicalName="ArcticC.Compiler.FreestandingAr9565Driver.c" />
+    <EmbeddedResource Include="Compiler/FreestandingUsbUhci.c" LogicalName="ArcticC.Compiler.FreestandingUsbUhci.c" />
+    <EmbeddedResource Include="Compiler/FreestandingE1000.c" LogicalName="ArcticC.Compiler.FreestandingE1000.c" />
+    <EmbeddedResource Include="Compiler/FreestandingNetDrivers.c" LogicalName="ArcticC.Compiler.FreestandingNetDrivers.c" />
+    <EmbeddedResource Include="Compiler/FreestandingNet.c" LogicalName="ArcticC.Compiler.FreestandingNet.c" />
+    <EmbeddedResource Include="Compiler/FreestandingTcp.c" LogicalName="ArcticC.Compiler.FreestandingTcp.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifiCatalog.c" LogicalName="ArcticC.Compiler.FreestandingWifiCatalog.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifi.c" LogicalName="ArcticC.Compiler.FreestandingWifi.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifiWpa2.c" LogicalName="ArcticC.Compiler.FreestandingWifiWpa2.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifiBeacon.c" LogicalName="ArcticC.Compiler.FreestandingWifiBeacon.c" />
+    <EmbeddedResource Include="Compiler/FreestandingWifi.s" LogicalName="ArcticC.Compiler.FreestandingWifi.s" />
+    <EmbeddedResource Include="Compiler/FreestandingHttp.c" LogicalName="ArcticC.Compiler.FreestandingHttp.c" />
+    <EmbeddedResource Include="Compiler/FreestandingTls.c" LogicalName="ArcticC.Compiler.FreestandingTls.c" />
+    <EmbeddedResource Include="Compiler/FreestandingDns.c" LogicalName="ArcticC.Compiler.FreestandingDns.c" />
+    <EmbeddedResource Include="Compiler/FreestandingBrowser.c" LogicalName="ArcticC.Compiler.FreestandingBrowser.c" />
+    <EmbeddedResource Include="Compiler/FreestandingBrowserCss.c" LogicalName="ArcticC.Compiler.FreestandingBrowserCss.c" />
+    <EmbeddedResource Include="Compiler/FreestandingBrowserJs.c" LogicalName="ArcticC.Compiler.FreestandingBrowserJs.c" />
+    <EmbeddedResource Include="Compiler/FreestandingNetworkCommands.c" LogicalName="ArcticC.Compiler.FreestandingNetworkCommands.c" />
     <EmbeddedResource Include="Compiler/FreestandingCommandVolumes.s" LogicalName="ArcticC.Compiler.FreestandingCommandVolumes.s" />
     <EmbeddedResource Include="Compiler/FreestandingCommandBootPolicy.s" LogicalName="ArcticC.Compiler.FreestandingCommandBootPolicy.s" />
     <EmbeddedResource Include="Compiler/FreestandingCommandJobs.s" LogicalName="ArcticC.Compiler.FreestandingCommandJobs.s" />
@@ -96,7 +152,19 @@
     <EmbeddedResource Include="Compiler/FreestandingDesktopFiles.s" LogicalName="ArcticC.Compiler.FreestandingDesktopFiles.s" />
     <EmbeddedResource Include="Compiler/FreestandingFilePicker.s" LogicalName="ArcticC.Compiler.FreestandingFilePicker.s" />
     <EmbeddedResource Include="Compiler/FreestandingFileExplorer.s" LogicalName="ArcticC.Compiler.FreestandingFileExplorer.s" />
+    <EmbeddedResource Include="Compiler/FreestandingImageDecoder.c" LogicalName="ArcticC.Compiler.FreestandingImageDecoder.c" />
+    <EmbeddedResource Include="Compiler/ThirdParty/stb_image.h" LogicalName="ArcticC.Compiler.ThirdParty.stb_image.h" />
+    <EmbeddedResource Include="Compiler/ThirdParty/FreestandingHeaders/*.h"
+                      LogicalName="ArcticC.Compiler.ThirdParty.FreestandingHeaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Compiler/ThirdParty/BearSSL/**/*.c;Compiler/ThirdParty/BearSSL/**/*.h"
+                      LogicalName="ArcticC.Compiler.BearSSL.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Compiler/ThirdParty/BearSSL/LICENSE.txt"
+                      LogicalName="ArcticC.Compiler.BearSSL.BearSSL-LICENSE.txt" />
+    <None Update="Compiler/ThirdParty/stb-LICENSE.txt" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="licenses/" />
     <None Update="Compiler/FreestandingFont.OFL.txt" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="licenses/" />
+    <None Update="Compiler/SlovenianWords.LICENSE.txt" CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="licenses/" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

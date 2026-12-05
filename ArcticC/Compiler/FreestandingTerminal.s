@@ -15,7 +15,7 @@
 .set TERM_SCALE, 2
 .set TERM_CELL_WIDTH, TERM_SCALE * GUI_CELL_WIDTH
 .set TERM_LINE_HEIGHT, 20
-.set TERM_PRESENT_ROWS, GUI_MAX_HEIGHT / TERM_LINE_HEIGHT + 1
+.set TERM_PRESENT_ROWS, GUI_LOGICAL_MAX_HEIGHT / TERM_LINE_HEIGHT + 1
 .set TERM_MAX_PROMPT_COLUMNS, (GUI_WIDTH - 2 * TERM_MARGIN) / TERM_CELL_WIDTH - 8
 .set TERM_PAUSE_TICKS, 6000
 .set TERM_BACKGROUND, 0x10191e
@@ -381,6 +381,8 @@ boot_terminal_write_background:
 boot_terminal_key:
     cmpl $27, %edx
     je .Lterminal_exit
+    cmpl $12, %edx
+    je .Lterminal_clear_transcript
     cmpl $(TERM_KEY | 0x49), %edx
     je .Lterminal_page_up
     cmpl $(TERM_KEY | 0x51), %edx
@@ -485,6 +487,11 @@ boot_terminal_key:
     ret
 .Lterminal_exit:
     movl $2, %eax
+    ret
+
+.Lterminal_clear_transcript:
+    call boot_terminal_clear
+    movl $1, %eax
     ret
 
 .Lterminal_page_up:
@@ -718,6 +725,9 @@ boot_terminal_redraw:
 
 .Lterminal_update_style:
     call boot_terminal_draw
+.ifdef ARCTICC_BOOT_ZOOM
+    call boot_gui_present
+.endif
     jmp .Lterminal_trace_completed
 
 .Lterminal_update_workspace:

@@ -9,6 +9,13 @@
 .endif
 .set GUI_MAX_WIDTH, 2560
 .set GUI_MAX_HEIGHT, 1600
+.ifdef ARCTICC_BOOT_ZOOM
+.set GUI_LOGICAL_MAX_WIDTH, (GUI_MAX_WIDTH * 100 + 74) / 75
+.set GUI_LOGICAL_MAX_HEIGHT, (GUI_MAX_HEIGHT * 100 + 74) / 75
+.else
+.set GUI_LOGICAL_MAX_WIDTH, GUI_MAX_WIDTH
+.set GUI_LOGICAL_MAX_HEIGHT, GUI_MAX_HEIGHT
+.endif
 .set GUI_CURSOR_RADIUS, 6
 .set GUI_CURSOR_SIZE, GUI_CURSOR_RADIUS * 2 + 1
 .set GUI_PCI_ADDRESS, 0xcf8
@@ -29,7 +36,10 @@
 .set GUI_I8042_INPUT_BUSY, 0x02
 .set GUI_I8042_AUX_DATA, 0x20
 .set GUI_I8042_AUX_READY, GUI_I8042_OUTPUT_READY | GUI_I8042_AUX_DATA
+.set GUI_I8042_DATA_ERROR, 0xc0
 .set GUI_I8042_TRIES, 100000
+.set GUI_MOUSE_PACKET_TIMEOUT_TICKS, 50
+.set GUI_WIFI_INPUT_BATCH, 8
 .set GUI_KEY_SHIFT_LEFT, 0x01
 .set GUI_KEY_SHIFT_RIGHT, 0x02
 .set GUI_KEY_SHIFT, GUI_KEY_SHIFT_LEFT | GUI_KEY_SHIFT_RIGHT
@@ -39,10 +49,21 @@
 .set GUI_KEY_CTRL_LEFT, 0x20
 .set GUI_KEY_CTRL_RIGHT, 0x40
 .set GUI_KEY_CTRL, GUI_KEY_CTRL_LEFT | GUI_KEY_CTRL_RIGHT
+.set GUI_REAL_FRAMEBUFFER, BOOT_LOAD_ADDRESS + (boot_gui_real_framebuffer - multiboot_header)
+.set GUI_REAL_WIDTH, BOOT_LOAD_ADDRESS + (boot_gui_real_width - multiboot_header)
+.set GUI_REAL_HEIGHT, BOOT_LOAD_ADDRESS + (boot_gui_real_height - multiboot_header)
+.set GUI_REAL_PITCH, BOOT_LOAD_ADDRESS + (boot_gui_real_pitch - multiboot_header)
+.set GUI_REAL_MOUSE_X, BOOT_LOAD_ADDRESS + (boot_gui_real_mouse_x - multiboot_header)
+.set GUI_REAL_MOUSE_Y, BOOT_LOAD_ADDRESS + (boot_gui_real_mouse_y - multiboot_header)
+.set GUI_ZOOM_PERCENT, BOOT_LOAD_ADDRESS + (boot_gui_zoom_percent - multiboot_header)
+.set GUI_ZOOM_SURFACE, BOOT_LOAD_ADDRESS + (boot_gui_zoom_surface - multiboot_header)
+.set GUI_ZOOM_CAPACITY, BOOT_LOAD_ADDRESS + (boot_gui_zoom_capacity - multiboot_header)
+.set GUI_ZOOM_NEEDS_SCENE, BOOT_LOAD_ADDRESS + (boot_gui_zoom_needs_scene - multiboot_header)
 
 .globl boot_gui_init
 .globl boot_gui_poll
 .globl boot_gui_poll_batch_keyboard
+.globl boot_gui_wifi_service
 .globl boot_gui_fill
 .globl boot_gui_draw_grayscale
 .globl boot_gui_draw_pixels
@@ -68,6 +89,10 @@
 .globl boot_gui_origin_x
 .globl boot_gui_origin_y
 .globl boot_gui_display_repaint
+.globl boot_gui_zoom_percent
+.globl boot_gui_zoom_apply
+.globl boot_gui_present
+.globl boot_gui_zoom_draw_cursor
 .ifdef ARCTICC_BOOT_LIVE_DISPLAY
 .globl boot_gui_poll_display_mode
 .ifdef ARCTICC_BOOT_COM3_DISPLAY
@@ -84,6 +109,8 @@
 .globl boot_display_set_automatic
 .globl boot_display_set_mode
 .globl boot_display_set_limits
+.globl boot_display_zoom
+.globl boot_display_set_zoom
 .endif
 
 # Locate the QEMU Standard VGA PCI function on bus zero. Its BAR0 holds the
@@ -118,7 +145,7 @@ boot_gui_init:
     jb .Lgui_init_failed
     cmpl $GUI_MAX_HEIGHT, %edi
     ja .Lgui_init_failed
-    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
+    movl %eax, GUI_REAL_FRAMEBUFFER
 .else
     movl $0x80000000, %ebx
 .Lgui_pci_probe:
@@ -145,7 +172,7 @@ boot_gui_init:
     andl $-16, %eax
     cmpl $0x1000000, %eax
     jb .Lgui_init_failed
-    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
+    movl %eax, GUI_REAL_FRAMEBUFFER
 
     movw $GUI_PCI_ADDRESS, %dx
     leal 4(%ebx), %eax
@@ -200,9 +227,11 @@ boot_gui_init:
 .Lgui_init_geometry:
     movl %esi, %eax
     shrl $1, %eax
+    movl %eax, GUI_REAL_MOUSE_X
     movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_x - multiboot_header)
     movl %edi, %eax
     shrl $1, %eax
+    movl %eax, GUI_REAL_MOUSE_Y
     movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header)
     call .Lgui_store_geometry
 .ifdef ARCTICC_BOOT_COM3_DISPLAY
@@ -225,6 +254,7 @@ boot_gui_init:
     jnz .Lgui_init_done
 .endif
 .Lgui_init_failed:
+    movl $0, GUI_REAL_FRAMEBUFFER
     movl $0, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
     xorl %eax, %eax
 .Lgui_init_done:
@@ -236,13 +266,19 @@ boot_gui_init:
 
 # Publish a verified mode and discard any cursor saved against the old pitch.
 .Lgui_store_geometry:
-    movl %esi, BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header)
-    movl %edi, BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header)
+    movl %esi, GUI_REAL_WIDTH
+    movl %edi, GUI_REAL_HEIGHT
+    movl GUI_REAL_FRAMEBUFFER, %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
 .ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
     movl BOOT_LOAD_ADDRESS + (boot_framebuffer_pitch - multiboot_header), %eax
 .else
     leal (,%esi,4), %eax
 .endif
+    movl %eax, GUI_REAL_PITCH
+.Lgui_store_logical:
+    movl %esi, BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header)
+    movl %edi, BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header)
     movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_pitch - multiboot_header)
     leal -GUI_WIDTH(%esi), %eax
     leal -GUI_HEIGHT(%edi), %edx
@@ -350,7 +386,7 @@ boot_gui_init:
     imull %edi, %eax
     shll $2, %eax
     negl %eax
-    cmpl %eax, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
+    cmpl %eax, GUI_REAL_FRAMEBUFFER
     ja .Lgui_mode_failed
     movl $GUI_DISPI_ENABLE, %ecx
     xorl %eax, %eax
@@ -529,11 +565,11 @@ boot_gui_poll_display_mode:
 # ESI/EDI hold a supported requested mode. Return whether it was applied.
 # If reprogramming cleared the old display, arrange to repaint after restoration.
 .Lgui_change_mode:
-    cmpl $0, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
+    cmpl $0, GUI_REAL_FRAMEBUFFER
     je .Lgui_mode_failed
-    cmpl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header), %esi
+    cmpl GUI_REAL_WIDTH, %esi
     jne .Lgui_display_candidate
-    cmpl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header), %edi
+    cmpl GUI_REAL_HEIGHT, %edi
     je .Lgui_display_unchanged
 .Lgui_display_candidate:
     call .Lgui_program_mode
@@ -542,8 +578,8 @@ boot_gui_poll_display_mode:
 
     # Programming an unsupported mode may clear VRAM. Restore the last mode
     # and request a full repaint even if its dimensions did not change.
-    movl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header), %esi
-    movl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header), %edi
+    movl GUI_REAL_WIDTH, %esi
+    movl GUI_REAL_HEIGHT, %edi
     call .Lgui_program_mode
     testl %eax, %eax
     jnz .Lgui_display_restored
@@ -552,8 +588,13 @@ boot_gui_poll_display_mode:
     call .Lgui_program_mode
     testl %eax, %eax
     jnz .Lgui_display_restored
+    movl $0, GUI_REAL_FRAMEBUFFER
     movl $0, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
     movl $0, BOOT_LOAD_ADDRESS + (boot_gui_display_repaint - multiboot_header)
+.ifdef ARCTICC_BOOT_ZOOM
+    movl $100, GUI_ZOOM_PERCENT
+    call .Lgui_zoom_release
+.endif
     ret
 
 .Lgui_display_restored:
@@ -566,31 +607,218 @@ boot_gui_poll_display_mode:
     movl $1, %eax
     ret
 .Lgui_display_commit:
-    # Transform the pointer before replacing its coordinate space.
-    movl BOOT_LOAD_ADDRESS + (boot_gui_mouse_x - multiboot_header), %eax
+    # Keep the pointer at the same relative position in the physical mode.
+    movl GUI_REAL_MOUSE_X, %eax
     mull %esi
-    divl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header)
+    divl GUI_REAL_WIDTH
+    movl %eax, GUI_REAL_MOUSE_X
     movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_x - multiboot_header)
-    movl BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header), %eax
+    movl GUI_REAL_MOUSE_Y, %eax
     mull %edi
-    divl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header)
+    divl GUI_REAL_HEIGHT
+    movl %eax, GUI_REAL_MOUSE_Y
     movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header)
+.ifdef ARCTICC_BOOT_ZOOM
+    pushl %ebx
+    movl GUI_ZOOM_PERCENT, %ebx
+    movl $100, GUI_ZOOM_PERCENT
+    # The hardware mode has already changed. Discard its old surface;
+    # never try to restore the previous cursor into the new VRAM geometry.
+    call .Lgui_zoom_release
+.endif
     call .Lgui_store_geometry
+.ifdef ARCTICC_BOOT_ZOOM
+    movl %ebx, %eax
+    call boot_gui_zoom_apply
+    popl %ebx
+.endif
     movl $1, BOOT_LOAD_ADDRESS + (boot_gui_display_repaint - multiboot_header)
+    ret
+
+# EAX is an untagged percentage. Return 1 only when the requested size is
+# active. On allocation failure retain the complete previous viewport.
+boot_gui_zoom_apply:
+    cmpl $0, GUI_REAL_FRAMEBUFFER
+    je .Lgui_zoom_invalid
+    cmpl GUI_ZOOM_PERCENT, %eax
+    je .Lgui_zoom_satisfied
+.ifdef ARCTICC_BOOT_ZOOM
+    cmpl $100, %eax
+    je .Lgui_zoom_select
+    cmpl $85, %eax
+    je .Lgui_zoom_select
+    cmpl $75, %eax
+    jne .Lgui_zoom_invalid
+.Lgui_zoom_select:
+    pushl %ebx
+    pushl %esi
+    pushl %edi
+    pushl %ebp
+    movl %eax, %ebx
+    cmpl $100, %ebx
+    je .Lgui_zoom_reset
+
+    # Give the logical scene enough pixels to cover the real framebuffer.
+    movl GUI_REAL_WIDTH, %eax
+    imull $100, %eax
+    leal -1(%eax,%ebx), %eax
+    xorl %edx, %edx
+    divl %ebx
+    movl %eax, %esi
+    movl GUI_REAL_HEIGHT, %eax
+    imull $100, %eax
+    leal -1(%eax,%ebx), %eax
+    xorl %edx, %edx
+    divl %ebx
+    movl %eax, %edi
+    imull %esi, %eax
+    leal (,%eax,4), %ebp
+    cmpl GUI_ZOOM_CAPACITY, %ebp
+    jbe .Lgui_zoom_reuse
+    movl %ebp, %eax
+    call boot_scratch_take
+    testl %eax, %eax
+    jz .Lgui_zoom_failed
+    pushl %eax
+    call boot_gui_cursor_restore
+    call .Lgui_zoom_release
+    popl %eax
+    movl %eax, GUI_ZOOM_SURFACE
+    movl %ebp, GUI_ZOOM_CAPACITY
+    jmp .Lgui_zoom_commit
+.Lgui_zoom_reuse:
+    call boot_gui_cursor_restore
+.Lgui_zoom_commit:
+    movl GUI_ZOOM_SURFACE, %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
+    leal (,%esi,4), %eax
+    call .Lgui_store_logical
+    pushl GUI_REAL_PITCH
+    pushl GUI_REAL_HEIGHT
+    pushl GUI_REAL_WIDTH
+    pushl GUI_REAL_FRAMEBUFFER
+    pushl %edi
+    pushl %esi
+    pushl GUI_ZOOM_SURFACE
+    call boot_zoom_configure
+    addl $28, %esp
+    movl $1, GUI_ZOOM_NEEDS_SCENE
+    jmp .Lgui_zoom_remap
+.Lgui_zoom_reset:
+    call boot_gui_cursor_restore
+    call .Lgui_zoom_release
+    movl $0, GUI_ZOOM_NEEDS_SCENE
+    movl GUI_REAL_WIDTH, %esi
+    movl GUI_REAL_HEIGHT, %edi
+    call .Lgui_store_geometry
+.Lgui_zoom_remap:
+    movl %ebx, GUI_ZOOM_PERCENT
+    # Map the same physical mouse position onto the new logical scene.
+    movl GUI_REAL_MOUSE_X, %eax
+    mull %esi
+    movl %esi, %ecx
+    shrl $1, %ecx
+    addl %ecx, %eax
+    divl GUI_REAL_WIDTH
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_x - multiboot_header)
+    movl GUI_REAL_MOUSE_Y, %eax
+    mull %edi
+    movl %edi, %ecx
+    shrl $1, %ecx
+    addl %ecx, %eax
+    divl GUI_REAL_HEIGHT
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header)
+    movl $1, BOOT_LOAD_ADDRESS + (boot_gui_display_repaint - multiboot_header)
+    movl $1, %eax
+    jmp .Lgui_zoom_result
+.Lgui_zoom_failed:
+    xorl %eax, %eax
+.Lgui_zoom_result:
+    popl %ebp
+    popl %edi
+    popl %esi
+    popl %ebx
+    ret
+
+.Lgui_zoom_release:
+    movl GUI_ZOOM_SURFACE, %eax
+    testl %eax, %eax
+    jz .Lgui_zoom_release_done
+    movl $0, GUI_ZOOM_SURFACE
+    movl $0, GUI_ZOOM_CAPACITY
+    jmp boot_scratch_release
+.Lgui_zoom_release_done:
+    ret
+.endif
+.Lgui_zoom_invalid:
+    xorl %eax, %eax
+    ret
+.Lgui_zoom_satisfied:
+    movl $1, %eax
+    ret
+
+boot_gui_present:
+.ifdef ARCTICC_BOOT_ZOOM
+    cmpl $100, GUI_ZOOM_PERCENT
+    je .Lgui_present_done
+    movl $0, GUI_ZOOM_NEEDS_SCENE
+    pushl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header)
+    pushl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header)
+    pushl $0
+    pushl $0
+    call boot_zoom_present
+    addl $16, %esp
+.Lgui_present_done:
+.endif
+    ret
+
+boot_gui_zoom_draw_cursor:
+.ifdef ARCTICC_BOOT_ZOOM
+    cmpl $100, GUI_ZOOM_PERCENT
+    je .Lgui_zoom_draw_standard
+    # A full scene must be painted before we present pixels from a new buffer.
+    cmpl $0, GUI_ZOOM_NEEDS_SCENE
+    jne .Lgui_zoom_draw_pending
+    pushl GUI_REAL_MOUSE_Y
+    pushl GUI_REAL_MOUSE_X
+    call boot_zoom_cursor_draw
+    addl $8, %esp
+.Lgui_zoom_draw_pending:
+    movl $1, %eax
+    ret
+.Lgui_zoom_draw_standard:
+.endif
+    xorl %eax, %eax
     ret
 
 .ifdef ARCTICC_BOOT_DISPLAY_LIBRARY
 boot_display_width:
-    movl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header), %eax
+    movl GUI_REAL_WIDTH, %eax
     jmp .Lgui_display_dimension
 boot_display_height:
-    movl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header), %eax
+    movl GUI_REAL_HEIGHT, %eax
 .Lgui_display_dimension:
     xorl %ecx, %ecx
     cmpl $0, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
     cmovel %ecx, %eax
     movl $BOOT_INT, %edx
     ret
+
+boot_display_zoom:
+    movl GUI_ZOOM_PERCENT, %eax
+    jmp .Lgui_display_dimension
+
+boot_display_set_zoom:
+    cmpl $BOOT_INT, 4(%esp)
+    jne .Lgui_display_false
+    movl 8(%esp), %eax
+    call boot_gui_zoom_apply
+    testl %eax, %eax
+    jz .Lgui_display_false
+.ifdef ARCTICC_BOOT_ZOOM
+    call boot_gui_zoom_save_preference
+.endif
+    jmp .Lgui_display_true
 
 boot_display_available:
     xorl %eax, %eax
@@ -628,10 +856,10 @@ boot_display_set_mode:
 .ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
     cmpl $0, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
     je .Lgui_display_false
-    movl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header), %eax
+    movl GUI_REAL_WIDTH, %eax
     cmpl 8(%esp), %eax
     jne .Lgui_display_false
-    movl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header), %eax
+    movl GUI_REAL_HEIGHT, %eax
     cmpl 16(%esp), %eax
     je .Lgui_display_true
     jmp .Lgui_display_false
@@ -950,11 +1178,24 @@ boot_gui_poll:
 .Lgui_poll_controller:
     cmpb $0, BOOT_LOAD_ADDRESS + (boot_gui_input_available - multiboot_header)
     je .Lgui_poll_none
+    cmpb $0, BOOT_LOAD_ADDRESS + (boot_gui_packet_index - multiboot_header)
+    je .Lgui_poll_read_status
+    # The 100 Hz timer wraps to zero after 0x7fffffff.
+    movl BOOT_LOAD_ADDRESS + (boot_timer_ticks - multiboot_header), %ecx
+    subl BOOT_LOAD_ADDRESS + (boot_gui_packet_last_tick - multiboot_header), %ecx
+    andl $0x7fffffff, %ecx
+    cmpl $GUI_MOUSE_PACKET_TIMEOUT_TICKS, %ecx
+    jb .Lgui_poll_read_status
+    movb $0, BOOT_LOAD_ADDRESS + (boot_gui_packet_index - multiboot_header)
+.Lgui_poll_read_status:
     inb $GUI_I8042_COMMAND, %al
     testb $GUI_I8042_OUTPUT_READY, %al
     jz .Lgui_poll_none
-    testb $GUI_I8042_AUX_DATA, %al
+    movb %al, %ah
     inb $GUI_I8042_DATA, %al
+    testb $GUI_I8042_DATA_ERROR, %ah
+    jnz .Lgui_poll_bad_byte
+    testb $GUI_I8042_AUX_DATA, %ah
     jz .Lgui_poll_keyboard
 
     movzbl BOOT_LOAD_ADDRESS + (boot_gui_packet_index - multiboot_header), %ecx
@@ -968,9 +1209,23 @@ boot_gui_poll:
     cmpb $3, %cl
     je .Lgui_poll_packet
     movb %cl, BOOT_LOAD_ADDRESS + (boot_gui_packet_index - multiboot_header)
+    movl BOOT_LOAD_ADDRESS + (boot_timer_ticks - multiboot_header), %ecx
+    movl %ecx, BOOT_LOAD_ADDRESS + (boot_gui_packet_last_tick - multiboot_header)
 .Lgui_poll_none:
     xorl %eax, %eax
     ret
+
+.Lgui_poll_bad_byte:
+    testb $GUI_I8042_AUX_DATA, %ah
+    jz .Lgui_poll_bad_keyboard
+    movb $0, BOOT_LOAD_ADDRESS + (boot_gui_packet_index - multiboot_header)
+    jmp .Lgui_poll_none
+.Lgui_poll_bad_keyboard:
+    movb $0, BOOT_LOAD_ADDRESS + (boot_gui_key_skip - multiboot_header)
+    movb $0, BOOT_LOAD_ADDRESS + (boot_gui_key_e0 - multiboot_header)
+    # A corrupted release could otherwise leave a modifier held.
+    andb $GUI_KEY_CAPS_LOCK, BOOT_LOAD_ADDRESS + (boot_gui_key_modifiers - multiboot_header)
+    jmp .Lgui_poll_none
 
 .Lgui_poll_packet:
     movb $0, BOOT_LOAD_ADDRESS + (boot_gui_packet_index - multiboot_header)
@@ -986,17 +1241,28 @@ boot_gui_poll:
     jz .Lgui_poll_x_add
     subl $256, %eax
 .Lgui_poll_x_add:
-    movl BOOT_LOAD_ADDRESS + (boot_gui_mouse_x - multiboot_header), %edx
+    movl GUI_REAL_MOUSE_X, %edx
     addl %edx, %eax
     xorl %esi, %esi
     testl %eax, %eax
     cmovll %esi, %eax
-    movl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header), %esi
+    movl GUI_REAL_WIDTH, %esi
     decl %esi
     cmpl %esi, %eax
     cmovgl %esi, %eax
     cmpl %edx, %eax
     setne %bl
+    movl %eax, GUI_REAL_MOUSE_X
+.ifdef ARCTICC_BOOT_ZOOM
+    cmpl $100, GUI_ZOOM_PERCENT
+    je .Lgui_poll_x_mapped
+    movl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header), %esi
+    mull %esi
+    shrl $1, %esi
+    addl %esi, %eax
+    divl GUI_REAL_WIDTH
+.Lgui_poll_x_mapped:
+.endif
     movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_x - multiboot_header)
 
 .Lgui_poll_y:
@@ -1007,19 +1273,31 @@ boot_gui_poll:
     jz .Lgui_poll_y_subtract
     subl $256, %eax
 .Lgui_poll_y_subtract:
-    movl BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header), %edx
+    movl GUI_REAL_MOUSE_Y, %edx
     subl %eax, %edx
     xorl %esi, %esi
     testl %edx, %edx
     cmovll %esi, %edx
-    movl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header), %esi
+    movl GUI_REAL_HEIGHT, %esi
     decl %esi
     cmpl %esi, %edx
     cmovgl %esi, %edx
-    cmpl BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header), %edx
+    cmpl GUI_REAL_MOUSE_Y, %edx
     setne %al
     orb %al, %bl
-    movl %edx, BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header)
+    movl %edx, GUI_REAL_MOUSE_Y
+    movl %edx, %eax
+.ifdef ARCTICC_BOOT_ZOOM
+    cmpl $100, GUI_ZOOM_PERCENT
+    je .Lgui_poll_y_mapped
+    movl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header), %esi
+    mull %esi
+    shrl $1, %esi
+    addl %esi, %eax
+    divl GUI_REAL_HEIGHT
+.Lgui_poll_y_mapped:
+.endif
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header)
 
 .Lgui_poll_buttons:
     andb $3, %cl
@@ -1093,6 +1371,24 @@ boot_gui_poll:
     je .Lgui_key_caps
     testb $0x80, %al
     jnz .Lgui_poll_none
+.ifdef ARCTICC_BOOT_EXPLORER
+    cmpl $0x3c, %ecx                 # F2
+    je .Lgui_key_editor_function
+    cmpl $0x44, %ecx                 # F10
+    je .Lgui_key_editor_function
+.endif
+.ifdef ARCTICC_BOOT_GUI_CONTROL_KEYS
+    cmpl $0x3d, %ecx                 # F3
+    je .Lgui_key_editor_function
+    cmpl $0x3f, %ecx                 # F5
+    je .Lgui_key_editor_function
+.endif
+.ifdef ARCTICC_BOOT_NOTEPAD
+    cmpl $0x3e, %ecx                 # F4
+    je .Lgui_key_editor_function
+    cmpl $0x41, %ecx                 # F7
+    je .Lgui_key_editor_function
+.endif
 .ifdef ARCTICC_BOOT_KEYBOARD_SL
     cmpl $0x56, %ecx
 .else
@@ -1106,9 +1402,58 @@ boot_gui_poll:
     testb $GUI_KEY_ALT_GR, %al
     jnz .Lgui_key_non_control
     cmpl $0x2e, %ecx
-    jne .Lgui_poll_none
+    jne .Lgui_key_other_control
     movl $3, %edx                    # Ctrl+C; no printable editor input.
     jmp .Lgui_key_publish
+.Lgui_key_other_control:
+.ifdef ARCTICC_BOOT_TERMINAL
+    cmpl $0x26, %ecx
+    jne .Lgui_key_not_clear_terminal
+    movl $12, %edx                    # Ctrl+L; clear the terminal transcript.
+    jmp .Lgui_key_publish
+.Lgui_key_not_clear_terminal:
+.endif
+.ifdef ARCTICC_BOOT_GUI_CONTROL_KEYS
+    cmpl $0x0e, %ecx                 # Preserve Ctrl+Backspace for document editing.
+    jne .Lgui_key_control_printable
+    movl $0x120008, %edx
+    jmp .Lgui_key_publish
+.Lgui_key_control_printable:
+.ifdef ARCTICC_BOOT_KEYBOARD_SL
+    movzwl BOOT_LOAD_ADDRESS + (boot_gui_key_plain - multiboot_header)(,%ecx,2), %edx
+.else
+    movzbl BOOT_LOAD_ADDRESS + (boot_gui_key_plain - multiboot_header)(%ecx), %edx
+.endif
+.ifdef ARCTICC_BOOT_EXPLORER
+    cmpl $9, %edx                   # Ctrl+Tab and Ctrl+Shift+Tab.
+    je .Lgui_key_tag_control
+.endif
+    cmpl $32, %edx
+    jb .Lgui_poll_none
+    cmpl $126, %edx
+    ja .Lgui_poll_none
+.Lgui_key_tag_control:
+    orl $0x120000, %edx
+    testb $GUI_KEY_SHIFT, %al
+    jz .Lgui_key_publish
+    orl $0x100, %edx
+    jmp .Lgui_key_publish
+.else
+    jmp .Lgui_poll_none
+.endif
+.ifdef ARCTICC_BOOT_GUI_CONTROL_KEYS
+.Lgui_key_editor_function:
+    leal 0x130000(%ecx), %edx
+    movzbl BOOT_LOAD_ADDRESS + (boot_gui_key_modifiers - multiboot_header), %eax
+    testb $GUI_KEY_CTRL, %al
+    jz .Lgui_key_editor_function_shift
+    orl $0x200, %edx
+.Lgui_key_editor_function_shift:
+    testb $GUI_KEY_SHIFT, %al
+    jz .Lgui_key_publish
+    orl $0x100, %edx
+    jmp .Lgui_key_publish
+.endif
 .Lgui_key_non_control:
 .ifdef ARCTICC_BOOT_KEYBOARD_SL
     testb $GUI_KEY_ALT_GR, %al
@@ -1305,6 +1650,40 @@ boot_gui_poll_batch_keyboard:
     popl %ebx
     ret
 
+# C ABI. During a synchronous Wi-Fi operation only, keep physical input
+# decoding and cursor drawing alive without delivering new keystrokes or clicks.
+boot_gui_wifi_service:
+    cld
+    cmpb $0, BOOT_LOAD_ADDRESS + (boot_gui_input_available - multiboot_header)
+    je .Lgui_wifi_service_done
+    cmpl $0, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
+    je .Lgui_wifi_service_done
+    pushl %ebx
+    pushl BOOT_LOAD_ADDRESS + (boot_gui_mouse_x - multiboot_header)
+    pushl BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header)
+    movzbl BOOT_LOAD_ADDRESS + (boot_gui_pending_right_button - multiboot_header), %eax
+    pushl %eax
+    movl $GUI_WIFI_INPUT_BATCH, %ebx
+.Lgui_wifi_service_poll:
+    inb $GUI_I8042_COMMAND, %al
+    testb $GUI_I8042_OUTPUT_READY, %al
+    jz .Lgui_wifi_service_draw
+    call .Lgui_poll_controller
+    decl %ebx
+    jnz .Lgui_wifi_service_poll
+.Lgui_wifi_service_draw:
+    popl %eax
+    movb %al, BOOT_LOAD_ADDRESS + (boot_gui_pending_right_button - multiboot_header)
+    popl %edx
+    popl %eax
+    popl %ebx
+    cmpl BOOT_LOAD_ADDRESS + (boot_gui_mouse_x - multiboot_header), %eax
+    jne boot_view_move_cursor
+    cmpl BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header), %edx
+    jne boot_view_move_cursor
+.Lgui_wifi_service_done:
+    ret
+
 # Clip an axis to the active drawing bounds and report source pixels skipped.
 .macro gui_clip_axis start, count, skip, near, far, outside
     cmpl BOOT_LOAD_ADDRESS + (\far - multiboot_header), \start
@@ -1348,6 +1727,12 @@ boot_gui_update_begin:
     addl %edx, %ecx
     movl %ecx, BOOT_LOAD_ADDRESS + (boot_gui_clip_bottom - multiboot_header)
 
+.ifdef ARCTICC_BOOT_ZOOM
+    # The logical surface already buffers drawing; don't use the fixed-size
+    # packed patch buffer for a larger coordinate space.
+    cmpl $100, GUI_ZOOM_PERCENT
+    jne .Lgui_update_zoom_begin
+.endif
     cmpl $0, BOOT_LOAD_ADDRESS + (boot_gui_update_buffer - multiboot_header)
     je .Lgui_update_uncover_cursor
     # Keep drawing coordinates absolute by biasing the packed buffer's base.
@@ -1362,7 +1747,51 @@ boot_gui_update_begin:
     movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_target_base - multiboot_header)
     ret
 
+.ifdef ARCTICC_BOOT_ZOOM
+.Lgui_update_zoom_begin:
+    # Unlike a packed patch, the logical surface has no guard pixels outside
+    # its actual dimensions. Keep negative or off-screen damage clipped.
+    xorl %ecx, %ecx
+    movl BOOT_LOAD_ADDRESS + (boot_gui_clip_left - multiboot_header), %eax
+    testl %eax, %eax
+    cmovll %ecx, %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_clip_left - multiboot_header)
+    movl BOOT_LOAD_ADDRESS + (boot_gui_clip_top - multiboot_header), %eax
+    testl %eax, %eax
+    cmovll %ecx, %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_clip_top - multiboot_header)
+    movl BOOT_LOAD_ADDRESS + (boot_gui_width - multiboot_header), %ecx
+    movl BOOT_LOAD_ADDRESS + (boot_gui_clip_right - multiboot_header), %eax
+    cmpl %ecx, %eax
+    cmovgl %ecx, %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_clip_right - multiboot_header)
+    movl BOOT_LOAD_ADDRESS + (boot_gui_height - multiboot_header), %ecx
+    movl BOOT_LOAD_ADDRESS + (boot_gui_clip_bottom - multiboot_header), %eax
+    cmpl %ecx, %eax
+    cmovgl %ecx, %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_clip_bottom - multiboot_header)
+    movl BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header), %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_target_base - multiboot_header)
+    movl BOOT_LOAD_ADDRESS + (boot_gui_pitch - multiboot_header), %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_target_pitch - multiboot_header)
+    ret
+.endif
+
 boot_gui_update_end:
+.ifdef ARCTICC_BOOT_ZOOM
+    cmpl $100, GUI_ZOOM_PERCENT
+    je .Lgui_update_standard_end
+    cmpl $0, GUI_ZOOM_NEEDS_SCENE
+    jne .Lgui_update_reset
+    pushl BOOT_LOAD_ADDRESS + (boot_gui_clip_bottom - multiboot_header)
+    pushl BOOT_LOAD_ADDRESS + (boot_gui_clip_right - multiboot_header)
+    pushl BOOT_LOAD_ADDRESS + (boot_gui_clip_top - multiboot_header)
+    pushl BOOT_LOAD_ADDRESS + (boot_gui_clip_left - multiboot_header)
+    call boot_zoom_present
+    addl $16, %esp
+    jmp .Lgui_update_reset
+.Lgui_update_standard_end:
+.endif
     cmpl $0, BOOT_LOAD_ADDRESS + (boot_gui_update_buffer - multiboot_header)
     je .Lgui_update_reset
     call .Lgui_update_uncover_cursor
@@ -1836,6 +2265,10 @@ boot_gui_cursor_save:
     ret
 
 boot_gui_cursor_restore:
+.ifdef ARCTICC_BOOT_ZOOM
+    cmpl $100, GUI_ZOOM_PERCENT
+    jne boot_zoom_cursor_restore
+.endif
     movl BOOT_LOAD_ADDRESS + (boot_gui_cursor_screen - multiboot_header), %eax
     testl %eax, %eax
     jz .Lgui_cursor_restore_done
@@ -1876,6 +2309,16 @@ boot_gui_cursor_restore:
     ret
 
 boot_gui_cursor_moved:
+.ifdef ARCTICC_BOOT_ZOOM
+    cmpl $100, GUI_ZOOM_PERCENT
+    je .Lgui_cursor_check_standard
+    pushl GUI_REAL_MOUSE_Y
+    pushl GUI_REAL_MOUSE_X
+    call boot_zoom_cursor_changed
+    addl $8, %esp
+    ret
+.Lgui_cursor_check_standard:
+.endif
     movl $1, %eax
     cmpl $0, BOOT_LOAD_ADDRESS + (boot_gui_cursor_screen - multiboot_header)
     je .Lgui_cursor_moved_done
@@ -1900,23 +2343,31 @@ boot_gui_cursor_moved:
 .set GUI_TEXT_GLYPH_BYTES, -28
 .set GUI_TEXT_DRAW_Y, -32
 .set GUI_TEXT_ADVANCE, -36
-.set GUI_TEXT_X_AXIS, GUI_TEXT_ADVANCE - GUI_CELL_WIDTH * GUI_MAX_SCALE * 4
+.set GUI_TEXT_RIGHT, -40
+.set GUI_TEXT_X_AXIS, GUI_TEXT_RIGHT - GUI_CELL_WIDTH * GUI_MAX_SCALE * 4
 .set GUI_TEXT_Y_AXIS, GUI_TEXT_X_AXIS - GUI_CELL_HEIGHT * GUI_MAX_SCALE * 4
 
 # cdecl text(x, y, utf8, rgb, scale) uses untracked cells.
 # text_spaced adds signed framebuffer pixels between cell origins.
+# text_columns also limits the number of cells before the next control.
 boot_gui_text:
     xorl %eax, %eax
+    movl $-1, %edx
     jmp .Lgui_text_enter
 boot_gui_text_spaced:
     movl 24(%esp), %eax
+    movl $-1, %edx
+    jmp .Lgui_text_enter
+boot_gui_text_columns:
+    movl 24(%esp), %eax
+    movl 28(%esp), %edx
 .Lgui_text_enter:
     pushl %ebp
     movl %esp, %ebp
     pushl %ebx
     pushl %esi
     pushl %edi
-    subl $24, %esp
+    subl $28, %esp
     movl %eax, GUI_TEXT_ADVANCE(%ebp)
 
     cmpl $0, BOOT_LOAD_ADDRESS + (boot_gui_framebuffer - multiboot_header)
@@ -1929,6 +2380,16 @@ boot_gui_text_spaced:
     imull $GUI_CELL_WIDTH, %eax, %ecx
     movl %ecx, GUI_TEXT_WIDTH(%ebp)
     addl %ecx, GUI_TEXT_ADVANCE(%ebp)
+    movl BOOT_LOAD_ADDRESS + (boot_gui_clip_right - multiboot_header), %ecx
+    testl %edx, %edx
+    js .Lgui_text_store_right
+    imull GUI_TEXT_ADVANCE(%ebp), %edx
+    addl 8(%ebp), %edx
+    addl BOOT_LOAD_ADDRESS + (boot_gui_origin_x - multiboot_header), %edx
+    cmpl %ecx, %edx
+    cmovll %edx, %ecx
+.Lgui_text_store_right:
+    movl %ecx, GUI_TEXT_RIGHT(%ebp)
     imull $GUI_CELL_HEIGHT, %eax, %ecx
     movl 12(%ebp), %edx
     addl BOOT_LOAD_ADDRESS + (boot_gui_origin_y - multiboot_header), %edx
@@ -1977,7 +2438,7 @@ boot_gui_text_spaced:
     addl BOOT_LOAD_ADDRESS + (boot_gui_origin_x - multiboot_header), %edi
     movl 16(%ebp), %esi
 .Lgui_text_character:
-    cmpl BOOT_LOAD_ADDRESS + (boot_gui_clip_right - multiboot_header), %edi
+    cmpl GUI_TEXT_RIGHT(%ebp), %edi
     jge .Lgui_text_done
     movzbl (%esi), %eax
     testl %eax, %eax
@@ -2328,6 +2789,26 @@ boot_gui_mouse_y:
     .long (GUI_HEIGHT / 2)
 boot_gui_framebuffer:
     .long 0
+boot_gui_real_framebuffer:
+    .long 0
+boot_gui_real_width:
+    .long GUI_WIDTH
+boot_gui_real_height:
+    .long GUI_HEIGHT
+boot_gui_real_pitch:
+    .long GUI_WIDTH * 4
+boot_gui_real_mouse_x:
+    .long (GUI_WIDTH / 2)
+boot_gui_real_mouse_y:
+    .long (GUI_HEIGHT / 2)
+boot_gui_zoom_percent:
+    .long 100
+boot_gui_zoom_surface:
+    .long 0
+boot_gui_zoom_capacity:
+    .long 0
+boot_gui_zoom_needs_scene:
+    .long 0
 boot_gui_input_available:
     .long 0
 boot_gui_width:
@@ -2394,6 +2875,8 @@ boot_gui_deferred_key:
     .byte 0
 .balign 4
 boot_gui_deferred_value:
+    .long 0
+boot_gui_packet_last_tick:
     .long 0
 boot_gui_display_repaint:
     .long 0

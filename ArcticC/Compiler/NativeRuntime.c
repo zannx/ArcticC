@@ -1851,6 +1851,14 @@ static void ac_check_arity(const char *name, size_t expected, size_t actual, AcS
             actual);
 }
 
+static AcCallable ac_validate_call(AcCallable callable, size_t count, AcSpan span)
+{
+    if (callable.kind != AC_CALL_PRINT || count < callable.arity)
+        ac_check_arity(callable.name, callable.arity, count, span);
+    callable.arity = count;
+    return callable;
+}
+
 static AcCallable ac_prepare_call_in_scope(
     AcScope *scope,
     const char *name,
@@ -1876,8 +1884,7 @@ static AcCallable ac_prepare_call_in_scope(
     if (allow_builtins && strcmp(name, "izpisi") == 0) {
         callable.kind = AC_CALL_PRINT;
         callable.arity = 1;
-        ac_check_arity(name, callable.arity, count, span);
-        return callable;
+        return ac_validate_call(callable, count, span);
     }
 
     for (current = scope; current != NULL; current = current->parent) {
@@ -1900,8 +1907,7 @@ static AcCallable ac_prepare_call_in_scope(
             callable.type = type;
             callable.arity = type->field_count;
         }
-        ac_check_arity(name, callable.arity, count, span);
-        return callable;
+        return ac_validate_call(callable, count, span);
     }
 
     if (!allow_builtins || !ac_builtin(name, &builtin_kind, &arity))
@@ -1909,8 +1915,7 @@ static AcCallable ac_prepare_call_in_scope(
 
     callable.kind = builtin_kind;
     callable.arity = arity;
-    ac_check_arity(name, arity, count, span);
-    return callable;
+    return ac_validate_call(callable, count, span);
 }
 
 static AcCallable ac_prepare_call(
@@ -2066,7 +2071,11 @@ static AcValue ac_invoke(
             return ac_object_value(object);
         }
     case AC_CALL_PRINT:
-        ac_print_value(arguments[0]);
+        for (size_t index = 0; index < callable.arity; index++) {
+            if (index != 0)
+                ac_write_stdout(",", 1);
+            ac_print_value(arguments[index]);
+        }
         return ac_null();
     case AC_CALL_ABS:
         first = ac_number_argument(callable, arguments, 0, span);

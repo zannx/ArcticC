@@ -93,6 +93,8 @@ internal sealed partial class FreestandingVisualLayout
 
             Line("boot_form_close_window:");
             EmitAction(controls.Design?.OnClose, "boot_form_close_done");
+            if (inputField?.Field.Password == true)
+                Line("    call boot_gui_edit_clear_password");
             Format($"    movl $0, {Address("boot_shell_settings_open")}");
             Format($"    movl $0, {Address("boot_form_minimized")}");
             if (hasTextBox)

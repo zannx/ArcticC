@@ -11,10 +11,10 @@ internal sealed partial class FreestandingVisualLayout
         private const int FormControlColor = 0x29495F;
         private const int FormCloseColor = 0x873C45;
         private const int FormTitleColor = 0xF1F6FC;
-        private const int FormControlWidth = 36;
-        private const int FormControlGap = 4;
-        private const int FormControlInset = 5;
-        private const int FormTitleInset = 12;
+        private const int FormControlWidth = 30;
+        private const int FormControlGap = 3;
+        private const int FormControlInset = 4;
+        private const int FormTitleInset = 10;
         private FormControls? form;
 
         private void DrawForm(Widget window, Bounds normal)

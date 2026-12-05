@@ -76,6 +76,8 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    movl $0, {Address(view.ViewportLabel)} + APP_CONTENT_SCROLL_X");
             Format($"    movl $0, {Address(view.ViewportLabel)} + APP_CONTENT_SCROLL_Y");
             Format($"{existing}:");
+            if (view.EditorWindowCount > 1)
+                Format($"    movl $1, {Address(view.EditorWindowUsedLabel)}");
             Format($"    movl ${view.Id}, %eax");
             Line("    call boot_app_window_show");
             Line("    call boot_application_focus_window");

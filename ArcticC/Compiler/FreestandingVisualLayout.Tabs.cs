@@ -5,6 +5,7 @@ internal sealed partial class FreestandingVisualLayout
     private sealed partial class ApplicationView
     {
         internal bool HasDocumentTabs => Tabs.Count != 0;
+        internal bool HasPathState => HasFileDialogs || PathField is not null;
         internal FieldPlacement? PathField { get; set; }
         internal List<Bounds> TabBounds { get; } = [];
         internal string TabIndexLabel => Label("tab_index", Id);
@@ -137,7 +138,7 @@ internal sealed partial class FreestandingVisualLayout
                 return;
             }
 
-            if (view.PathField is null)
+            if (!view.HasPathState)
                 Format($"    movl ${Address("boot_application_empty_text")}, %eax");
             else
             {
@@ -232,6 +233,7 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    call {view.DocumentContextLabel}");
             Line("    call boot_gui_edit_select_context");
             Format($"    movl $1, {Address("boot_gui_edit_focused")}");
+            EmitEditorSessionPersist(view);
             // Both the field and the result caption change with the selected
             // tab, so repaint the view as one clipped region.
             EmitRegionUpdate(view.Bounds, anchor: view.Anchor);
@@ -244,10 +246,22 @@ internal sealed partial class FreestandingVisualLayout
 
             string focusEntered = TabControlLabel(view, 0, "focus_entered");
             Line($"{TabControlLabel(view, 0, "focus_document")}:");
-            Format($"    movl $0, {Address(view.EditingPathLabel)}");
+            if (view.HasEditorCommands && document.Field.Multiline)
+            {
+                FocusEditorDocument(view);
+                Format($"    movl ${view.Id}, {Address("boot_gui_document_pointer_capture")}");
+                EmitEditorDocumentPointer(view, document, extend: false);
+                EmitEditorDocumentRedraw(view, document);
+                Line("    jmp boot_view_press_complete");
+            }
+            else
+            {
+                Format($"    movl $0, {Address(view.EditingPathLabel)}");
+                if (view.PathField is not null)
+                    Format($"    jmp {focusEntered}");
+            }
             if (view.PathField is not null)
             {
-                Format($"    jmp {focusEntered}");
                 Line($"{TabControlLabel(view, 0, "focus_path")}:");
                 Format($"    movl $1, {Address(view.EditingPathLabel)}");
                 Line($"{focusEntered}:");
@@ -278,6 +292,66 @@ internal sealed partial class FreestandingVisualLayout
                 EmitManagedTabActions(view);
         }
 
+        private bool HasEditorPointerSelection => applicationViews.Any(view => view.HasEditorCommands);
+
+        private void EmitEditorDocumentPointerRelease()
+        {
+            if (HasEditorPointerSelection)
+                Format($"    movl $0, {Address("boot_gui_document_pointer_capture")}");
+        }
+
+        private void EmitEditorDocumentPointerMotion()
+        {
+            foreach (ApplicationView view in applicationViews.Where(candidate => candidate.HasEditorCommands))
+            {
+                if (view.InputField is not { Field.Multiline: true } document)
+                    continue;
+
+                string next = TabControlLabel(view, 0, "pointer_next");
+                string cancel = TabControlLabel(view, 0, "pointer_cancel");
+                Format($"    cmpl ${view.Id}, {Address("boot_gui_document_pointer_capture")}");
+                Format($"    jne {next}");
+                Format($"    cmpl ${view.Id}, {Address("boot_application_active")}");
+                Format($"    jne {cancel}");
+                Format($"    cmpl $0, {Address("boot_gui_edit_focused")}");
+                Format($"    je {cancel}");
+                Format($"    cmpl $0, {Address(view.ManagedPendingLabel)}");
+                Format($"    jne {cancel}");
+                Format($"    cmpl $0, {Address(view.EditorMenuLabel)}");
+                Format($"    jne {cancel}");
+                Format($"    cmpl $0, {Address("boot_file_picker_mode")}");
+                Format($"    jne {cancel}");
+                Format($"    cmpl $0, {Address("boot_gui_notepad_dialog_active")}");
+                Format($"    jne {cancel}");
+                EmitEditorDocumentPointer(view, document, extend: true);
+                Line("    testl %eax, %eax");
+                Line("    jz .Lview_pointer_move_complete");
+                EmitEditorDocumentRedraw(view, document);
+                Line("    jmp .Lview_pointer_move_complete");
+                Line($"{cancel}:");
+                EmitEditorDocumentPointerRelease();
+                Line($"{next}:");
+            }
+        }
+
+        private void EmitEditorDocumentPointer(ApplicationView view, FieldPlacement document, bool extend)
+        {
+            int rows = (document.Bounds.Height - 2 * document.Field.Inset) / (document.Scale * CellHeight);
+            (string? xOrigin, string? yOrigin) = AnchorOrigin(view.Anchor);
+            EmitLoadWindowPointer();
+            if (xOrigin is not null)
+                Format($"    subl {Address(xOrigin)}, %eax");
+            if (yOrigin is not null)
+                Format($"    subl {Address(yOrigin)}, %edx");
+            Format($"    subl ${document.Bounds.X + document.Field.Inset}, %eax");
+            Format($"    subl ${document.Bounds.Y + document.Field.Inset}, %edx");
+            Push(document.Field.LetterSpacing, rows, document.Field.Columns, document.Scale, extend ? 1 : 0);
+            Line("    pushl %edx");
+            Line("    pushl %eax");
+            Line("    call boot_gui_document_pointer");
+            Line("    addl $28, %esp");
+        }
+
         private void EmitTabContextSelectors(ApplicationView view)
         {
             Line($"{view.SelectedContextLabel}:");
@@ -287,7 +361,7 @@ internal sealed partial class FreestandingVisualLayout
                 Format($"    jne {view.PathContextLabel}");
             }
             EmitSelector(view.DocumentContextLabel, view.DocumentStateTableLabel);
-            if (view.PathField is not null)
+            if (view.HasPathState)
                 EmitSelector(view.PathContextLabel, view.PathStateTableLabel);
 
             void EmitSelector(string label, string table)
@@ -319,16 +393,19 @@ internal sealed partial class FreestandingVisualLayout
             Line($"{view.EditingPathLabel}:");
             Line("    .long 0");
             EmitContextTable(view.DocumentStateTableLabel, isPath: false);
-            if (view.PathField is not null)
+            if (view.HasPathState)
                 EmitContextTable(view.PathStateTableLabel, isPath: true);
             for (int tab = 1; tab <= view.Tabs.Count; tab++)
             {
                 EmitApplicationEditState(view.TabStateLabel(tab, path: false));
-                if (view.PathField is not null)
+                if (view.HasPathState)
                     EmitApplicationEditState(view.TabStateLabel(tab, path: true));
             }
             if (view.HasManagedTabs)
                 EmitManagedTabData(view);
+            if (view.HasEditorCommands)
+                EmitEditorMenuData(view);
+            EmitEditorSessionData(view);
 
             void EmitContextTable(string label, bool isPath)
             {

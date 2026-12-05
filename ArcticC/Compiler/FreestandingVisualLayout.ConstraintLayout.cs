@@ -17,8 +17,12 @@ internal sealed partial class FreestandingVisualLayout
             throw new NativeCompilationException($"{path}: In a freestanding layout, ConstraintLayout must be the only direct child of an ordinary Window or Form.");
 
         foreach (VisualDesignNode child in panel.Children)
+        {
+            if (child is { Kind: VisualWidgetKind.FileExplorer, ExplorerResponsive: true })
+                continue;
             if (child.Kind is not (VisualWidgetKind.TextBlock or VisualWidgetKind.Button or VisualWidgetKind.Guideline or VisualWidgetKind.Barrier or VisualWidgetKind.Chain))
-                throw new NativeCompilationException($"{path}: A freestanding ConstraintLayout supports TextBlock, Button, Guideline, Barrier and Chain children. {child.Kind} is not available in this layout.");
+                throw new NativeCompilationException($"{path}: A freestanding ConstraintLayout supports TextBlock, Button, Guideline, Barrier, Chain and a responsive FileExplorer. {child.Kind} is not available in this layout.");
+        }
 
         static bool ContainsPanel(VisualDesignNode node) =>
             node.Kind == VisualWidgetKind.ConstraintLayout || node.Children.Any(ContainsPanel);
@@ -38,6 +42,8 @@ internal sealed partial class FreestandingVisualLayout
             {
                 if (child.Kind is VisualWidgetKind.Guideline or VisualWidgetKind.Barrier or VisualWidgetKind.Chain)
                     return new Widget(0, 0, 0, null, null, foreground, 1, null, [], null);
+                if (child.Kind == VisualWidgetKind.FileExplorer)
+                    return Measure(child, int.MaxValue, foreground, preferredFont, preferredSpacing);
 
                 // Fixed and Match dimensions come from the compiled plan. Measure children's
                 // natural sizes and preserve the ordinary font, color, and handler rules.
@@ -92,6 +98,12 @@ internal sealed partial class FreestandingVisualLayout
                 string bounds = children[index];
                 SaveConstraintClip();
                 IntersectConstraintClip(bounds);
+                if (child.Design?.Kind == VisualWidgetKind.FileExplorer)
+                {
+                    DrawFileExplorer(child, 0, 0, bounds);
+                    RestoreConstraintClip();
+                    continue;
+                }
                 if (child.Background is int childColor)
                     EmitConstraintFill(bounds, childColor, child.CornerRadius);
                 if (child.Image is { } image)
@@ -100,10 +112,12 @@ internal sealed partial class FreestandingVisualLayout
                     EmitConstraintCaption(bounds, child, caption, panelLabel);
                 RestoreConstraintClip();
 
-                if (child.Handler is not null || child.OpenLayout is not null)
+                if (child.Handler is not null || child.OpenLayout is not null ||
+                    child.Design?.EditorCommand is not (null or VisualEditorCommand.None))
                 {
                     var target = new ButtonTarget(new Bounds(0, 0, 0, 0), child.Handler, child.ResultTargetInput,
-                        child.FileDialog, child.OpenLayout, new ConstraintHit(panelLabel, bounds));
+                        child.FileDialog, child.OpenLayout, new ConstraintHit(panelLabel, bounds),
+                        child.Design?.EditorCommand ?? VisualEditorCommand.None);
                     (drawingApplication?.Buttons ?? buttons).Add(target);
                 }
             }
@@ -131,9 +145,9 @@ internal sealed partial class FreestandingVisualLayout
                 int left = x - view.Bounds.X;
                 int top = y - view.Bounds.Y - FormHeaderHeight;
                 EmitAxis(label, ConstraintX, ConstraintWidth, "boot_app_content_left", "boot_app_content_right", left,
-                    WindowPadding, panel.Width, widget.Width);
+                    WindowPadding, panel.Width, widget.Width, view.HasResponsiveExplorer ? ContentOriginX : null);
                 EmitAxis(label, ConstraintY, ConstraintHeight, "boot_app_content_top", "boot_app_content_bottom", top,
-                    WindowPadding, panel.Height, widget.Height);
+                    WindowPadding, panel.Height, widget.Height, view.HasResponsiveExplorer ? ContentOriginY : null);
                 return;
             }
 
@@ -169,7 +183,7 @@ internal sealed partial class FreestandingVisualLayout
             }
 
             void EmitAxis(string output, int startOffset, int sizeOffset, string? near, string? far,
-                int inset, int tail, int? cap, int fixedSize)
+                int inset, int tail, int? cap, int fixedSize, string? scrolledOrigin = null)
             {
                 if (near is null)
                     Format($"    movl ${inset}, %eax");
@@ -193,6 +207,17 @@ internal sealed partial class FreestandingVisualLayout
                     Format($"    movl ${size}, %ecx");
                     Line("    cmpl %ecx, %edx");
                     Line("    cmovg %ecx, %edx");
+                }
+                if (scrolledOrigin is not null)
+                {
+                    // Retain the Explorer's authored surface inside a smaller viewport.
+                    Format($"    movl ${fixedSize}, %ecx");
+                    Line("    cmpl %ecx, %edx");
+                    Line("    cmovl %ecx, %edx");
+                    string windowOrigin = startOffset == ConstraintX ? "boot_app_window_offset_x" : "boot_app_window_offset_y";
+                    Format($"    movl {Address(scrolledOrigin)}, %ecx");
+                    Format($"    subl {Address(windowOrigin)}, %ecx");
+                    Format($"    addl %ecx, {RectangleWord(output, startOffset)}");
                 }
                 Format($"    movl %edx, {RectangleWord(output, sizeOffset)}");
             }

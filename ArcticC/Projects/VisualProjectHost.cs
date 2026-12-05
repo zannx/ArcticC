@@ -207,6 +207,7 @@ internal static partial class VisualProjectHost
             throw new VisualHttp.RequestException(HttpStatusCode.BadRequest, "This action is not declared in the visual project.");
 
         string input = fields.GetValueOrDefault("input", "");
+        string displayInput = project.Markup.HasPassword ? string.Empty : input;
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(token);
         execution.CancelAfter(TimeSpan.FromSeconds(5));
         try
@@ -226,7 +227,7 @@ internal static partial class VisualProjectHost
                 : preview.Runtime.InvokeText(handler, input, execution.Token, requireText: !replaceInput), execution.Token).ConfigureAwait(false);
             if (message is { Length: > 32_768 })
                 throw new LanguageException(handler.Span, "The visual handler response exceeds 32,768 characters.");
-            string nextInput = replaceInput ? message ?? input : input;
+            string nextInput = replaceInput ? message ?? displayInput : displayInput;
             if (preview is not null)
             {
                 execution.Token.ThrowIfCancellationRequested();
@@ -238,13 +239,14 @@ internal static partial class VisualProjectHost
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && execution.IsCancellationRequested)
         {
-            return (HttpStatusCode.ServiceUnavailable, project.RenderFailure("Dogodek je trajal predolgo.", input, inspectorVersion));
+            return (HttpStatusCode.ServiceUnavailable, project.RenderFailure("Dogodek je trajal predolgo.", displayInput, inspectorVersion));
         }
         catch (Exception exception) when (exception is LanguageException or ArithmeticException or IOException or
             UnauthorizedAccessException or ArgumentException)
         {
-            await log.WriteLineAsync($"Visual handler '{name}' failed. {exception.Message}").ConfigureAwait(false);
-            return (HttpStatusCode.InternalServerError, project.RenderFailure("Izvajanje dogodka ni uspelo.", input, inspectorVersion));
+            string failure = $"Visual handler '{name}' failed.";
+            await log.WriteLineAsync(project.Markup.HasPassword ? failure : $"{failure} {exception.Message}").ConfigureAwait(false);
+            return (HttpStatusCode.InternalServerError, project.RenderFailure("Izvajanje dogodka ni uspelo.", displayInput, inspectorVersion));
         }
     }
 

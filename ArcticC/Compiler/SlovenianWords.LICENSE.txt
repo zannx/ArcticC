@@ -1,0 +1,13 @@
+SlovenianWords.lex is adapted from Frequency lists of words from the Gigafida 2.0 corpus.
+
+Jaka Čibej, Špela Arhar Holdt, Kaja Dobrovoljc and Simon Krek (2019).
+CLARIN.SI, Centre for Language Resources and Technologies, University of Ljubljana,
+and the Jožef Stefan Institute. Source: https://hdl.handle.net/11356/1273
+
+The adapted word table is distributed under Creative Commons Attribution-ShareAlike
+4.0 International: https://creativecommons.org/licenses/by-sa/4.0/
+
+Adaptation: from the short lowercase word-form frequency list in GF2.0-words-all.zip,
+keep the first 130,000 unique alphabetic entries with an assigned part of speech,
+sort by UTF-8 bytes and encode as indexed NUL-terminated strings. No frequencies,
+lemmas, or corpus passages are included. Rebuild with scripts/Build-SlovenianWordList.py.

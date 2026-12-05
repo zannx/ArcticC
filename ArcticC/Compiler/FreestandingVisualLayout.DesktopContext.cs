@@ -212,13 +212,13 @@ internal sealed partial class FreestandingVisualLayout
 
         private void EmitDesktopContextEventDispatch()
         {
-            if (!ContextDesktopEnabled)
+            if (!ContextDesktopEnabled && !HasExplorerContext)
                 Line(".ifdef ARCTICC_BOOT_INPUT_ACK");
             Line("    cmpl $5, %eax");
             Line("    je boot_desktop_context_right_press");
             Line("    cmpl $6, %eax");
             Line("    je boot_desktop_context_right_release");
-            if (!ContextDesktopEnabled)
+            if (!ContextDesktopEnabled && !HasExplorerContext)
                 Line(".endif");
         }
 
@@ -306,14 +306,14 @@ internal sealed partial class FreestandingVisualLayout
 
         private void EmitDesktopContextActions()
         {
-            if (!ContextDesktopEnabled)
+            if (!ContextDesktopEnabled && !HasExplorerContext)
                 Line(".ifdef ARCTICC_BOOT_INPUT_ACK");
             Line("boot_desktop_context_right_press:");
             if (ContextDesktopEnabled)
-            {
                 EmitDesktopPointerPress();
+            EmitExplorerRightPress();
+            if (ContextDesktopEnabled)
                 EmitOpenDesktopContext();
-            }
             Line("boot_desktop_context_right_press_complete:");
             Line("    call boot_view_refresh_display");
             EmitInputAck('Q');
@@ -325,7 +325,8 @@ internal sealed partial class FreestandingVisualLayout
             Line("    jmp boot_view_poll");
             if (!ContextDesktopEnabled)
             {
-                Line(".endif");
+                if (!HasExplorerContext)
+                    Line(".endif");
                 return;
             }
 

@@ -39,9 +39,16 @@ internal sealed partial class FreestandingVisualLayout
                 return;
             string outside = view.PaintPointLabel + "_outside";
             EmitHitTest(canvas.Bounds, outside, view.Anchor);
+            Line("    call boot_pixel_tools_begin_stroke");
             Format($"    call {view.PaintPointLabel}");
             Line("    jmp boot_view_press_complete");
             Format($"{outside}:");
+        }
+
+        private void EmitPixelCanvasPointerPress()
+        {
+            if (applicationViews.Any(view => view.PixelCanvas is { ReadOnly: false }))
+                Line("    call boot_pixel_tools_end_stroke");
         }
 
         private void EmitPixelCanvasMotion()

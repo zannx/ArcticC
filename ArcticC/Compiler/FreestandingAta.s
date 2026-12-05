@@ -27,11 +27,21 @@
 .set ATA_BINARY_BANK_SECTORS, 9
 .set ATA_BINARY_BASE, ATA_PRIVATE_SLOTS + 1
 .set ATA_BINARY_LIMIT, ATA_BINARY_BASE + ATA_PRIVATE_SLOTS * 2 * ATA_BINARY_BANK_SECTORS
+.set ATA_MODIFIED_BASE, ATA_BINARY_LIMIT
+.set ATA_MODIFIED_LIMIT, ATA_MODIFIED_BASE + ATA_PRIVATE_SLOTS
+.set ATA_MODIFIED_MAGIC, 0x544d4341 # ACMT
+.set ATA_MODIFIED_NEW_KEY, 4
+.set ATA_MODIFIED_NEW_TIME, 8
+.set ATA_MODIFIED_OLD_KEY, 12
+.set ATA_MODIFIED_OLD_TIME, 16
+.set ATA_MODIFIED_CRC, 20
 .set ATA_PRIVATE_VERSION, 1
 .set ATA_PRIVATE_CHECKSUMMED_VERSION, 2
 .set ATA_RECORD_CRC, 12
 .set ATA_CATALOG_VERSION, BOOT_LOAD_ADDRESS + (boot_ata_catalog_version - multiboot_header)
 .set ATA_RECORD_BUFFER, BOOT_LOAD_ADDRESS + (boot_ata_record_buffer - multiboot_header)
+.set ATA_MODIFIED_BUFFER, BOOT_LOAD_ADDRESS + (boot_ata_modified_buffer - multiboot_header)
+.set ATA_MODIFIED_STATE, BOOT_LOAD_ADDRESS + (boot_ata_modified_state - multiboot_header)
 .ifdef ARCTICC_BOOT_COMMAND_SYSTEM
 .set ATA_VERIFY_PRIVATE, BOOT_LOAD_ADDRESS + (boot_ata_verify_private - multiboot_header)
 .endif
@@ -45,31 +55,47 @@
 .endif
 
 # EAX is an LBA from 0 to 64 and EDI is a sector-sized receiver. Validate
-# the v2 checksum before exposing a record, and hide storage-only metadata.
+# the v2 checksum before exposing a record. Replace its checksum field in
+# memory with the optional guest timestamp, which lives in a separate sector.
 boot_ata_read_private_sector:
     cmpl $ATA_PRIVATE_SLOTS, %eax
     ja .Lata_failed
     pushl %ebx
+    pushl %esi
     movl %eax, %ebx
     call .Lata_read_raw_sector
     testl %eax, %eax
     jz .Lata_checked_read_done
     testl %ebx, %ebx
     jz .Lata_checked_read_done
-    cmpl $ATA_PRIVATE_CHECKSUMMED_VERSION, ATA_CATALOG_VERSION
-    jne .Lata_checked_read_done
-    movl ATA_RECORD_CRC(%edi), %ebx
+    movl ATA_RECORD_CRC(%edi), %esi
     movl $0, ATA_RECORD_CRC(%edi)
     call .Lata_record_crc
-    cmpl %ebx, %eax
-    sete %al
-    movzbl %al, %eax
+    cmpl $ATA_PRIVATE_CHECKSUMMED_VERSION, ATA_CATALOG_VERSION
+    jne .Lata_read_remember_key
+    cmpl %esi, %eax
+    jne .Lata_bad_record_crc
+.Lata_read_remember_key:
+    leal ATA_MODIFIED_STATE - 8(,%ebx,8), %esi
+    movl %eax, (%esi)
+    movl $0, 4(%esi)
+    cmpb $0, (%edi)
+    je .Lata_read_record_ready
+    call .Lata_read_modified
+    movl %eax, 4(%esi)
+    movl %eax, ATA_RECORD_CRC(%edi)
+.Lata_read_record_ready:
+    movl $1, %eax
+    jmp .Lata_checked_read_done
+.Lata_bad_record_crc:
+    xorl %eax, %eax
 .Lata_checked_read_done:
+    popl %esi
     popl %ebx
     ret
 
 .Lata_read_raw_sector:
-    cmpl $ATA_BINARY_LIMIT, %eax
+    cmpl $ATA_MODIFIED_LIMIT, %eax
     jae .Lata_failed
     pushl %ebx
     pushl %edi
@@ -125,41 +151,80 @@ boot_ata_validate_private_image:
 
 # Write exactly one record and flush it. Independently recheck the label here
 # on every write, so no caller can write sector zero or an unlabeled drive.
-# EAX is the LBA and ESI points to exactly one sector of source data.
+# EAX is the LBA and ESI points to one normalized sector of source data.
+# Return success in EAX and the committed optional timestamp in EDX.
 boot_ata_write_private_sector:
     cmpl $1, %eax
     jb .Lata_failed
     cmpl $ATA_PRIVATE_SLOTS, %eax
     ja .Lata_failed
+    pushl %ebp
     pushl %ebx
     pushl %esi
     pushl %edi
-    movl %eax, %edi
+    movl %eax, %ebx
+    movl ATA_RECORD_CRC(%esi), %ebp
     call boot_ata_validate_private_image
     testl %eax, %eax
     jz .Lata_public_write_done
-    cmpl $ATA_PRIVATE_CHECKSUMMED_VERSION, ATA_CATALOG_VERSION
-    jne .Lata_write_checked_record
-    pushl %edi
     movl $ATA_RECORD_BUFFER, %edi
     movl $(ATA_SECTOR_WORDS / 2), %ecx
     cld
     rep movsl
     movl $ATA_RECORD_BUFFER, %edi
     call .Lata_stamp_record
-    movl %edi, %esi
-    popl %edi
+    cmpl $ATA_PRIVATE_CHECKSUMMED_VERSION, ATA_CATALOG_VERSION
+    je .Lata_stage_modified
+    movl $0, ATA_RECORD_CRC(%edi) # v1 keeps the checksum space zero on disk.
+.Lata_stage_modified:
+    movl %eax, %edi
+    cmpl ATA_MODIFIED_STATE - 8(,%ebx,8), %edi
+    je .Lata_write_same_record
+    # Write both identities ahead of the catalog commit. Either complete
+    # version of the catalog record can still find its own timestamp.
+    call .Lata_prepare_modified
+    testl %eax, %eax
+    jnz .Lata_write_checked_record
+    xorl %ebp, %ebp                # Optional metadata cannot block a file write.
 .Lata_write_checked_record:
-    movl %edi, %eax
-    call .Lata_write_raw_sector
+    call .Lata_flush_catalog_record
+    testl %eax, %eax
+    jz .Lata_public_write_done
+    jmp .Lata_publish_modified
+.Lata_write_same_record:
+    # Identical record bytes cannot distinguish the two timestamps. In that
+    # case a failed catalog write must leave the previous metadata alone.
+    call .Lata_flush_catalog_record
+    testl %eax, %eax
+    jz .Lata_public_write_done
+    call .Lata_prepare_modified
+    testl %eax, %eax
+    jnz .Lata_publish_modified
+    movl ATA_MODIFIED_STATE - 4(,%ebx,8), %ebp
+.Lata_publish_modified:
+    movl %edi, ATA_MODIFIED_STATE - 8(,%ebx,8)
+    movl %ebp, ATA_MODIFIED_STATE - 4(,%ebx,8)
+    movl %ebp, %edx
+    movl $1, %eax
 .Lata_public_write_done:
     popl %edi
     popl %esi
     popl %ebx
+    popl %ebp
     ret
 
+.Lata_prepare_modified:
+    movl %edi, %eax
+    movl %ebp, %edx
+    jmp .Lata_write_modified
+
+.Lata_flush_catalog_record:
+    movl $ATA_RECORD_BUFFER, %esi
+    movl %ebx, %eax
+    jmp .Lata_write_raw_sector
+
 .Lata_write_raw_sector:
-    cmpl $ATA_BINARY_LIMIT, %eax
+    cmpl $ATA_MODIFIED_LIMIT, %eax
     jae .Lata_failed
     pushl %ebx
     pushl %esi
@@ -217,6 +282,8 @@ boot_ata_write_private_sector:
 boot_ata_read_binary_sector:
     cmpl $ATA_BINARY_BASE, %eax
     jb .Lata_failed
+    cmpl $ATA_BINARY_LIMIT, %eax
+    jae .Lata_failed
     cmpl $ATA_PRIVATE_CHECKSUMMED_VERSION, ATA_CATALOG_VERSION
     jne .Lata_failed
     jmp .Lata_read_raw_sector
@@ -234,6 +301,104 @@ boot_ata_write_binary_sector:
     cmpl $ATA_PRIVATE_CHECKSUMMED_VERSION, ATA_CATALOG_VERSION
     jne .Lata_failed
     jmp .Lata_write_raw_sector
+
+# EAX is the catalog fingerprint, EBX its 1-based slot. Missing, unreadable
+# or invalid extension data is optional and yields an unknown date (zero).
+.Lata_read_modified:
+    pushl %eax
+    pushl %edi
+    movl $ATA_MODIFIED_BUFFER, %edi
+    leal ATA_MODIFIED_BASE - 1(%ebx), %eax
+    call .Lata_read_raw_sector
+    testl %eax, %eax
+    jz .Lata_modified_missing
+    cmpl $ATA_MODIFIED_MAGIC, (%edi)
+    jne .Lata_modified_missing
+    call .Lata_modified_checksum
+    cmpl ATA_MODIFIED_CRC(%edi), %eax
+    jne .Lata_modified_missing
+    movl 4(%esp), %eax
+    cmpl ATA_MODIFIED_NEW_KEY(%edi), %eax
+    je .Lata_modified_proposed
+    cmpl ATA_MODIFIED_OLD_KEY(%edi), %eax
+    jne .Lata_modified_missing
+    movl ATA_MODIFIED_OLD_TIME(%edi), %eax
+    jmp .Lata_modified_validate
+.Lata_modified_proposed:
+    movl ATA_MODIFIED_NEW_TIME(%edi), %eax
+.Lata_modified_validate:
+    testl %eax, %eax
+    jz .Lata_modified_read_done
+    movl %eax, %edx
+    andl $31, %edx
+    cmpl $29, %edx
+    ja .Lata_modified_missing
+    movl %eax, %edx
+    shrl $5, %edx
+    andl $63, %edx
+    cmpl $59, %edx
+    ja .Lata_modified_missing
+    movl %eax, %edx
+    shrl $11, %edx
+    andl $31, %edx
+    cmpl $23, %edx
+    ja .Lata_modified_missing
+    pushl %eax
+    movl %eax, %ecx
+    shrl $21, %ecx
+    andl $15, %ecx
+    shrl $25, %eax
+    addl $1980, %eax
+    call boot_calendar_month_info
+    popl %eax
+    movl %eax, %ecx
+    shrl $16, %ecx
+    andl $31, %ecx
+    jz .Lata_modified_missing
+    cmpl %edx, %ecx
+    jbe .Lata_modified_read_done
+.Lata_modified_missing:
+    xorl %eax, %eax
+.Lata_modified_read_done:
+    popl %edi
+    addl $4, %esp
+    ret
+
+# EAX is the proposed fingerprint, EDX the DOS timestamp, EBX the slot.
+# The old identity and timestamp come from the validated catalog cache.
+.Lata_write_modified:
+    pushl %esi
+    pushl %edi
+    movl $ATA_MODIFIED_BUFFER, %edi
+    movl $ATA_MODIFIED_MAGIC, (%edi)
+    movl %eax, ATA_MODIFIED_NEW_KEY(%edi)
+    movl %edx, ATA_MODIFIED_NEW_TIME(%edi)
+    movl ATA_MODIFIED_STATE - 8(,%ebx,8), %eax
+    movl %eax, ATA_MODIFIED_OLD_KEY(%edi)
+    movl ATA_MODIFIED_STATE - 4(,%ebx,8), %eax
+    movl %eax, ATA_MODIFIED_OLD_TIME(%edi)
+    leal ATA_MODIFIED_CRC + 4(%edi), %edi
+    movl $((ATA_SECTOR_WORDS * 2 - ATA_MODIFIED_CRC - 4) / 4), %ecx
+    xorl %eax, %eax
+    cld
+    rep stosl
+    movl $ATA_MODIFIED_BUFFER, %edi
+    call .Lata_modified_checksum
+    movl %eax, ATA_MODIFIED_CRC(%edi)
+    movl %edi, %esi
+    leal ATA_MODIFIED_BASE - 1(%ebx), %eax
+    call .Lata_write_raw_sector
+    popl %edi
+    popl %esi
+    ret
+
+.Lata_modified_checksum:
+    pushl %esi
+    movl %edi, %esi
+    movl $ATA_MODIFIED_CRC, %ecx
+    call boot_ata_crc32
+    popl %esi
+    ret
 
 .ifdef ARCTICC_BOOT_VOLUMES
 # ESI/ECX is validated label text. Sector zero is reachable only here, after
@@ -420,6 +585,10 @@ boot_ata_catalog_version:
     .long 0
 boot_ata_record_buffer:
     .zero (ATA_SECTOR_WORDS * 2)
+boot_ata_modified_buffer:
+    .zero (ATA_SECTOR_WORDS * 2)
+boot_ata_modified_state:
+    .zero ATA_PRIVATE_SLOTS * 8
 .ifdef ARCTICC_BOOT_COMMAND_SYSTEM
 boot_ata_verify_private:
     .long 0

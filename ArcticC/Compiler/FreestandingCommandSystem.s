@@ -24,6 +24,7 @@
 .globl boot_terminal_execute_system
 .globl boot_terminal_find_batch_path
 .globl boot_terminal_reference_qemu
+.globl boot_terminal_native_hardware
 
 boot_terminal_execute_system:
     pushl %ebx
@@ -238,6 +239,14 @@ boot_terminal_reference_qemu:
 .Lsys_not_qemu:
     xorl %eax, %eax
     popl %ebx
+    ret
+
+boot_terminal_native_hardware:
+.ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
+    movl $1, %eax
+.else
+    xorl %eax, %eax
+.endif
     ret
 
 .Lsys_no_arguments:

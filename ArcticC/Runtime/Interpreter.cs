@@ -580,9 +580,30 @@ public sealed partial class Interpreter
 
     private object? CallBuiltin(CallExpression call, Scope scope, int callDepth, int depth)
     {
+        if (call.Name is "print" or "izpisi")
+        {
+            if (call.Arguments.Count == 0)
+                CheckArity(call.Name, call.Arguments, call.Span, 1);
+
+            string firstValue = Format(Evaluate(call.Arguments[0], scope, callDepth, depth));
+            if (call.Arguments.Count == 1)
+            {
+                output.Write(firstValue);
+                return null;
+            }
+
+            var text = new StringBuilder(firstValue);
+            for (int i = 1; i < call.Arguments.Count; i++)
+            {
+                text.Append(',');
+                text.Append(Format(Evaluate(call.Arguments[i], scope, callDepth, depth)));
+            }
+            output.Write(text.ToString());
+            return null;
+        }
+
         int arity = call.Name switch
         {
-            "print" or "izpisi" => 1,
             "abs" or "floor" or "sin" or "cos" or "sqrt" or "sleep" => 1,
             "pow" => 2,
             "len" or "pop" or "keys" or "assert" => 1,
@@ -593,12 +614,6 @@ public sealed partial class Interpreter
             _ => throw new LanguageException(call.Span, $"Unknown function '{call.Name}'."),
         };
         CheckArity(call.Name, call.Arguments, call.Span, arity);
-
-        if (call.Name is "print" or "izpisi")
-        {
-            output.Write(Format(Evaluate(call.Arguments[0], scope, callDepth, depth)));
-            return null;
-        }
 
         if (call.Name == "__stdlib")
         {

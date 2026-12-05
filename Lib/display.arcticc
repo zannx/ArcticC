@@ -13,6 +13,14 @@ export func height() {
     return 0;
 }
 
+export func zoom() {
+    return 0;
+}
+
+export func setZoom(percent) {
+    return false;
+}
+
 export func isAutomatic() {
     return false;
 }

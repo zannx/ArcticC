@@ -573,7 +573,7 @@ boot_terminal_execute_storage:
     cld
     rep movsl
     movl STORAGE_PLAN_EXISTING(%ebx), %eax
-    call .Lfs_store_record
+    call .Lfs_store_record_with_timestamp
 .Lstorage_rollback_check:
     testl %eax, %eax
     jz .Lstorage_rollback_failed

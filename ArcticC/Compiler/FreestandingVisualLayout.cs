@@ -27,8 +27,8 @@ internal sealed partial class FreestandingVisualLayout
     internal const int TaskbarPinDefaultWidth = 44;
     internal const int TaskbarPinDefaultHeight = 38;
     private const int TaskbarIconSize = 26;
-    private const int FormHeaderHeight = 36;
-    private const int FormTaskbarHeight = 56;
+    private const int FormHeaderHeight = 30;
+    private const int FormTaskbarHeight = 44;
     private const int MinimumFormWidth = 144;
     private const int DesktopColor = 0xDCE7E8;
     private const int WindowColor = 0xFFFFFF;
@@ -65,6 +65,7 @@ internal sealed partial class FreestandingVisualLayout
     internal bool HasForm => window.IsForm;
     internal bool UsesTextInput => HasTextBox || HasTerminal;
     internal bool HasApplicationTextBox => desktop?.Applications.Any(application => application.HasTextBox) == true;
+    internal bool HasApplicationEditorCommands => desktop?.Applications.Any(application => ContainsEditorCommands(application.Window)) == true;
     internal bool HasApplicationFileDialogs => desktop?.Applications.Any(application => ContainsFileDialog(application.Window)) == true;
     internal bool HasDesktopFiles => desktop?.HasDesktopFiles == true;
     internal bool HasDesktopShortcutStorage => desktop is { ContextMenu: true } scene &&
@@ -74,6 +75,10 @@ internal sealed partial class FreestandingVisualLayout
 
     private static bool ContainsFileExplorer(Widget widget) => widget.Design?.Kind == VisualWidgetKind.FileExplorer ||
         widget.Children.Any(ContainsFileExplorer);
+
+    private static bool ContainsLegacyFileExplorer(Widget widget) =>
+        widget.Design?.Kind == VisualWidgetKind.FileExplorer && widget.Children.Count == 0 ||
+        widget.Children.Any(ContainsLegacyFileExplorer);
 
     private static bool ContainsPixelCanvas(Widget widget) => widget.Design?.Kind == VisualWidgetKind.PixelCanvas ||
         widget.Children.Any(ContainsPixelCanvas);
@@ -86,6 +91,9 @@ internal sealed partial class FreestandingVisualLayout
 
     private static bool ContainsFileDialog(Widget widget) =>
         widget.FileDialog != VisualFileDialog.None || widget.Children.Any(ContainsFileDialog);
+
+    private static bool ContainsEditorCommands(Widget widget) =>
+        widget.Design?.EditorCommand is not (null or VisualEditorCommand.None) || widget.Children.Any(ContainsEditorCommands);
 
     internal static FreestandingVisualLayout LoadDesktop(string layoutPath, string? mainLayoutPath = null)
     {
@@ -189,7 +197,8 @@ internal sealed partial class FreestandingVisualLayout
         if (!bootScreen && widget.Kind == VisualWidgetKind.TextBox)
             throw new NativeCompilationException($"{path}: A desktop layout cannot contain a TextBox.");
         if (widget.Text.Contains(VisualMarkup.CounterToken, StringComparison.Ordinal) ||
-            widget.Text.Contains(VisualMarkup.ResultToken, StringComparison.Ordinal))
+            widget.Text.Contains(VisualMarkup.ResultToken, StringComparison.Ordinal) ||
+            widget.Text.Contains(VisualMarkup.ZoomToken, StringComparison.Ordinal))
             throw new NativeCompilationException($"{path}: The {layout} cannot use runtime text bindings.");
         foreach (VisualDesignNode child in widget.Children)
             ValidateStaticLayout(child, path, bootScreen);
@@ -238,7 +247,8 @@ internal sealed partial class FreestandingVisualLayout
 
         private Widget MeasureTaskbar(VisualDesignNode node, int inheritedColor, int? inheritedFont, int? inheritedSpacing)
         {
-            const int verticalMargin = 8;
+            const int minimumVerticalMargin = 2;
+            const int defaultVerticalMargin = 8;
             int width = ScreenWidth;
             int innerWidth = width - 2 * DesktopMargin - DesktopCloseWidth - WidgetGap;
             if (innerWidth <= 0)
@@ -255,8 +265,9 @@ internal sealed partial class FreestandingVisualLayout
             }
             if (children.Sum(child => child.Width) + Math.Max(0, children.Count - 1) * WidgetGap > innerWidth)
                 throw Error("The taskbar does not have room for its controls.");
-            int minimumHeight = Math.Max(DesktopCloseHeight, children.Max(child => child.Height)) + 2 * verticalMargin;
-            int height = FitHeight(node, minimumHeight, Math.Max(56, minimumHeight));
+            int controlsHeight = Math.Max(DesktopCloseHeight, children.Max(child => child.Height));
+            int minimumHeight = controlsHeight + 2 * minimumVerticalMargin;
+            int height = FitHeight(node, minimumHeight, Math.Max(56, controlsHeight + 2 * defaultVerticalMargin));
             return new Widget(width, height, DesktopMargin, ParseColor(node.Background) ?? PanelColor, Caption: null,
                 foreground, Scale: 1, Handler: null, children, Field: null, node.Role);
         }
@@ -281,6 +292,10 @@ internal sealed partial class FreestandingVisualLayout
                 return MeasurePixelCanvas(node, availableWidth);
             if (node.Kind == VisualWidgetKind.InstalledApps)
                 return MeasureInstalledApps(node, availableWidth, foreground, background ?? 0x172C42) with { PreferredLetterSpacing = preferredSpacing };
+            if (node.Kind == VisualWidgetKind.WifiNetworks)
+                return MeasureWifiNetworks(node, availableWidth, foreground, background ?? 0x172C42);
+            if (node.Kind == VisualWidgetKind.BrowserPage)
+                return MeasureBrowserPage(node, availableWidth, foreground, background ?? 0xFFFFFF);
             if (node.Kind == VisualWidgetKind.FileExplorer)
                 return MeasureFileExplorer(node, availableWidth, foreground, background ?? 0x172C42) with { PreferredLetterSpacing = preferredSpacing };
 
@@ -347,10 +362,10 @@ internal sealed partial class FreestandingVisualLayout
             WidgetImage? taskbarImage = node.OpenLayout is not null || node.Role == VisualWidgetRole.Settings
                 ? MeasureButtonImage(node, taskbarSize, taskbarSize) : null;
             int? defaultBackground = button && (node.Handler is not null || node.OpenLayout is not null || node.FileDialog != VisualFileDialog.None ||
-                node.Role != VisualWidgetRole.None) ? ButtonColor : button ? InactiveButtonColor : null;
+                node.Role != VisualWidgetRole.None || node.EditorCommand != VisualEditorCommand.None) ? ButtonColor : button ? InactiveButtonColor : null;
             return new Widget(widgetWidth, widgetHeight, 0, background ?? defaultBackground,
                 caption, foreground, scale, node.Handler, [], Field: null, node.Role,
-                Design: button ? node : null, OpenLayout: node.OpenLayout is { } route
+                Design: button || node.EditorStatus ? node : null, OpenLayout: node.OpenLayout is { } route
                     ? ProjectRoute(projectDirectory!, Path.GetFullPath(route, Path.GetDirectoryName(path)!)) : null,
                 ResultTargetInput: node.ResultTargetInput, CornerRadius: node.CornerRadius, Image: image, FileDialog: node.FileDialog,
                 ShortcutImage: showLauncherCaption ? MeasureButtonImage(node, 32, 32) : null, LetterSpacing: spacing,
@@ -371,7 +386,7 @@ internal sealed partial class FreestandingVisualLayout
 
         private Widget MeasureTextBox(VisualDesignNode node, int availableWidth, int scale, int spacing, int foreground, int background)
         {
-            string label = ToDisplayText(node.Text);
+            string? label = node.ShowLabel ? ToDisplayText(node.Text) : null;
             int width = Math.Min(availableWidth, node.Width ?? availableWidth);
             int minimumHeight = CellHeight * scale * (node.Multiline ? 3 : 1) + FieldInset * 2;
             int fieldHeight = FitHeight(node, minimumHeight, Math.Max(node.Multiline ? 160 : 36, minimumHeight));
@@ -379,13 +394,14 @@ internal sealed partial class FreestandingVisualLayout
             int inset = Math.Max(FieldInset, (radius + 2) / 3 + 2);
             int usableWidth = width - inset * 2;
             int columns = Math.Min(TextColumns(usableWidth, scale, spacing), usableWidth / TextAdvance(scale, spacing));
-            if (columns <= 0 || TextWidth(label.Length, scale, spacing) > width)
+            if (columns <= 0 || (label is not null && TextWidth(label.Length, scale, spacing) > width))
                 throw Error("The TextBox is too narrow for its label and input field.");
             string placeholder = ToDisplayText(node.Placeholder ?? string.Empty);
             var field = new TextField(fieldHeight, columns, background, VisualMarkup.ResolveInputForeground(node),
                 label, placeholder[..Math.Min(placeholder.Length, columns)], node.Multiline, node.DocumentPath, radius, inset,
-                LetterSpacing: spacing);
-            return new Widget(width, fieldHeight + CellHeight * scale + FieldLabelGap, 0, Background: null, Caption: null, foreground,
+                LetterSpacing: spacing, Password: node.Password);
+            int labelHeight = label is null ? 0 : CellHeight * scale + FieldLabelGap;
+            return new Widget(width, fieldHeight + labelHeight, 0, Background: null, Caption: null, foreground,
                 scale, Handler: null, [], field, LetterSpacing: spacing);
         }
 
@@ -417,12 +433,16 @@ internal sealed partial class FreestandingVisualLayout
             if (node.Kind != VisualWidgetKind.TextBlock)
                 return new Caption(text, string.Empty, TextWidth(text.Length, scale, spacing), Binding: null);
 
+            bool zoom = text.Contains(VisualMarkup.ZoomToken, StringComparison.Ordinal);
+            if (zoom && (text.Contains(VisualMarkup.CounterToken, StringComparison.Ordinal) ||
+                         text.Contains(VisualMarkup.ResultToken, StringComparison.Ordinal)))
+                throw Error("A TextBlock using {zoom} cannot display another runtime binding.");
             if (text.Contains(VisualMarkup.CounterToken, StringComparison.Ordinal) && hasTextBox)
                 throw Error("Use {result} to display a button's text result when the Window contains a TextBox.");
             if (text.Contains(VisualMarkup.ResultToken, StringComparison.Ordinal) && !hasTextBox)
                 throw Error("A TextBlock using {result} requires a TextBox in the Window.");
 
-            string marker = hasTextBox ? VisualMarkup.ResultToken : VisualMarkup.CounterToken;
+            string marker = zoom ? VisualMarkup.ZoomToken : hasTextBox ? VisualMarkup.ResultToken : VisualMarkup.CounterToken;
             int token = text.IndexOf(marker, StringComparison.Ordinal);
             if (token < 0)
                 return new Caption(text, string.Empty, TextWidth(text.Length, scale, spacing), Binding: null);
@@ -431,9 +451,9 @@ internal sealed partial class FreestandingVisualLayout
             string after = text[(token + marker.Length)..];
             if (after.Contains(marker, StringComparison.Ordinal))
                 throw Error($"A TextBlock can display one {marker} token.");
-            int requiredColumns = hasTextBox ? 1 : MaximumCounterDigits;
+            int requiredColumns = zoom ? 3 : hasTextBox ? 1 : MaximumCounterDigits;
             return new Caption(before, after, TextWidth(before.Length + requiredColumns + after.Length, scale, spacing),
-                hasTextBox ? CaptionBinding.Result : CaptionBinding.Counter);
+                zoom ? CaptionBinding.Zoom : hasTextBox ? CaptionBinding.Result : CaptionBinding.Counter);
         }
 
         private NativeCompilationException Error(string reason) => new($"{path}: {reason}");
@@ -521,8 +541,14 @@ internal sealed partial class FreestandingVisualLayout
             Line("boot_view_draw_cursor:");
             Line("    pushl %ebx");
             Line("    pushl %edi");
+            Line(".ifdef ARCTICC_BOOT_ZOOM");
+            Line("    call boot_gui_zoom_draw_cursor");
+            Line("    testl %eax, %eax");
+            Line("    jnz .Lboot_view_cursor_drawn");
+            Line(".endif");
             Line("    call boot_gui_cursor_save");
             DrawCursor();
+            Line(".Lboot_view_cursor_drawn:");
             Line("    popl %edi");
             Line("    popl %ebx");
             Line("    ret");
@@ -605,6 +631,7 @@ internal sealed partial class FreestandingVisualLayout
             if (hasTerminal)
                 EmitOpenDocumentTable();
             EmitDesktopContextData();
+            EmitExplorerPopupData();
             EmitDesktopFilesData();
             EmitDesktopFileActionData();
             EmitTaskbarApplicationData();
@@ -642,8 +669,7 @@ internal sealed partial class FreestandingVisualLayout
         {
             Line(".balign 4");
             Line("boot_guest_open_documents:");
-            foreach (ApplicationView view in applicationViews.Where(view => view.HasManagedTabs &&
-                view.HasFileDialogs && view.PathField is not null))
+            foreach (ApplicationView view in applicationViews.Where(view => view.HasManagedTabs && view.HasFileDialogs))
             {
                 for (int index = 0; index < view.Tabs.Count; index++)
                     Format($"    .long {Address(view.ManagedOpenLabel)}, {1u << index}, {Address(view.TabStateLabel(index + 1, path: true))}");
@@ -734,6 +760,8 @@ internal sealed partial class FreestandingVisualLayout
                         child.ClockDateFormat, new CalendarPlacement(calendarBounds, calendar), child.LetterSpacing);
                     continue;
                 }
+                if (child.Design?.TaskbarAlignRight == true)
+                    continue;
                 int childY = dockY + (dock.Height - child.Height) / 2;
                 if (child.Design?.IsTaskbarLauncher == true)
                     DrawTaskbarPinned(child, new Bounds(dockX, childY, child.Width, child.Height));
@@ -743,12 +771,21 @@ internal sealed partial class FreestandingVisualLayout
             }
 
             Bounds close = TaskbarEntryBounds(dockY, dock.Height);
+            int dockRight = ScreenWidth - DesktopMargin;
             SetOrigin("boot_gui_extra_x", "boot_gui_extra_y");
             if (desktopClock is { } clock)
             {
                 Line("    call boot_clock_draw");
-                close = close with { X = close.X - clock.Bounds.Width - WidgetGap };
+                dockRight = clock.Bounds.X - WidgetGap;
             }
+            foreach (Widget child in dock.Children.Reverse().Where(child => child.Design?.TaskbarAlignRight == true))
+            {
+                int childY = dockY + (dock.Height - child.Height) / 2;
+                DrawTaskbarPinned(child, new Bounds(dockRight - child.Width, childY, child.Width, child.Height),
+                    ScreenAnchor.BottomRight);
+                dockRight -= child.Width + WidgetGap;
+            }
+            close = close with { X = dockRight - close.Width };
             int applicationRight = close.X - WidgetGap;
             int hintRight = close.X;
             const int processButtonsWidth = 72;
@@ -824,6 +861,7 @@ internal sealed partial class FreestandingVisualLayout
                 Line("    call boot_calendar_draw_if_open");
             DrawDesktopContextOverlay();
             DrawDesktopFolderBrowser();
+            DrawExplorerPopup();
 
             shell = new ShellControls(
                 startButton ?? throw new NativeCompilationException("The desktop requires a Start button."),
@@ -1103,7 +1141,15 @@ internal sealed partial class FreestandingVisualLayout
             Line("    call boot_gui_update_init");
             Line("    addl $4, %esp");
             if (hasTerminal)
+            {
                 Line("    call boot_terminal_init");
+                Line(".ifdef ARCTICC_BOOT_HARDWARE_PREVIEW");
+                Format($"    pushl ${Address("boot_gui_wifi_service")}");
+                Line("    call boot_wifi_set_wait_service");
+                Line("    addl $4, %esp");
+                Line(".endif");
+                Line("    call boot_wifi_initialize");
+            }
             Line(".ifdef ARCTICC_BOOT_PACKAGE_INSTALL");
             Line("    call boot_package_install_init");
             Line("    testl %eax, %eax");
@@ -1119,6 +1165,10 @@ internal sealed partial class FreestandingVisualLayout
                 Line("    call boot_wallpaper_animation_initialize");
             if (desktopShortcutLayouts.Count != 0)
                 Line("    call boot_desktop_shortcut_positions_load");
+            EmitEditorSessionRestore();
+            Line(".ifdef ARCTICC_BOOT_ZOOM");
+            Line("    call boot_gui_zoom_load_preference");
+            Line(".endif");
             Line("    call boot_view_paint_display");
             Serial("boot_view_ready", ReadyMessage);
             Line("boot_view_poll:");
@@ -1145,6 +1195,7 @@ internal sealed partial class FreestandingVisualLayout
                 Line("    call boot_wallpaper_animation_poll");
             if (hasTerminal)
             {
+                Line("    call boot_ar9565_tick");
                 Line(".ifdef ARCTICC_BOOT_JOBS");
                 if (!HasManagedTerminal)
                     EmitTerminalHiddenJump("boot_view_poll_events");
@@ -1158,7 +1209,7 @@ internal sealed partial class FreestandingVisualLayout
                 Line(".endif");
             }
             Line("    call boot_gui_poll");
-            if (HasWindowManager || desktopShortcutLayouts.Count != 0)
+            if (HasWindowManager || desktopShortcutLayouts.Count != 0 || HasEditorPointerSelection)
             {
                 Format($"    testb $1, {Address("boot_gui_buttons_down")}");
                 Line("    jnz .Lview_pointer_button_held");
@@ -1166,12 +1217,13 @@ internal sealed partial class FreestandingVisualLayout
                     Line("    call boot_app_window_release");
                 if (desktopShortcutLayouts.Count != 0)
                     EmitViewShortcutReleaseDispatch();
+                EmitEditorDocumentPointerRelease();
                 Line(".Lview_pointer_button_held:");
             }
             EmitDesktopContextEventDispatch();
             Line("    cmpl $2, %eax");
             Line("    je boot_view_press");
-            bool handlesKeys = hasTextBox || hasTerminal || shell is not null;
+            bool handlesKeys = hasTextBox || hasTerminal || shell is not null || HasExplorerContext;
             if (!handlesKeys)
                 Line(".ifdef ARCTICC_BOOT_INPUT_ACK");
             Line("    cmpl $3, %eax");
@@ -1228,15 +1280,19 @@ internal sealed partial class FreestandingVisualLayout
             Line("    jmp boot_view_poll");
 
             Line("boot_view_press:");
+            EmitPixelCanvasPointerPress();
             EmitDesktopPointerPress();
+            EmitEditorDocumentPointerRelease();
             if (applicationViews.Any(view => view.FileExplorerBounds is not null))
                 Format($"    incl {Address("boot_file_explorer_press_serial")}");
             Format($"    movl {Address("boot_gui_mouse_x")}, %eax");
             Format($"    movl {Address("boot_gui_mouse_y")}, %edx");
             EmitDesktopFolderBrowserHitTests();
+            EmitExplorerPopupLeftClick();
             EmitDesktopContextLeftClick();
             EmitFileDialogHitTests();
             EmitManagedTabModalHitTests();
+            EmitEditorOverlayHitTests();
             if (desktopClock is { } clock)
                 EmitCalendarHitTests(clock);
             if (!HasManagedTerminal)
@@ -1271,6 +1327,7 @@ internal sealed partial class FreestandingVisualLayout
                 Line("    testl %eax, %eax");
                 Line("    jnz .Lview_pointer_move_complete");
             }
+            EmitEditorDocumentPointerMotion();
             if (desktopShortcutLayouts.Count != 0)
             {
                 Line("    call boot_desktop_shortcut_drag_motion");
@@ -1278,7 +1335,7 @@ internal sealed partial class FreestandingVisualLayout
                 Line("    jnz .Lview_pointer_move_complete");
             }
             EmitPixelCanvasMotion();
-            if (HasWindowManager || desktopShortcutLayouts.Count != 0)
+            if (HasWindowManager || desktopShortcutLayouts.Count != 0 || HasEditorPointerSelection)
                 Line(".Lview_pointer_move_complete:");
             if (iconHintBounds is not null)
                 Line("    call boot_icon_hint_update");
@@ -1292,9 +1349,12 @@ internal sealed partial class FreestandingVisualLayout
             EmitDesktopFolderBrowserKeys();
             EmitDesktopContextKeys();
             EmitFileDialogKeys();
+            EmitExplorerPopupKeys();
             EmitManagedTabModalKeys();
+            EmitEditorOverlayKeys();
             if (desktopClock is not null)
                 EmitCalendarKeyHandling();
+            EmitExplorerSearchKeys();
             if (shell is not null)
             {
                 Line("    cmpl $27, %edx");
@@ -1364,6 +1424,7 @@ internal sealed partial class FreestandingVisualLayout
                 }
             }
             EmitDesktopContextActions();
+            EmitExplorerPopupActions();
             EmitDesktopFileActions();
             EmitFileExplorerFileOpening();
             EmitTaskbarNavigationActions();
@@ -1406,16 +1467,27 @@ internal sealed partial class FreestandingVisualLayout
             Line("    call boot_view_redraw_scene");
             Format($"    movl $0, {Address("boot_gui_display_repaint")}");
             Serial("boot_view_display_prefix", "GUI display: ");
+            Line(".ifdef ARCTICC_BOOT_ZOOM");
+            Line("    call boot_display_width");
+            Line(".else");
             Format($"    movl {Address("boot_gui_width")}, %eax");
+            Line(".endif");
             Line("    call boot_write_int");
             Line("    movb $120, %al");
             Line("    call boot_write_byte");
+            Line(".ifdef ARCTICC_BOOT_ZOOM");
+            Line("    call boot_display_height");
+            Line(".else");
             Format($"    movl {Address("boot_gui_height")}, %eax");
+            Line(".endif");
             Line("    call boot_write_int");
             Line("    movb $10, %al");
             Line("    jmp boot_write_byte");
             Line("boot_view_redraw_scene:");
             Line("    call boot_view_paint_scene");
+            Line(".ifdef ARCTICC_BOOT_ZOOM");
+            Line("    call boot_gui_present");
+            Line(".endif");
             Line("    jmp boot_view_draw_cursor");
             if (hasTerminal)
             {
@@ -1598,6 +1670,8 @@ internal sealed partial class FreestandingVisualLayout
             else if (!HasManagedTerminal)
             {
                 Format($"    movl $0, {Address("boot_shell_settings_open")}");
+                if (inputField?.Field.Password == true)
+                    Line("    call boot_gui_edit_clear_password");
                 if (hasTextBox)
                     Format($"    movl $0, {Address("boot_gui_edit_focused")}");
                 Format($"    cmpl $0, {Address("boot_shell_menu_open")}");
@@ -1739,16 +1813,18 @@ internal sealed partial class FreestandingVisualLayout
         {
             // ArcticC arguments use a pair of words, with the type tag at the lower address.
             string valueTag = hasTextBox ? "BOOT_TEXT" : "BOOT_INT";
+            bool password = inputField?.Field.Password == true;
             if (hasTextBox)
             {
-                Line("    call boot_gui_edit_submit");
-                Line("    pushl %eax");
+                EmitSubmitInputArgument(password);
             }
             else
                 Format($"    pushl {Address("boot_view_counter")}");
             Format($"    pushl ${valueTag}");
             Format($"    call {handlerLabel(button.Handler!, false).Label}");
             Line("    addl $8, %esp");
+            if (password)
+                EmitPasswordSubmitCleanup("boot_view_redraw_field");
             if (button.ResultTargetInput && inputField is { } field)
             {
                 Line("    cmpl $BOOT_NULL, %edx");
@@ -1769,10 +1845,8 @@ internal sealed partial class FreestandingVisualLayout
             if (hasTextBox)
             {
                 Serial("boot_view_result_prefix", TextResultMessage);
-                Format($"    movl ${Address("boot_gui_edit_result")}, %esi");
-                Line("    movl (%esi), %ecx");
-                Line("    addl $4, %esi");
-                Line("    call boot_write_bytes");
+                if (!password)
+                    EmitSerialEditResult();
             }
             else
             {
@@ -1783,6 +1857,30 @@ internal sealed partial class FreestandingVisualLayout
             Line("    movb $10, %al");
             Line("    call boot_write_byte");
             Line("    jmp boot_view_press_complete");
+        }
+
+        private void EmitSubmitInputArgument(bool password)
+        {
+            Line(password ? "    call boot_gui_edit_submit_password" : "    call boot_gui_edit_submit");
+            Line("    pushl %eax");
+        }
+
+        private void EmitPasswordSubmitCleanup(string redrawField)
+        {
+            Line("    call boot_gui_edit_clear_password");
+            Line("    pushl %eax");
+            Line("    pushl %edx");
+            Format($"    call {redrawField}");
+            Line("    popl %edx");
+            Line("    popl %eax");
+        }
+
+        private void EmitSerialEditResult()
+        {
+            Format($"    movl ${Address("boot_gui_edit_result")}, %esi");
+            Line("    movl (%esi), %ecx");
+            Line("    addl $4, %esi");
+            Line("    call boot_write_bytes");
         }
 
         private void EmitResultPainter()
@@ -1824,6 +1922,16 @@ internal sealed partial class FreestandingVisualLayout
             if (widget.Design?.Kind == VisualWidgetKind.InstalledApps)
             {
                 DrawInstalledApps(widget, x, y);
+                return;
+            }
+            if (widget.Design?.Kind == VisualWidgetKind.WifiNetworks)
+            {
+                DrawWifiNetworks(widget, x, y);
+                return;
+            }
+            if (widget.Design?.Kind == VisualWidgetKind.BrowserPage)
+            {
+                DrawBrowserPage(widget, x, y);
                 return;
             }
             if (widget.Design?.Kind == VisualWidgetKind.FileExplorer)
@@ -1900,13 +2008,15 @@ internal sealed partial class FreestandingVisualLayout
                 settingsButton = new Bounds(x, y, widget.Width, widget.Height);
                 settingsAction = widget.Handler;
             }
-            else if (widget.Handler is not null || widget.OpenLayout is not null || widget.FileDialog != VisualFileDialog.None)
+            else if (widget.Handler is not null || widget.OpenLayout is not null || widget.FileDialog != VisualFileDialog.None ||
+                widget.Design?.EditorCommand is not (null or VisualEditorCommand.None))
             {
                 var bounds = new Bounds(x, y, widget.Width, widget.Height);
                 if (drawingDesktopLayer is { } layer)
                     desktopButtons.Add(new DesktopButtonTarget(bounds, widget.Handler, layer, widget.OpenLayout));
                 else if (drawingApplication is { } view)
-                    view.Buttons.Add(new ButtonTarget(bounds, widget.Handler, widget.ResultTargetInput, widget.FileDialog, widget.OpenLayout));
+                    view.Buttons.Add(new ButtonTarget(bounds, widget.Handler, widget.ResultTargetInput, widget.FileDialog, widget.OpenLayout,
+                        EditorCommand: widget.Design?.EditorCommand ?? VisualEditorCommand.None));
                 else if (widget.Handler is { } handler)
                     buttons.Add(new ButtonTarget(bounds, handler, widget.ResultTargetInput));
             }
@@ -1914,6 +2024,11 @@ internal sealed partial class FreestandingVisualLayout
 
         private void DrawCaption(Widget widget, Caption caption, int x, int y)
         {
+            if (widget.Design?.EditorStatus == true && drawingApplication is { } editor)
+            {
+                DrawEditorStatus(editor, widget, caption, x, y);
+                return;
+            }
             if (caption.Binding is null)
             {
                 int centered = x + (widget.Width - caption.MaximumWidth) / 2;
@@ -1923,6 +2038,9 @@ internal sealed partial class FreestandingVisualLayout
 
             (drawingApplication?.BoundCaptions ?? boundCaptions).Add(new Bounds(x, y, widget.Width, widget.Scale * CellHeight));
             bool isResult = caption.Binding == CaptionBinding.Result;
+            string number = caption.Binding == CaptionBinding.Zoom
+                ? "boot_gui_zoom_percent"
+                : drawingApplication?.CounterLabel ?? "boot_view_counter";
             int spacing = widget.LetterSpacing;
             int cell = TextAdvance(widget.Scale, spacing);
             int prefixWidth = caption.Prefix.Length * cell;
@@ -1934,7 +2052,7 @@ internal sealed partial class FreestandingVisualLayout
             else
             {
                 hasCounterCaption = true;
-                Format($"    movl {Address(drawingApplication?.CounterLabel ?? "boot_view_counter")}, %eax");
+                Format($"    movl {Address(number)}, %eax");
                 Line("    call boot_view_counter_digits");
             }
             Format($"    imull ${cell}, %eax, %edi");
@@ -1951,7 +2069,7 @@ internal sealed partial class FreestandingVisualLayout
             else
             {
                 Push(spacing, widget.Scale, widget.Foreground);
-                Format($"    pushl {Address(drawingApplication?.CounterLabel ?? "boot_view_counter")}");
+                Format($"    pushl {Address(number)}");
                 Push(y);
                 Line("    pushl %eax");
                 Line("    call boot_gui_number_spaced");
@@ -1967,9 +2085,13 @@ internal sealed partial class FreestandingVisualLayout
 
         private void DrawField(Widget widget, TextField field, int x, int y)
         {
-            int fieldTop = y + widget.Scale * CellHeight + FieldLabelGap;
+            int fieldTop = y;
+            if (field.Label is { } label)
+            {
+                DrawText(label, y, widget.Foreground, widget.Scale, FormattableString.Invariant($"${x}"), field.LetterSpacing);
+                fieldTop += widget.Scale * CellHeight + FieldLabelGap;
+            }
             var placement = new FieldPlacement(new Bounds(x, fieldTop, widget.Width, field.Height), field, widget.Scale);
-            DrawText(field.Label, y, widget.Foreground, widget.Scale, FormattableString.Invariant($"${x}"), field.LetterSpacing);
             string painter = "boot_view_draw_field";
             if (drawingApplication is { } view)
             {
@@ -2061,7 +2183,8 @@ internal sealed partial class FreestandingVisualLayout
                 Line("    ret");
                 return;
             }
-            DrawEditText("boot_gui_edit_input", fieldTextX, fieldTextY, field.InputForeground, scale, field.Columns, field.LetterSpacing);
+            DrawEditText("boot_gui_edit_input", fieldTextX, fieldTextY, field.InputForeground, scale, field.Columns,
+                field.LetterSpacing, field.Password);
 
             Format($"    cmpl $0, {Address("boot_gui_edit_focused")}");
             Line($"    je {done}");
@@ -2084,13 +2207,13 @@ internal sealed partial class FreestandingVisualLayout
             Line("    cmova %edx, %eax");
         }
 
-        private void DrawEditText(string label, string x, int y, int color, int scale, int columns, int spacing)
+        private void DrawEditText(string label, string x, int y, int color, int scale, int columns, int spacing, bool password = false)
         {
             Push(spacing, columns, scale, color);
             Format($"    pushl ${Address(label)}");
             Push(y);
             Format($"    pushl {x}");
-            Line("    call boot_gui_edit_draw");
+            Line(password ? "    call boot_gui_edit_draw_password" : "    call boot_gui_edit_draw");
             Line("    addl $28, %esp");
         }
 
@@ -2194,7 +2317,7 @@ internal sealed partial class FreestandingVisualLayout
         private static string Address(string label) => $"(BOOT_LOAD_ADDRESS + ({label} - multiboot_header))";
     }
 
-    private enum CaptionBinding { Counter, Result }
+    private enum CaptionBinding { Counter, Result, Zoom }
     private enum ScreenAnchor
     {
         Center, BottomLeft, BottomRight, TopRight, TopCenter, TopLeft, Application, ApplicationRight, ApplicationContent
@@ -2220,11 +2343,13 @@ internal sealed partial class FreestandingVisualLayout
             widget.FileDialog == VisualFileDialog.Open && widget.Handler is not null || widget.Children.Any(HasPickerOpenHandler);
     }
     private sealed record ShellControls(Bounds Start, Bounds? Settings, Bounds Menu, Bounds SettingsWindow, Bounds Close);
-    private sealed record TextField(int Height, int Columns, int Background, int InputForeground, string Label, string Placeholder,
-        bool Multiline, bool DocumentPath, int CornerRadius, int Inset, bool ReadOnly = false, int LetterSpacing = 0);
+    private sealed record TextField(int Height, int Columns, int Background, int InputForeground, string? Label, string Placeholder,
+        bool Multiline, bool DocumentPath, int CornerRadius, int Inset, bool ReadOnly = false, int LetterSpacing = 0,
+        bool Password = false);
     private sealed record FieldPlacement(Bounds Bounds, TextField Field, int Scale);
     private sealed record Bounds(int X, int Y, int Width, int Height);
     private sealed record ButtonTarget(Bounds Bounds, string? Handler, bool ResultTargetInput,
-        VisualFileDialog FileDialog = VisualFileDialog.None, string? OpenLayout = null, ConstraintHit? Constraint = null);
+        VisualFileDialog FileDialog = VisualFileDialog.None, string? OpenLayout = null, ConstraintHit? Constraint = null,
+        VisualEditorCommand EditorCommand = VisualEditorCommand.None);
     private sealed record DesktopButtonTarget(Bounds Bounds, string? Handler, DesktopLayer Layer, string? OpenLayout = null);
 }

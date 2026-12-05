@@ -44,6 +44,7 @@ internal sealed class VisualMarkup
     internal const string ClockYearMonthDayFormat = "yyyy-MM-dd";
     internal const string CounterToken = "{counter}";
     internal const string ResultToken = "{result}";
+    internal const string ZoomToken = "{zoom}";
     internal const string HandlerField = "handler";
     internal const string InputHandlerField = "inputHandler";
     internal static IReadOnlyList<string> FormOnlyAttributes { get; } =
@@ -168,13 +169,15 @@ internal sealed class VisualMarkup
     private readonly IReadOnlySet<string> inputHandlers;
 
     private VisualMarkup(VisualDesignNode root, IReadOnlySet<string> feedbackHandlers, IReadOnlySet<string> inputHandlers,
-        bool hasTextBox, bool hasDocumentTabs, VisualStarFlight? starFlight, IReadOnlyList<VisualLayoutWarning> layoutWarnings)
+        bool hasTextBox, bool hasPassword, bool hasDocumentTabs, VisualStarFlight? starFlight,
+        IReadOnlyList<VisualLayoutWarning> layoutWarnings)
     {
         Root = root;
         this.feedbackHandlers = feedbackHandlers;
         this.inputHandlers = inputHandlers;
         Handlers = feedbackHandlers.Concat(inputHandlers).ToFrozenSet(StringComparer.Ordinal);
         HasTextBox = hasTextBox;
+        HasPassword = hasPassword;
         HasDocumentTabs = hasDocumentTabs;
         HasConstraintLayout = ContainsConstraintLayout(root);
         StarFlight = starFlight;
@@ -184,6 +187,7 @@ internal sealed class VisualMarkup
     internal VisualDesignNode Root { get; }
     internal IReadOnlySet<string> Handlers { get; }
     internal bool HasTextBox { get; }
+    internal bool HasPassword { get; }
     internal bool HasDocumentTabs { get; }
     internal bool HasConstraintLayout { get; }
     internal VisualStarFlight? StarFlight { get; }
@@ -348,7 +352,10 @@ internal sealed class VisualMarkup
                 case VisualWidgetKind.TextBlock:
                     {
                         AppendInspectorAttributes(html.Append("<p"), widget, inspect);
-                        string caption = widget.Text;
+                        string caption = widget.EditorStatus && string.IsNullOrEmpty(boundValue)
+                            ? "Vr. 1  St. 1  0 znakov   UTF-8" : widget.Text;
+                        if (marker is not null)
+                            caption = caption.Replace(ZoomToken, "100", StringComparison.Ordinal);
                         if (marker is not null && caption.Contains(marker, StringComparison.Ordinal))
                         {
                             hasBinding = true;
@@ -364,6 +371,14 @@ internal sealed class VisualMarkup
                 case VisualWidgetKind.InstalledApps:
                     AppendStyle(AppendInspectorAttributes(html.Append("<p"), widget, inspect), widget)
                         .Append(">Nameščene aplikacije v ArcticC OS</p>");
+                    break;
+                case VisualWidgetKind.WifiNetworks:
+                    AppendStyle(AppendInspectorAttributes(html.Append("<p"), widget, inspect), widget)
+                        .Append(">Omrežja Wi-Fi v ArcticC OS</p>");
+                    break;
+                case VisualWidgetKind.BrowserPage:
+                    AppendStyle(AppendInspectorAttributes(html.Append("<p"), widget, inspect), widget)
+                        .Append(">Spletna stran</p>");
                     break;
                 case VisualWidgetKind.FileExplorer:
                     AppendStyle(AppendInspectorAttributes(html.Append("<p"), widget, inspect), widget)
@@ -420,18 +435,25 @@ internal sealed class VisualMarkup
 
     private static void RenderInput(StringBuilder html, VisualDesignNode widget, string? input, bool freestanding, bool inspect)
     {
-        AppendStyle(AppendInspectorAttributes(html.Append("<label"), widget, inspect), width: freestanding ? widget.Width : null,
+        html.Append(widget.ShowLabel ? "<label" : "<label class=\"input-without-label\"");
+        AppendStyle(AppendInspectorAttributes(html, widget, inspect), width: freestanding ? widget.Width : null,
                 fontSize: widget.FontSize, foreground: widget.Foreground, letterSpacing: widget.LetterSpacing)
-            .Append('>').Append(Escape(widget.Text));
+            .Append('>');
+        if (widget.ShowLabel)
+            html.Append(Escape(widget.Text));
 
-        string value = Escape(input ?? string.Empty);
+        string value = widget.Password ? string.Empty : Escape(input ?? string.Empty);
         if (widget.DocumentPath)
             html.Append("<input type=\"text\" disabled");
+        else if (widget.Password)
+            html.Append("<input type=\"password\" name=\"input\" autocomplete=\"off\"");
         else if (widget.Multiline)
             html.Append("<textarea name=\"input\" rows=\"8\"");
         else
             html.Append("<input type=\"text\" name=\"input\" value=\"").Append(value).Append('"');
 
+        if (!widget.ShowLabel)
+            html.Append(" aria-label=\"").Append(Escape(widget.Text)).Append('"');
         html.Append(" placeholder=\"").Append(Escape(widget.Placeholder ?? string.Empty)).Append('"');
         AppendStyle(html, widget.Width, widget.Height, widget.FontSize,
             FormattableString.Invariant($"#{ResolveInputForeground(widget):X6}"), widget.Background,
@@ -527,9 +549,9 @@ internal sealed class VisualMarkup
         value.Split(['/', '\\']).All(part => part.Length != 0 && part[^1] is not (' ' or '.')) &&
         (!image || value.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
 
-    internal static bool SupportsCornerRadius(VisualWidgetKind kind) => kind is VisualWidgetKind.Window or
-        VisualWidgetKind.Form or VisualWidgetKind.StackPanel or VisualWidgetKind.TextBlock or VisualWidgetKind.TextBox or
-        VisualWidgetKind.Button or VisualWidgetKind.TabStrip;
+    internal static bool SupportsCornerRadius(VisualWidgetKind kind) => VisualExplorerParts.IsPart(kind) || kind is VisualWidgetKind.Window or
+        VisualWidgetKind.Form or VisualWidgetKind.StackPanel or VisualWidgetKind.ConstraintLayout or VisualWidgetKind.TextBlock or VisualWidgetKind.TextBox or
+        VisualWidgetKind.Button or VisualWidgetKind.TabStrip or VisualWidgetKind.WifiNetworks or VisualWidgetKind.BrowserPage;
 
     internal static bool IsButtonImagePath(string value) => IsBootMediaPath(value, image: true) &&
         value.Split(['/', '\\']).All(ProjectEntries.IsValidName);
@@ -598,11 +620,17 @@ internal sealed class VisualMarkup
         private bool isBootLayout;
         private bool processWindow;
         private bool hasTextBox;
+        private XElement? passwordField;
         private XAttribute? inputResultTarget;
         private XAttribute? fileDialogButton;
+        private XAttribute? editorCommandButton;
+        private XAttribute? editorStatus;
+        private XAttribute? editorNewWindowButton;
         private XElement? documentPathField;
         private XElement? tabStrip;
         private bool hasClock;
+        private bool hasWifiNetworks;
+        private bool hasBrowserPage;
         private int nextWidgetId = 1;
 
         internal VisualMarkup Parse(XElement? root)
@@ -612,7 +640,7 @@ internal sealed class VisualMarkup
 
             bool isForm = root.Name == "Form";
             if (isForm)
-                CheckAttributes(root, ["Title", "Terminal", "ProcessWindow", .. FormOnlyAttributes]);
+                CheckAttributes(root, ["Title", "Terminal", "ProcessWindow", "EditorWindows", .. FormOnlyAttributes]);
             else
                 CheckAttributes(root, "Title", "Role", "StarFrom", "StarTo", "Accent", "OnShown", "OnReady",
                     "Image", "Animation", "AnimationImage", "AnimationX", "AnimationY", "FrameDurationMs", "Workspace", "ContextMenu", "Terminal",
@@ -682,10 +710,22 @@ internal sealed class VisualMarkup
             VisualWallpaperLayer[] wallpaperLayers = ReadWallpaperLayers(root);
             VisualWallpaperAnimation? wallpaperAnimation = ReadWallpaperAnimation(root);
             VisualDesignNode[] children = ParseChildren(root, depth: 0, parentRole: role);
-            if (fileDialogButton is not null && (tabStrip?.Attribute("SaveDocument") is null || documentPathField is null))
-                throw Error(fileDialogButton, "FileDialog requires a TabStrip with SaveDocument and a DocumentPath TextBox in the same workspace.");
+            int editorWindows = ReadInteger(root, "EditorWindows", 2, 3) ?? 1;
+            if (fileDialogButton is not null && tabStrip?.Attribute("SaveDocument") is null)
+                throw Error(fileDialogButton, "FileDialog requires a TabStrip with SaveDocument in the same workspace.");
+            if (editorCommandButton is not null && (tabStrip?.Attribute("SaveDocument") is null ||
+                fileDialogButton is null || !hasTextBox))
+                throw Error(editorCommandButton, "EditorCommand requires a managed document workspace with file dialogs.");
+            if (editorStatus is not null && editorCommandButton is null)
+                throw Error(editorStatus, "EditorStatus requires an EditorCommand button in the same workspace.");
+            if (editorWindows > 1 && (editorCommandButton is null || isBootLayout || processWindow || isTerminal))
+                throw Error(root.Attribute("EditorWindows"), "EditorWindows requires a desktop document Form with EditorCommand buttons.");
+            if (editorNewWindowButton is not null && editorWindows == 1)
+                throw Error(editorNewWindowButton, "The NewWindow command requires EditorWindows on the Form.");
             if (inputResultTarget is not null && !hasTextBox)
                 throw Error(inputResultTarget, "ResultTarget='Input' requires a TextBox in the same layout.");
+            if (passwordField is not null && (tabStrip is not null || inputResultTarget is not null))
+                throw Error(passwordField.Attribute("Password"), "Password fields cannot be used with document tabs or ResultTarget='Input'.");
             if (tabStrip is not null)
             {
                 if ((!isForm && !fillsWorkspace) || isDesktop || starFlight is not null || image is not null || hasAnimation ||
@@ -704,6 +744,7 @@ internal sealed class VisualMarkup
                 Workspace = fillsWorkspace,
                 Terminal = isTerminal,
                 ProcessWindow = processWindow,
+                EditorWindows = editorWindows,
                 ContextMenu = ReadBoolean(root, "ContextMenu"),
                 ShowShortcuts = showShortcuts is null || ReadBoolean(root, "ShowShortcuts"),
                 BackgroundImage = backgroundImage?.Value.Replace('\\', '/'),
@@ -734,7 +775,8 @@ internal sealed class VisualMarkup
                 MotionPath = motionPath,
             });
             return new VisualMarkup(window, feedbackHandlers.ToFrozenSet(StringComparer.Ordinal),
-                inputHandlers.ToFrozenSet(StringComparer.Ordinal), hasTextBox, tabStrip is not null, starFlight, layoutWarnings.AsReadOnly());
+                inputHandlers.ToFrozenSet(StringComparer.Ordinal), hasTextBox, passwordField is not null,
+                tabStrip is not null, starFlight, layoutWarnings.AsReadOnly());
         }
 
         private string? ReadBootMediaPath(XElement element, string name, bool image)
@@ -899,6 +941,12 @@ internal sealed class VisualMarkup
                 throw Error(element, "Visual markup uses element names without XML namespaces.");
 
             int id = nextWidgetId++;
+            if (VisualExplorerParts.TryGetKind(element.Name.LocalName, out VisualWidgetKind explorerKind))
+            {
+                if (element.Parent?.Name != "FileExplorer")
+                    throw Error(element, $"{explorerKind} belongs directly inside a FileExplorer.");
+                return ReadExplorerPart(element, explorerKind, id);
+            }
             VisualDesignNode widget;
             switch (element.Name.LocalName)
             {
@@ -934,8 +982,18 @@ internal sealed class VisualMarkup
                         break;
                     }
                 case "TextBlock":
-                    CheckLeaf(element, "Text");
-                    widget = new(id, VisualWidgetKind.TextBlock, RequiredAttribute(element, "Text"), null, null, []);
+                    CheckLeaf(element, "Text", "EditorStatus");
+                    bool showEditorStatus = ReadBoolean(element, "EditorStatus");
+                    if (showEditorStatus)
+                    {
+                        if (editorStatus is not null)
+                            throw Error(element.Attribute("EditorStatus"), "An editor supports one EditorStatus TextBlock.");
+                        editorStatus = element.Attribute("EditorStatus");
+                    }
+                    widget = new(id, VisualWidgetKind.TextBlock, RequiredAttribute(element, "Text"), null, null, [])
+                    {
+                        EditorStatus = showEditorStatus,
+                    };
                     break;
                 case "TextBox":
                     widget = ReadTextBox(element, id);
@@ -947,11 +1005,22 @@ internal sealed class VisualMarkup
                     CheckLeaf(element);
                     widget = new VisualDesignNode(id, VisualWidgetKind.InstalledApps, "Nameščene aplikacije", null, null, []);
                     break;
-                case "FileExplorer":
+                case "WifiNetworks":
                     CheckLeaf(element);
-                    if (isDesktop || isBootLayout || processWindow)
-                        throw Error(element, "FileExplorer belongs in a desktop application Window or Form.");
-                    widget = new VisualDesignNode(id, VisualWidgetKind.FileExplorer, "Raziskovalec datotek", null, null, []);
+                    if (isDesktop || isBootLayout || processWindow || hasWifiNetworks)
+                        throw Error(element, "Place one WifiNetworks widget in a desktop application Window or Form.");
+                    hasWifiNetworks = true;
+                    widget = new VisualDesignNode(id, VisualWidgetKind.WifiNetworks, "Omrežja Wi-Fi", null, null, []);
+                    break;
+                case "BrowserPage":
+                    CheckLeaf(element);
+                    if (isDesktop || isBootLayout || processWindow || hasBrowserPage)
+                        throw Error(element, "Place one BrowserPage widget in a desktop application Window or Form.");
+                    hasBrowserPage = true;
+                    widget = new VisualDesignNode(id, VisualWidgetKind.BrowserPage, "Spletna stran", null, null, []);
+                    break;
+                case "FileExplorer":
+                    widget = ParseFileExplorer(element, depth, id);
                     break;
                 case "PixelCanvas":
                     CheckLeaf(element, "ReadOnly");
@@ -962,7 +1031,7 @@ internal sealed class VisualMarkup
                     break;
                 case "Button":
                     {
-                        CheckLeaf(element, "Text", "Click", "Role", "Open", "ResultTarget", "Image", "FileDialog");
+                        CheckLeaf(element, "Text", "Click", "Role", "Open", "Align", "ResultTarget", "Image", "ShowImageCaption", "FileDialog", "EditorCommand");
                         VisualWidgetRole role = ReadRole(element);
                         VisualWidgetRole expectedRole = parentRole switch
                         {
@@ -984,7 +1053,11 @@ internal sealed class VisualMarkup
                         bool canOpenLayout = isStartMenuLauncher || canPinToTaskbar ||
                             role == VisualWidgetRole.None && !isDesktop && !isBootLayout && !processWindow;
                         VisualFileDialog fileDialog = ReadFileDialog(element);
+                        VisualEditorCommand editorCommand = ReadEditorCommand(element);
                         string? openLayout = ReadApplicationLayout(element, canOpenLayout, isStartMenuLauncher);
+                        XAttribute? align = element.Attribute("Align");
+                        if (align is not null && (!canPinToTaskbar || openLayout is null || align.Value != "Right"))
+                            throw Error(align, "Align='Right' requires a Taskbar Button with Open.");
                         bool replaceInput = fileDialog == VisualFileDialog.Open || ReadResultTarget(element);
                         if (handler is not null)
                             (replaceInput ? inputHandlers : feedbackHandlers).Add(handler);
@@ -993,11 +1066,14 @@ internal sealed class VisualMarkup
                             Role = role,
                             IsStartMenuLauncher = isStartMenuLauncher,
                             IsTaskbarLauncher = canPinToTaskbar && openLayout is not null,
-                            CanOpenLayout = canOpenLayout,
+                            TaskbarAlignRight = align is not null,
+                            CanOpenLayout = canOpenLayout && editorCommand == VisualEditorCommand.None,
                             OpenLayout = openLayout,
                             ResultTargetInput = replaceInput,
                             ButtonImage = image?.Value,
+                            ImageCaption = element.Attribute("ShowImageCaption") is null ? null : ReadBoolean(element, "ShowImageCaption"),
                             FileDialog = fileDialog,
+                            EditorCommand = editorCommand,
                         };
                         break;
                     }
@@ -1008,6 +1084,105 @@ internal sealed class VisualMarkup
                     throw Error(element, $"Unsupported visual widget '{element.Name.LocalName}'.");
             }
             return WithStyle(element, widget);
+        }
+
+        private VisualDesignNode ParseFileExplorer(XElement element, int depth, int id)
+        {
+            if (isDesktop || isBootLayout || processWindow)
+                throw Error(element, "FileExplorer belongs in a desktop application Window or Form.");
+            CheckAttributes(element, "Responsive");
+            CheckText(element);
+            var children = new List<VisualDesignNode>();
+            var kinds = new HashSet<VisualWidgetKind>();
+            var actions = new HashSet<VisualExplorerAction>();
+            foreach (XElement part in element.Elements())
+            {
+                if (!VisualExplorerParts.TryGetKind(part.Name.LocalName, out _))
+                    throw Error(part, "FileExplorer can contain only Explorer parts.");
+                VisualDesignNode child = ParseWidget(part, depth + 1, VisualWidgetRole.None);
+                if (child.Kind == VisualWidgetKind.ExplorerButton)
+                {
+                    if (!actions.Add(child.ExplorerAction))
+                        throw Error(part.Attribute("Action"), $"FileExplorer already has an ExplorerButton for '{child.ExplorerAction}'.");
+                }
+                else if (!kinds.Add(child.Kind))
+                    throw Error(part, $"FileExplorer supports one {child.Kind}.");
+                children.Add(child);
+            }
+            return new VisualDesignNode(id, VisualWidgetKind.FileExplorer, "Raziskovalec datotek", null, null, children)
+            {
+                ExplorerResponsive = ReadBoolean(element, "Responsive"),
+            };
+        }
+
+        private VisualDesignNode ReadExplorerPart(XElement element, VisualWidgetKind kind, int id)
+        {
+            VisualExplorerAction action = VisualExplorerAction.None;
+            string? text = null;
+            string? image = null;
+            string? placeholder = null;
+            switch (kind)
+            {
+                case VisualWidgetKind.ExplorerButton:
+                    CheckLeaf(element, "X", "Y", "HorizontalAnchor", "VerticalAnchor", "Action", "Text", "Image");
+                    string actionName = RequiredAttribute(element, "Action");
+                    if (!Enum.TryParse(actionName, out action) || action == VisualExplorerAction.None ||
+                        !Enum.IsDefined(action) || actionName != action.ToString())
+                        throw Error(element.Attribute("Action"), $"Unknown ExplorerButton action '{actionName}'.");
+                    text = element.Attribute("Text")?.Value;
+                    if (element.Attribute("Image") is { } source)
+                    {
+                        if (!IsButtonImagePath(source.Value))
+                            throw Error(source, "ExplorerButton Image must be a relative PNG file path inside the layout directory.");
+                        image = source.Value;
+                    }
+                    break;
+                case VisualWidgetKind.ExplorerSearch:
+                    CheckLeaf(element, "X", "Y", "HorizontalAnchor", "VerticalAnchor", "Placeholder");
+                    placeholder = element.Attribute("Placeholder")?.Value;
+                    break;
+                default:
+                    CheckLeaf(element, "X", "Y", "HorizontalAnchor", "VerticalAnchor");
+                    break;
+            }
+
+            var (defaultX, defaultY, width, height) = VisualExplorerParts.DefaultBounds(kind, action);
+            var node = new VisualDesignNode(id, kind, text ?? string.Empty, placeholder, null, [])
+            {
+                ExplorerX = ReadPixels(element, "X", 0, MaxWidgetSize) ?? defaultX,
+                ExplorerY = ReadPixels(element, "Y", 0, MaxWidgetSize) ?? defaultY,
+                ExplorerAction = action,
+                ExplorerButtonText = text,
+                ExplorerHorizontalAnchor = ReadExplorerHorizontalAnchor(element),
+                ExplorerVerticalAnchor = ReadExplorerVerticalAnchor(element),
+                ButtonImage = image,
+            };
+            node = WithStyle(element, node);
+            return node with { Width = node.Width ?? width, Height = node.Height ?? height };
+        }
+
+        private VisualExplorerHorizontalAnchor ReadExplorerHorizontalAnchor(XElement element)
+        {
+            XAttribute? anchor = element.Attribute("HorizontalAnchor");
+            return anchor?.Value switch
+            {
+                null or "Left" => VisualExplorerHorizontalAnchor.Left,
+                "Right" => VisualExplorerHorizontalAnchor.Right,
+                "Stretch" => VisualExplorerHorizontalAnchor.Stretch,
+                _ => throw Error(anchor, "HorizontalAnchor must be 'Left', 'Right', or 'Stretch'."),
+            };
+        }
+
+        private VisualExplorerVerticalAnchor ReadExplorerVerticalAnchor(XElement element)
+        {
+            XAttribute? anchor = element.Attribute("VerticalAnchor");
+            return anchor?.Value switch
+            {
+                null or "Top" => VisualExplorerVerticalAnchor.Top,
+                "Bottom" => VisualExplorerVerticalAnchor.Bottom,
+                "Stretch" => VisualExplorerVerticalAnchor.Stretch,
+                _ => throw Error(anchor, "VerticalAnchor must be 'Top', 'Bottom', or 'Stretch'."),
+            };
         }
 
         private VisualDesignNode ParseConstraintLayout(XElement element, int depth, int id)
@@ -1166,9 +1341,21 @@ internal sealed class VisualMarkup
                 BottomMargin = ReadPixels(element, "BottomMargin", 0, MaxWidgetSize) ?? 0,
                 HorizontalBias = ReadInteger(element, "HorizontalBias", 0, 100) ?? 50,
                 VerticalBias = ReadInteger(element, "VerticalBias", 0, 100) ?? 50,
-                MatchWidth = element.Attribute("Width")?.Value == "Match",
-                MatchHeight = element.Attribute("Height")?.Value == "Match",
+                MatchWidth = ReadMatchDimension(element, "Width"),
+                MatchHeight = ReadMatchDimension(element, "Height"),
             };
+
+        private bool ReadMatchDimension(XElement element, string dimension)
+        {
+            if (element.Attribute(dimension + "Mode") is not { } mode)
+                return element.Attribute(dimension)?.Value == "Match";
+            return mode.Value switch
+            {
+                "Match" => true,
+                "Content" => false,
+                _ => throw Error(mode, $"{mode.Name} must be 'Content' or 'Match'."),
+            };
+        }
 
         private VisualConstraintAnchor? ReadAnchor(XElement element, string name)
         {
@@ -1195,12 +1382,19 @@ internal sealed class VisualMarkup
 
         private VisualDesignNode ReadTextBox(XElement element, int id)
         {
-            CheckLeaf(element, "Name", "Label", "Placeholder", "InputForeground", "Multiline", "DocumentPath");
+            CheckLeaf(element, "Name", "Label", "ShowLabel", "Placeholder", "InputForeground", "Multiline", "DocumentPath", "Password");
             if (isDesktop)
                 throw Error(element, "A Desktop layout cannot contain a TextBox.");
 
             bool isDocumentPath = ReadBoolean(element, "DocumentPath");
             bool multiline = ReadBoolean(element, "Multiline");
+            bool password = ReadBoolean(element, "Password");
+            if (password)
+            {
+                if (multiline || isDocumentPath || processWindow)
+                    throw Error(element.Attribute("Password"), "Password requires a single-line application TextBox.");
+                passwordField = element;
+            }
             if (isDocumentPath)
             {
                 if (documentPathField is not null)
@@ -1229,6 +1423,8 @@ internal sealed class VisualMarkup
                 DocumentPath = isDocumentPath,
                 InputForeground = ReadColor(element, "InputForeground"),
                 Multiline = multiline,
+                Password = password,
+                ShowLabel = element.Attribute("ShowLabel") is null || ReadBoolean(element, "ShowLabel"),
             };
         }
 
@@ -1287,6 +1483,23 @@ internal sealed class VisualMarkup
 
             fileDialogButton ??= attribute;
             return dialog;
+        }
+
+        private VisualEditorCommand ReadEditorCommand(XElement element)
+        {
+            if (element.Attribute("EditorCommand") is not { } attribute)
+                return VisualEditorCommand.None;
+            if (isDesktop || isBootLayout || processWindow || element.Attribute("Click") is not null ||
+                element.Attribute("Open") is not null || element.Attribute("FileDialog") is not null ||
+                element.Attribute("ResultTarget") is not null)
+                throw Error(attribute, "EditorCommand is a standalone command for a document application Button.");
+            if (!Enum.TryParse(attribute.Value, out VisualEditorCommand command) || command == VisualEditorCommand.None ||
+                !string.Equals(command.ToString(), attribute.Value, StringComparison.Ordinal))
+                throw Error(attribute, "Unknown EditorCommand.");
+            editorCommandButton ??= attribute;
+            if (command == VisualEditorCommand.NewWindow)
+                editorNewWindowButton ??= attribute;
+            return command;
         }
 
         private string? ReadApplicationLayout(XElement element, bool canOpenLayout, bool isStartMenuLauncher)
@@ -1442,10 +1655,12 @@ internal sealed class VisualMarkup
                 string name = attribute.Name.LocalName;
                 bool isStyle = supportsStyle && name is ("Width" or "Height" or "FontSize" or "LetterSpacing" or "Foreground" or "Background");
                 isStyle |= supportsStyle && name == "CornerRadius" &&
-                    element.Name.LocalName is ("Window" or "Form" or "StackPanel" or "ConstraintLayout" or "TextBlock" or "TextBox" or "Button" or "TabStrip");
+                    Enum.TryParse(element.Name.LocalName, out VisualWidgetKind kind) && SupportsCornerRadius(kind);
                 isStyle |= supportsStyle && IsConstraintChild(element) && name is ("LayoutId" or "LeftTo" or "RightTo" or
                     "TopTo" or "BottomTo" or "LeftMargin" or "RightMargin" or "TopMargin" or "BottomMargin" or
                     "HorizontalBias" or "VerticalBias");
+                isStyle |= supportsStyle && element.Name == "FileExplorer" && IsConstraintChild(element) &&
+                    name is ("WidthMode" or "HeightMode");
                 if (attribute.IsNamespaceDeclaration || attribute.Name.Namespace != XNamespace.None ||
                     (!isStyle && !allowed.Contains(name, StringComparer.Ordinal)))
                     throw Error(attribute, $"Attribute '{attribute.Name}' is unsupported on '{element.Name}'.");

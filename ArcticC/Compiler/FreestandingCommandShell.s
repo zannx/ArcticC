@@ -89,6 +89,9 @@ boot_terminal_execute_single:
 .ifdef ARCTICC_BOOT_DEVICES
     cmd_extension boot_terminal_execute_devices
 .endif
+.ifdef ARCTICC_BOOT_COMMAND_NETWORK
+    cmd_extension boot_terminal_execute_network
+.endif
 .ifdef ARCTICC_BOOT_PROCESSES
     cmd_extension boot_terminal_execute_processes
 .endif
@@ -1262,6 +1265,14 @@ boot_terminal_write_prompt:
 .ifdef ARCTICC_BOOT_DEVICES
     .ascii "DRIVERQUERY [/V] [/FO TABLE|LIST|CSV] [/NH]\n"
     .ascii "PRINT [file]  PRINT /D:COM1 file  PRINT /C job-id  PRINT /FLUSH\n"
+.endif
+.ifdef ARCTICC_BOOT_COMMAND_NETWORK
+    .ascii "PCI LIST  NET DHCP  NET IP  NET ECHO IPv4 port\n"
+    .ascii "AHCI PROBE  Identify a SATA disk and test a read\n"
+    .ascii "HTTP GET http://IPv4[:port]/path\n"
+    .ascii "WIFI LIST  WIFI IDENTIFY [USB] vendor:device  USB LIST\n"
+    .ascii "WIFI PROBE  WIFI INSPECT frame-hex\n"
+    .ascii "WIFI NATIVE ETSI  WIFI NATIVE OFF  WIFI NATIVE STATUS\n"
 .endif
 .ifdef ARCTICC_BOOT_PROCESSES
     .ascii "PROC LIST  PROC RUN name-or-file.acapp [--background]  PROC PS  PROC STOP pid\n"

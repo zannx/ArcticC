@@ -84,6 +84,22 @@ internal sealed partial class FreestandingVisualLayout
                 DrawRectangle(left + 8, y + button.Height - 5, button.Width - 18, 3, TabAccentColor);
                 Line($"{caption}:");
                 int textY = y + (button.Height - CellHeight * widget.Scale) / 2;
+                if (view.HasFileDialogs)
+                {
+                    string unnamed = TabControlLabel(view, position, "managed_unnamed");
+                    Format($"    movl {Address(view.PathStateTableLabel)} - 4(,%ebx,4), %eax");
+                    Line("    call boot_gui_edit_context_file_name");
+                    Line("    testl %eax, %eax");
+                    Format($"    jz {unnamed}");
+                    int columns = TextColumns(button.Width - ManagedCloseWidth - 14, widget.Scale, widget.LetterSpacing);
+                    Push(columns, widget.LetterSpacing, widget.Scale, widget.Foreground);
+                    Line("    pushl %eax");
+                    Push(textY, left + 14);
+                    Line("    call boot_gui_text_columns");
+                    Line("    addl $28, %esp");
+                    Format($"    jmp {icon}");
+                    Line($"{unnamed}:");
+                }
                 for (int tab = 1; tab <= view.Tabs.Count; tab++)
                 {
                     string skip = TabControlLabel(view, position, $"managed_skip_{tab}");
@@ -133,7 +149,8 @@ internal sealed partial class FreestandingVisualLayout
                 EmitHitTest(bounds with { X = bounds.X + bounds.Width - ManagedCloseWidth, Width = ManagedCloseWidth },
                     activate, view.Anchor);
                 Line("    popl %eax");
-                Format($"    jmp {view.ManagedRequestCloseLabel}");
+                Format($"    call {view.ManagedRequestCloseLabel}");
+                Line("    jmp boot_view_press_complete");
                 Line($"{activate}:");
                 Line("    popl %eax");
                 Format($"    movl %eax, {Address(view.TabIndexLabel)}");
@@ -146,7 +163,8 @@ internal sealed partial class FreestandingVisualLayout
                     Format($"    jz {next}");
                 }
                 EmitHitTest(bounds with { Width = ManagedPlusWidth }, next, view.Anchor);
-                Format($"    jmp {view.ManagedNewLabel}");
+                Format($"    call {view.ManagedNewLabel}");
+                Line("    jmp boot_view_press_complete");
                 Line($"{next}:");
             }
         }

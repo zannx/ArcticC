@@ -949,7 +949,12 @@ internal sealed partial class FreestandingVisualLayout
                     jmp boot_gui_update_end
                 .Lapp_window_repaint_full:
                     call boot_gui_cursor_restore
+                .ifdef ARCTICC_BOOT_ZOOM
+                    call boot_view_paint_scene
+                    jmp boot_gui_present
+                .else
                     jmp boot_view_paint_scene
+                .endif
 
                 .ifdef ARCTICC_BOOT_SHARED_WINDOWS
                 # EAX is the native process slot. ECX points to the four

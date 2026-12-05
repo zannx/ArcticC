@@ -206,8 +206,10 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
 
     internal Task KeyAsync(string key, CancellationToken token)
     {
+        key = StripKeyModifiers(key, out bool control, out bool modifierShift);
         (string code, bool shift, bool altGr) = TranslateKey(key);
-        bool control = key == "ControlC";
+        control |= key == "ControlC";
+        shift |= modifierShift;
         var events = new List<object>(6);
         if (control)
             events.Add(KeyEvent("ctrl", true));
@@ -273,9 +275,21 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
         return await processExit.WaitAsync(oneOperation).ConfigureAwait(false);
     }, token);
 
-    internal static bool IsSupportedKey(string key) =>
-        ControlKey(key) is not null ||
-        key.Length == 1 && (key[0] is >= ' ' and <= '~' || SlovenianBaseKey(key[0]) is not null);
+    internal static bool IsSupportedKey(string key)
+    {
+        key = StripKeyModifiers(key, out _, out _);
+        return ControlKey(key) is not null ||
+            key.Length == 1 && (key[0] is >= ' ' and <= '~' || SlovenianBaseKey(key[0]) is not null);
+    }
+
+    private static string StripKeyModifiers(string key, out bool control, out bool shift)
+    {
+        control = key.StartsWith("Ctrl+", StringComparison.Ordinal);
+        if (control)
+            key = key[5..];
+        shift = key.StartsWith("Shift+", StringComparison.Ordinal);
+        return shift ? key[6..] : key;
+    }
 
     private static string? ControlKey(string key) => key switch
     {
@@ -293,6 +307,12 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
         "Home" => "home",
         "End" => "end",
         "Delete" => "delete",
+        "F2" => "f2",
+        "F3" => "f3",
+        "F4" => "f4",
+        "F5" => "f5",
+        "F7" => "f7",
+        "F10" => "f10",
         _ => null,
     };
 

@@ -11,7 +11,8 @@ internal sealed partial class FreestandingVisualLayout
 
         private enum HintScope { Desk, Close, Application, Picker, Confirm }
         private sealed record IconHint(Bounds Bounds, string Text, ScreenAnchor Anchor, HintScope Scope,
-            ApplicationView? View = null, string? State = null, int StateValue = 0);
+            ApplicationView? View = null, string? State = null, int StateValue = 0, Widget? ExplorerPart = null,
+            bool ExplorerFullBounds = false);
 
         private void RegisterIconHint(Widget widget, Bounds bounds)
         {
@@ -140,7 +141,11 @@ internal sealed partial class FreestandingVisualLayout
                     Line("    testl %ecx, %ecx");
                     Format($"    jz {next}");
                 }
-                EmitHitTest(hint.Bounds, next, hint.Anchor);
+                if (hint.View is { } explorer && hint.ExplorerPart is { } part)
+                    EmitExplorerBoundsHitTest(explorer, part, hint.Bounds, next, growWidth: hint.ExplorerFullBounds,
+                        growHeight: hint.ExplorerFullBounds);
+                else
+                    EmitHitTest(hint.Bounds, next, hint.Anchor);
                 Format($"    movl ${Address($"boot_icon_hint_caption_{index}")}, %ecx");
                 Line("    jmp boot_icon_hint_set");
                 Format($"{next}:");

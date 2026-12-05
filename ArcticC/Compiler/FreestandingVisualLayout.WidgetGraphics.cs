@@ -66,9 +66,11 @@ internal sealed partial class FreestandingVisualLayout
         }
     }
 
-    internal static WidgetImage FitWidgetImage(BootPng source, int availableWidth, int availableHeight)
+    internal static WidgetImage FitWidgetImage(BootPng source, int availableWidth, int availableHeight, bool enlarge = false)
     {
-        double scale = Math.Min(1, Math.Min((double)availableWidth / source.Width, (double)availableHeight / source.Height));
+        double scale = Math.Min((double)availableWidth / source.Width, (double)availableHeight / source.Height);
+        if (!enlarge)
+            scale = Math.Min(1, scale);
         int width = Math.Max(1, (int)Math.Round(source.Width * scale, MidpointRounding.AwayFromZero));
         int height = Math.Max(1, (int)Math.Round(source.Height * scale, MidpointRounding.AwayFromZero));
         return ScaleWidgetImage(source, width, height);

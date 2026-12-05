@@ -10,11 +10,11 @@ internal sealed partial class FreestandingVisualLayout
             "action-back", "action-next", "action-launch", "action-remove", "action-confirm", "action-cancel",
             "apps", "calculator", "settings", "note",
         ];
-        private readonly Dictionary<(string Name, int? Color), WidgetImage> builtInIcons = [];
+        private readonly Dictionary<(string Name, int? Color, int Size), WidgetImage> builtInIcons = [];
 
-        private WidgetImage GetBuiltInIcon(string name, int? color = null)
+        private WidgetImage GetBuiltInIcon(string name, int? color = null, int size = SystemIconSize)
         {
-            if (builtInIcons.TryGetValue((name, color), out WidgetImage? icon))
+            if (builtInIcons.TryGetValue((name, color, size), out WidgetImage? icon))
                 return icon;
 
             string asset = $"ArcticC.SystemTemplate.icons.{name}.png";
@@ -22,7 +22,7 @@ internal sealed partial class FreestandingVisualLayout
                 ?? throw new NativeCompilationException($"Missing ArcticC system icon '{name}'.");
             var png = new byte[checked((int)source.Length)];
             source.ReadExactly(png);
-            icon = FitWidgetImage(BootPng.Decode(asset, png, maximumDimension: 64), SystemIconSize, SystemIconSize);
+            icon = FitWidgetImage(BootPng.Decode(asset, png, maximumDimension: 64), size, size, enlarge: size > SystemIconSize);
             if (color is int tint)
             {
                 byte[] pixels = icon.BgraPixels;
@@ -33,7 +33,7 @@ internal sealed partial class FreestandingVisualLayout
                     pixels[offset + 2] = (byte)(tint >> 16);
                 }
             }
-            builtInIcons.Add((name, color), icon);
+            builtInIcons.Add((name, color, size), icon);
             return icon;
         }
 

@@ -153,6 +153,14 @@ internal static class FreestandingPixelPreview
         const status = document.querySelector("#status");
         const keys = new Set(["Backspace", "Enter", "Escape", "Tab", "ArrowLeft", "ArrowRight",
             "ArrowUp", "ArrowDown", "Home", "End", "Delete", "PageUp", "PageDown"]);
+        const shortcuts = new Map([
+            ["Ctrl+a", "Ctrl+a"],
+            ["Ctrl+c", "ControlC"],
+            ["Ctrl+v", "Ctrl+v"],
+            ["Ctrl+Shift+n", "Ctrl+Shift+n"],
+            ["Shift+F10", "Shift+F10"],
+            ["F2", "F2"]
+        ]);
         let queue = Promise.resolve();
         let framePending = false;
         let frameUrl;
@@ -263,10 +271,15 @@ internal static class FreestandingPixelPreview
         });
         screen.addEventListener("contextmenu", event => event.preventDefault());
         screen.addEventListener("keydown", event => {
-            if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === "c") {
-                event.preventDefault();
-                send({ action: "key", key: "ControlC" });
-                return;
+            if (!event.altKey && !event.metaKey) {
+                const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+                const chord = `${event.ctrlKey ? "Ctrl+" : ""}${event.shiftKey ? "Shift+" : ""}${key}`;
+                const shortcut = shortcuts.get(chord);
+                if (shortcut) {
+                    event.preventDefault();
+                    send({ action: "key", key: shortcut });
+                    return;
+                }
             }
             const slovenian = /^[ČčŠšŽž]$/.test(event.key);
             const altGrLetter = slovenian && event.getModifierState("AltGraph");

@@ -25,6 +25,7 @@ internal sealed partial class FreestandingVisualLayout
             (Bounds maxMinimize, Bounds maxRestore, Bounds maxClose) = FormTitleButtons(MaximizedApplicationFormTitle);
             FormColors colors = ReadFormColors(window.Design);
             int background = window.Background ?? WindowColor;
+            bool explorer = ContainsLegacyFileExplorer(window);
             string drawNormal = ApplicationFormLabel(view, "draw_normal");
             string drawContent = ApplicationFormLabel(view, "draw_content");
 
@@ -32,14 +33,24 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    je {drawNormal}");
             DrawApplicationWorkspaceBackground(background);
             DrawScreenStrip(0, FormHeaderHeight, colors.TitleBarBackground);
-            DrawFormTitle(window, MaximizedApplicationFormTitle, maxMinimize, colors.TitleBarForeground);
+            if (explorer)
+                DrawExplorerTitleTabs(view, MaximizedApplicationFormTitle, colors, "maximized", "boot_gui_width");
+            else
+                DrawFormTitle(window, MaximizedApplicationFormTitle, maxMinimize, colors.TitleBarForeground);
             SetOrigin("boot_gui_extra_x", null);
             DrawFormTitleButtons(maxMinimize, maxRestore, maxClose, colors, maximized: true);
             Format($"    jmp {drawContent}");
 
             Format($"{drawNormal}:");
-            DrawNormalFormChrome(window, normal, colors, background,
-                view.IsManagedWindow ? ScreenAnchor.Application : view.Anchor, (minimize, maximize, close));
+            ScreenAnchor normalAnchor = view.IsManagedWindow ? ScreenAnchor.Application : view.Anchor;
+            DrawNormalFormChrome(window, normal, colors, background, normalAnchor, (minimize, maximize, close),
+                showTitle: !explorer);
+            if (explorer)
+            {
+                (string? x, string? y) = AnchorOrigin(normalAnchor);
+                SetOrigin(x, y);
+                DrawExplorerTitleTabs(view, normal, colors, "normal", view.IsManagedWindow ? ApplicationWindowWidth : null);
+            }
 
             // Authored widgets keep the same reference bounds and edit targets.
             Format($"{drawContent}:");
@@ -76,18 +87,27 @@ internal sealed partial class FreestandingVisualLayout
                 (Bounds minimize, Bounds maximize, Bounds close) = FormTitleButtons(bounds);
                 string testMaximize = ApplicationFormLabel(view, $"{state}_test_maximize");
                 string testClose = ApplicationFormLabel(view, $"{state}_test_close");
-                string testDrag = canDrag ? ApplicationFormLabel(view, $"{state}_test_title_drag") : testContent;
+                bool explorer = view.FileExplorerLayout is { IsComposed: false };
+                string testTitle = canDrag || explorer ? ApplicationFormLabel(view, $"{state}_test_title") : testContent;
                 EmitHitTest(minimize, testMaximize, anchor);
                 Format($"    jmp {view.FormMinimizeLabel}");
                 Format($"{testMaximize}:");
                 EmitHitTest(maximize, testClose, anchor);
                 Format($"    jmp {view.FormToggleMaximizeLabel}");
                 Format($"{testClose}:");
-                EmitHitTest(close, testDrag, anchor);
+                EmitHitTest(close, testTitle, anchor);
                 Format($"    jmp {view.FormCloseLabel}");
+                if (canDrag || explorer)
+                    Line($"{testTitle}:");
+                if (explorer)
+                {
+                    bool maximized = anchor == ScreenAnchor.TopRight;
+                    EmitExplorerTitleTabClicks(view, bounds, maximized ? ScreenAnchor.TopLeft :
+                        view.IsManagedWindow ? ScreenAnchor.Application : view.Anchor, state,
+                        maximized ? "boot_gui_width" : view.IsManagedWindow ? ApplicationWindowWidth : null);
+                }
                 if (canDrag)
                 {
-                    Format($"{testDrag}:");
                     if (anchor == ScreenAnchor.TopRight)
                         EmitMaximizedFormTitleHitTest(testContent);
                     else
@@ -96,6 +116,8 @@ internal sealed partial class FreestandingVisualLayout
                     Line("    call boot_app_window_drag_start");
                     Line("    jmp boot_view_press_complete");
                 }
+                else if (explorer)
+                    Format($"    jmp {testContent}");
             }
         }
 

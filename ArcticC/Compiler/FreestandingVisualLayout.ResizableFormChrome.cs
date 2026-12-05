@@ -8,7 +8,7 @@ internal sealed partial class FreestandingVisualLayout
         private const string ApplicationWindowHeight = "boot_app_window_height";
 
         private void DrawNormalFormChrome(Widget window, Bounds normal, FormColors colors, int background,
-            ScreenAnchor anchor, (Bounds Minimize, Bounds Maximize, Bounds Close) controls)
+            ScreenAnchor anchor, (Bounds Minimize, Bounds Maximize, Bounds Close) controls, bool showTitle = true)
         {
             (string? x, string? y) = AnchorOrigin(anchor);
             SetOrigin(x, y);
@@ -21,7 +21,8 @@ internal sealed partial class FreestandingVisualLayout
                 DrawResizableFormRectangle(header, colors.TitleBarBackground, radius);
                 if (radius != 0)
                     DrawResizableFormRectangle(lowerHeader, colors.TitleBarBackground, 0);
-                DrawResizableFormTitle(window, normal, controls.Minimize, colors.TitleBarForeground);
+                if (showTitle)
+                    DrawResizableFormTitle(window, normal, controls.Minimize, colors.TitleBarForeground);
                 (string? right, string? top) = AnchorOrigin(ScreenAnchor.ApplicationRight);
                 SetOrigin(right, top);
             }
@@ -31,7 +32,8 @@ internal sealed partial class FreestandingVisualLayout
                 DrawRoundedRectangle(header.X, header.Y, header.Width, header.Height, colors.TitleBarBackground, radius);
                 if (radius != 0)
                     DrawRectangle(lowerHeader.X, lowerHeader.Y, lowerHeader.Width, lowerHeader.Height, colors.TitleBarBackground);
-                DrawFormTitle(window, normal, controls.Minimize, colors.TitleBarForeground);
+                if (showTitle)
+                    DrawFormTitle(window, normal, controls.Minimize, colors.TitleBarForeground);
             }
             DrawFormTitleButtons(controls.Minimize, controls.Maximize, controls.Close, colors, maximized: false);
         }

@@ -27,18 +27,26 @@ internal sealed partial class FreestandingVisualLayout
 
         private void EmitFileDialogButton(ApplicationView view, ButtonTarget button)
         {
+            EmitCallFileDialog(view, button);
+            Line("    jmp boot_view_press_complete");
+        }
+
+        private void EmitCallFileDialog(ApplicationView view, ButtonTarget button)
+        {
             if (button.FileDialog == VisualFileDialog.Open)
-            {
-                if (button.Handler is not { } handler)
-                    throw new NativeCompilationException($"{view.Screen.Route}: FileDialog=Open needs a Click handler.");
-                (string label, int arity) = handlerLabel(handler, true);
-                Format($"    movl ${Address(label)}, {Address(view.FileDialogOpenHandlerLabel)}");
-                Format($"    movl ${arity}, {Address(view.FileDialogOpenArityLabel)}");
-            }
+                EmitFileDialogOpenHandler(view, button);
             int mode = button.FileDialog == VisualFileDialog.Open ? FileDialogOpenMode : FileDialogSaveMode;
             Format($"    movl ${mode}, %eax");
             Format($"    call {view.FileDialogStartLabel}");
-            Line("    jmp boot_view_press_complete");
+        }
+
+        private void EmitFileDialogOpenHandler(ApplicationView view, ButtonTarget button)
+        {
+            if (button.Handler is not { } handler)
+                throw new NativeCompilationException($"{view.Screen.Route}: FileDialog=Open needs a Click handler.");
+            (string label, int arity) = handlerLabel(handler, true);
+            Format($"    movl ${Address(label)}, {Address(view.FileDialogOpenHandlerLabel)}");
+            Format($"    movl ${arity}, {Address(view.FileDialogOpenArityLabel)}");
         }
 
         private void EmitPickerForUntitledSave(ApplicationView view, bool closing)
@@ -59,8 +67,8 @@ internal sealed partial class FreestandingVisualLayout
 
         private void EmitDocumentFileDialogActions(ApplicationView view)
         {
-            if (view.PathField is null || view.InputField is null)
-                throw new NativeCompilationException($"{view.Screen.Route}: File dialogs need a document and a path TextBox.");
+            if (view.InputField is null)
+                throw new NativeCompilationException($"{view.Screen.Route}: File dialogs need a document TextBox.");
 
             Line($"{view.FileDialogStartLabel}:");
             Line("    pushl %eax");
@@ -110,6 +118,7 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    call {handler}");
             Line("    addl $24, %esp");
             EmitManagedCheckSaved(failed);
+            EmitRememberPickerDocument(view);
 
             Format($"    movl $0, {Address("boot_file_picker_mode")}");
             Format($"    cmpl $0, {Address(view.ManagedPendingLabel)}");
@@ -190,6 +199,7 @@ internal sealed partial class FreestandingVisualLayout
             EmitAdoptPickerPath(view);
             Format($"    call {TabControlLabel(view, 0, "managed_focus_document")}");
             Format($"    call {view.ManagedMarkCleanLabel}");
+            EmitRememberPickerDocument(view);
             Serial("boot_application_input_loaded_text", ApplicationInputLoadedMessage);
             EmitFinishPickerCommit(view, repaintView: true, deferDesktopOpenRepaint: true);
 
@@ -226,6 +236,14 @@ internal sealed partial class FreestandingVisualLayout
             Line("    movl $1, %edx");
             Line("    call boot_gui_edit_load_document");
             EmitRestoreSelectedContext(view);
+        }
+
+        private void EmitRememberPickerDocument(ApplicationView view)
+        {
+            if (!view.HasEditorCommands)
+                return;
+            Format($"    movl {PickerPathSnapshot}, %eax");
+            Line("    call boot_gui_notepad_recent_record");
         }
 
         private void EmitSelectPickerContext(string table)

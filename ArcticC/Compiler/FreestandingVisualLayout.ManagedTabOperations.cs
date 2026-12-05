@@ -29,6 +29,7 @@ internal sealed partial class FreestandingVisualLayout
             EmitManagedNewTab(view);
             EmitManagedCloseActions(view);
             EmitManagedSaveActions(view, save);
+            EmitEditorSessionActions(view);
         }
 
         private static Bounds ManagedViewBounds(ApplicationView view)
@@ -48,12 +49,14 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    movl {Address(view.TabIndexLabel)}, %ecx");
             Line("    decl %ecx");
             Format($"    btsl %ecx, {Address(view.ManagedDirtyLabel)}");
+            EmitEditorSessionPersist(view);
             Format($"    jc {done}");
             Format($"    jmp {view.ManagedRedrawStripLabel}");
             Line($"{view.ManagedMarkCleanLabel}:");
             Format($"    movl {Address(view.TabIndexLabel)}, %ecx");
             Line("    decl %ecx");
             Format($"    btrl %ecx, {Address(view.ManagedDirtyLabel)}");
+            EmitEditorSessionPersist(view);
             Format($"    jnc {done}");
             Format($"    jmp {view.ManagedRedrawStripLabel}");
             Line($"{done}:");
@@ -62,11 +65,12 @@ internal sealed partial class FreestandingVisualLayout
 
         private void EmitManagedNewTab(ApplicationView view)
         {
+            string full = TabControlLabel(view, 0, "managed_new_full");
             Line($"{view.ManagedNewLabel}:");
             Format($"    movl {Address(view.ManagedOpenLabel)}, %eax");
             Line("    notl %eax");
             Format($"    andl ${(1 << view.Tabs.Count) - 1}, %eax");
-            Line("    jz boot_view_press_complete");
+            Format($"    jz {full}");
             Line("    bsfl %eax, %ecx");
             Format($"    btsl %ecx, {Address(view.ManagedOpenLabel)}");
             Format($"    btrl %ecx, {Address(view.ManagedDirtyLabel)}");
@@ -74,9 +78,11 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    call {view.ManagedResetLabel}");
             Format($"    movl %eax, {Address(view.TabIndexLabel)}");
             Format($"    call {TabControlLabel(view, 0, "managed_focus_document")}");
+            EmitEditorSessionPersist(view);
             Format($"    call {TabControlLabel(view, 0, "managed_redraw_view")}");
             EmitManagedSlotSerial("boot_application_document_opened_text", ManagedOpenedMessage, view.TabIndexLabel);
-            Line("    jmp boot_view_press_complete");
+            Line($"{full}:");
+            Line("    ret");
 
             Line($"{TabControlLabel(view, 0, "managed_focus_document")}:");
             Format($"    movl $0, {Address(view.EditingPathLabel)}");
@@ -90,7 +96,7 @@ internal sealed partial class FreestandingVisualLayout
             Line("    pushl %eax");
             Format($"    movl {Address(view.DocumentStateTableLabel)} - 4(,%eax,4), %eax");
             Line("    call boot_gui_edit_reset_context");
-            if (view.PathField is not null)
+            if (view.HasPathState)
             {
                 Line("    movl (%esp), %eax");
                 Format($"    movl {Address(view.PathStateTableLabel)} - 4(,%eax,4), %eax");
@@ -114,10 +120,9 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    movl $0, {Address(view.ManagedFailedLabel)}");
             Format($"    call {view.ManagedRedrawModalLabel}");
             EmitManagedSlotSerial("boot_application_document_requested_text", ManagedRequestedMessage, view.ManagedPendingLabel);
-            Line("    jmp boot_view_press_complete");
+            Line("    ret");
             Line($"{immediate}:");
-            Format($"    call {view.ManagedCloseLabel}");
-            Line("    jmp boot_view_press_complete");
+            Format($"    jmp {view.ManagedCloseLabel}");
 
             Line($"{view.ManagedCancelLabel}:");
             EmitManagedSlotSerial("boot_application_document_cancelled_text", ManagedCancelledMessage, view.ManagedPendingLabel);
@@ -152,6 +157,7 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    movl %eax, {Address(view.TabIndexLabel)}");
             Format($"    call {TabControlLabel(view, 0, "managed_focus_document")}");
             Line($"{closed}:");
+            EmitEditorSessionPersist(view);
             Format($"    call {TabControlLabel(view, 0, "managed_redraw_view")}");
             Serial("boot_application_document_closed_text", ManagedClosedMessage);
             Line("    popl %eax");
@@ -167,6 +173,7 @@ internal sealed partial class FreestandingVisualLayout
                 EmitPickerForUntitledSave(view, closing: false);
             EmitTabbedSubmit(view, save, arity: 3);
             EmitManagedCheckSaved(toolbarFailure);
+            EmitRememberNamedDocument(view, view.TabIndexLabel);
             Format($"    call {view.ManagedMarkCleanLabel}");
             EmitManagedFeedback(view, "boot_application_document_saved_feedback");
             EmitManagedSlotSerial("boot_application_document_saved_text", ManagedSavedMessage, view.TabIndexLabel);
@@ -194,6 +201,7 @@ internal sealed partial class FreestandingVisualLayout
             Line("    popl %edx");
             Line("    popl %eax");
             EmitManagedCheckSaved(modalFailure);
+            EmitRememberNamedDocument(view, view.ManagedPendingLabel);
             EmitManagedSlotSerial("boot_application_document_saved_text", ManagedSavedMessage, view.ManagedPendingLabel);
             Format($"    movl {Address(view.ManagedPendingLabel)}, %eax");
             Format($"    jmp {view.ManagedCloseLabel}");
@@ -210,6 +218,17 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    jne {failure}");
             Line("    testl %eax, %eax");
             Format($"    jz {failure}");
+        }
+
+        private void EmitRememberNamedDocument(ApplicationView view, string slotLabel)
+        {
+            if (!view.HasEditorCommands)
+                return;
+            Format($"    movl {Address(slotLabel)}, %eax");
+            EmitSelectPickerContext(view.PathStateTableLabel);
+            Format($"    movl ${Address("boot_gui_edit_input")}, %eax");
+            Line("    call boot_gui_notepad_recent_record");
+            EmitRestoreSelectedContext(view);
         }
 
         private void EmitManagedFeedback(ApplicationView view, string feedback)

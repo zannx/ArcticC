@@ -65,13 +65,13 @@ internal sealed partial class FreestandingVisualLayout
                     leal 8(%eax), %esi
                     call .Lshortcut_storage_parse_hex
                     jc .Lshortcut_storage_load_advance
-                    cmpl $GUI_MAX_WIDTH, %eax
+                    cmpl $GUI_LOGICAL_MAX_WIDTH, %eax
                     jae .Lshortcut_storage_load_advance
                     pushl %eax
                     call .Lshortcut_storage_parse_hex
                     popl %edx
                     jc .Lshortcut_storage_load_advance
-                    cmpl $GUI_MAX_HEIGHT, %eax
+                    cmpl $GUI_LOGICAL_MAX_HEIGHT, %eax
                     jae .Lshortcut_storage_load_advance
                     movl %edx, SHORTCUT_STORAGE_POSITIONS(,%ebx,8)
                     movl %eax, SHORTCUT_STORAGE_POSITIONS + 4(,%ebx,8)
@@ -107,10 +107,10 @@ internal sealed partial class FreestandingVisualLayout
                     cmpl $SHORTCUT_STORAGE_COUNT, %eax
                     jae .Lshortcut_storage_save_failed
                     movl SHORTCUT_STORAGE_POSITIONS(,%ebx,8), %eax
-                    cmpl $GUI_MAX_WIDTH, %eax
+                    cmpl $GUI_LOGICAL_MAX_WIDTH, %eax
                     jae .Lshortcut_storage_save_failed
                     movl SHORTCUT_STORAGE_POSITIONS + 4(,%ebx,8), %edx
-                    cmpl $GUI_MAX_HEIGHT, %edx
+                    cmpl $GUI_LOGICAL_MAX_HEIGHT, %edx
                     jae .Lshortcut_storage_save_failed
                     movl $(SHORTCUT_STORAGE_RECORD + 8), %edi
                     pushl %edx

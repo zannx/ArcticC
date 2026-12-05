@@ -4,7 +4,7 @@ internal sealed partial class FreestandingVisualLayout
 {
     private sealed partial class AssemblyOutput
     {
-        private void EmitTaskbarActivate(string route)
+        private void EmitTaskbarActivate(string route, int id)
         {
             if (IsTerminalRoute(route) || hasTerminal && terminalLaunchRoute is null &&
                 ApplicationPathComparer.Equals(route, TaskbarTerminalFallbackRoute))
@@ -35,7 +35,7 @@ internal sealed partial class FreestandingVisualLayout
                 return;
             }
 
-            ApplicationView view = applicationByPath[route];
+            ApplicationView view = applicationViews[id - 1];
             string background = ApplicationFormLabel(view, "taskbar_background");
             string launch = ApplicationFormLabel(view, "taskbar_launch");
             Format($"    cmpl ${view.Id}, {Address("boot_application_active")}");

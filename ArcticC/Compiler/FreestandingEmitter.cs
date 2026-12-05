@@ -19,16 +19,18 @@ internal static class FreestandingEmitter
     private const string MemoryLibraryName = "std:memory";
     private const string LogLibraryName = "std:log";
     private const string LogPanicTarget = "boot_log_panic_message";
+    private const string VariadicPrintLabel = ".Lboot_print_arguments";
     private const int BytesPerDirective = 16;
     private const int MaximumAstDepth = 512;
     private const int UndefinedTag = -1;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private readonly record struct RuntimeFunction(string Label, int Arity, bool ReservedAlias = false, bool AvailableToProcesses = false);
+    private readonly record struct RuntimeFunction(string Label, int Arity, bool ReservedAlias = false,
+        bool AvailableToProcesses = false, bool Variadic = false);
 
     private static readonly Dictionary<string, RuntimeFunction> RuntimeFunctions = new(StringComparer.Ordinal)
     {
-        ["print"] = new("boot_print", 1, AvailableToProcesses: true),
-        ["izpisi"] = new("boot_print", 1, ReservedAlias: true, AvailableToProcesses: true),
+        ["print"] = new("boot_print", 1, AvailableToProcesses: true, Variadic: true),
+        ["izpisi"] = new("boot_print", 1, ReservedAlias: true, AvailableToProcesses: true, Variadic: true),
         ["readChar"] = new("boot_read_char", 0),
         ["preberiZnak"] = new("boot_read_char", 0, ReservedAlias: true),
         ["printMemoryMap"] = new("boot_print_memory_map", 0),
@@ -47,6 +49,8 @@ internal static class FreestandingEmitter
         ["setAutomatic"] = ("boot_display_set_automatic", 1),
         ["setMode"] = ("boot_display_set_mode", 2),
         ["setLimits"] = ("boot_display_set_limits", 2),
+        ["zoom"] = ("boot_display_zoom", 0),
+        ["setZoom"] = ("boot_display_set_zoom", 1),
     };
     private static readonly Dictionary<string, (string Label, int Arity)> SystemFunctions = new(StringComparer.Ordinal)
     {
@@ -65,13 +69,22 @@ internal static class FreestandingEmitter
         ["canvasClear"] = ("boot_pixel_tools_clear", 0),
         ["canvasSave"] = ("boot_pixel_tools_save", 1),
         ["canvasLoad"] = ("boot_pixel_tools_load", 1),
+        ["canvasUndo"] = ("boot_pixel_tools_undo", 0),
+        ["canvasRedo"] = ("boot_pixel_tools_redo", 0),
         ["imageView"] = ("boot_pixel_tools_view", 1),
+        ["imageRotateLeft"] = ("boot_pixel_tools_rotate_left", 0),
+        ["imageRotateRight"] = ("boot_pixel_tools_rotate_right", 0),
+        ["imageZoomIn"] = ("boot_pixel_tools_zoom_in", 0),
+        ["imageZoomOut"] = ("boot_pixel_tools_zoom_out", 0),
+        ["imageFit"] = ("boot_pixel_tools_fit", 0),
         ["backgroundTasks"] = ("boot_system_background_tasks", 0),
         ["taskInfo"] = ("boot_system_task_info", 1),
         ["stopTask"] = ("boot_system_stop_task", 1),
         ["diskInfo"] = ("boot_system_disk_info", 0),
         ["diskLabel"] = ("boot_system_disk_label", 0),
         ["diskCheck"] = ("boot_system_disk_check", 0),
+        ["wifiConnect"] = ("boot_wifi_connect_selected", 1),
+        ["wifiDhcp"] = ("boot_wifi_dhcp_selected", 0),
     };
     private static readonly Dictionary<string, (string Label, int Arity)> MemoryFunctions = new(StringComparer.Ordinal)
     {
@@ -179,6 +192,7 @@ internal static class FreestandingEmitter
         private readonly Stack<LoopTarget> loops = new();
         private FunctionInfo? currentFunction;
         private int nextControlLabel;
+        private bool usesVariadicPrint;
 
         internal Emitter(IReadOnlyList<Statement> program, FreestandingVisualLayout? layout, FreestandingVisualLayout? bootLayout,
             FreestandingVisualLayout? desktop, bool isUserProgram = false, string? windowClickHandler = null,
@@ -239,6 +253,8 @@ internal static class FreestandingEmitter
             foreach (FunctionInfo function in functionOrder)
                 EmitFunction(function);
 
+            if (usesVariadicPrint)
+                EmitVariadicPrint();
             EmitStaticData();
             if (layout is not null)
                 output.AppendLine(layout.Emit(ResolveVisualHandler, ResolveVisualAction, desktop));
@@ -737,6 +753,7 @@ internal static class FreestandingEmitter
         private void ValidateCall(CallExpression call, int depth)
         {
             int expected;
+            bool variadic = false;
             if (functions.TryGetValue(call.Name, out FunctionInfo? function))
             {
                 expected = function.Declaration.Parameters.Count;
@@ -745,13 +762,14 @@ internal static class FreestandingEmitter
                 (!isUserProgram || runtimeFunction.AvailableToProcesses))
             {
                 expected = runtimeFunction.Arity;
+                variadic = runtimeFunction.Variadic;
             }
             else
             {
                 throw Unsupported(call.Span, $"function '{call.Name}' is not available.");
             }
 
-            ValidateArguments(call.Name, call.Arguments, expected, call.Span, depth);
+            ValidateArguments(call.Name, call.Arguments, expected, call.Span, depth, variadic);
         }
 
         private (string Label, int Arity) ResolveTargetFunction(MemberCallExpression call)
@@ -773,17 +791,20 @@ internal static class FreestandingEmitter
                 throw Unsupported(call.Span, $"'{library}' has no function named '{call.Name}'.");
             if (library == SystemLibraryName && layout?.HasTerminal != true && call.Name is
                 ("backgroundTasks" or "taskInfo" or "stopTask" or "diskInfo" or "diskLabel" or "diskCheck" or "launchApp" or
-                 "installedAppCount" or "installedAppName" or "installedAppVersion" or "installedAppPath" or "installedAppIcon" or "uninstallApp"))
+                 "installedAppCount" or "installedAppName" or "installedAppVersion" or "installedAppPath" or "installedAppIcon" or
+                 "uninstallApp" or "wifiConnect" or "wifiDhcp"))
                 throw Unsupported(call.Span, $"'{call.Name}' requires a freestanding terminal layout.");
             if (library == SystemLibraryName && desktop?.HasPixelCanvas != true && call.Name is
-                ("canvasColor" or "canvasClear" or "canvasSave" or "canvasLoad" or "imageView"))
+                ("canvasColor" or "canvasClear" or "canvasSave" or "canvasLoad" or "canvasUndo" or "canvasRedo" or
+                 "imageView" or "imageRotateLeft" or "imageRotateRight" or "imageZoomIn" or "imageZoomOut" or "imageFit"))
                 throw Unsupported(call.Span, $"'{call.Name}' requires a desktop application with a PixelCanvas.");
             return function;
         }
 
-        private void ValidateArguments(string name, IReadOnlyList<Expression> arguments, int expected, SourceSpan span, int depth)
+        private void ValidateArguments(string name, IReadOnlyList<Expression> arguments, int expected, SourceSpan span, int depth,
+            bool variadic = false)
         {
-            if (arguments.Count != expected)
+            if (arguments.Count < expected || (!variadic && arguments.Count > expected))
             {
                 throw Unsupported(
                     span,
@@ -1317,13 +1338,20 @@ internal static class FreestandingEmitter
             }
 
             var runtimeFunction = RuntimeFunctions[call.Name];
+            if (runtimeFunction.Variadic && call.Arguments.Count > runtimeFunction.Arity)
+            {
+                usesVariadicPrint = true;
+                EmitStackCall(VariadicPrintLabel, call.Arguments, depth, passArgumentCount: true);
+                return;
+            }
+
             if (runtimeFunction.Arity == 1)
                 EmitExpression(call.Arguments[0], depth);
             EmitStackCheck(4);
             Line($"    call {runtimeFunction.Label}");
         }
 
-        private void EmitStackCall(string label, IReadOnlyList<Expression> arguments, int depth)
+        private void EmitStackCall(string label, IReadOnlyList<Expression> arguments, int depth, bool passArgumentCount = false)
         {
             int argumentBytes = arguments.Count * 8;
             EmitStackCheck(argumentBytes + 4);
@@ -1339,9 +1367,37 @@ internal static class FreestandingEmitter
                 Line($"    movl %eax, {Memory(payloadOffset, "%esp")}");
             }
 
+            if (passArgumentCount)
+                Line(FormattableString.Invariant($"    movl ${arguments.Count}, %ecx"));
             Line($"    call {label}");
             if (argumentBytes != 0)
                 Line($"    addl ${argumentBytes}, %esp");
+        }
+
+        private void EmitVariadicPrint()
+        {
+            // ECX holds the argument count. Stack arguments are tag/payload pairs.
+            Line(VariadicPrintLabel + ":");
+            output.AppendLine("""
+                    pushl %esi
+                    pushl %edi
+                    leal 12(%esp), %esi
+                    movl %ecx, %edi
+                    jmp .Lboot_print_argument
+                .Lboot_print_comma:
+                    movb $44, %al
+                    call boot_write_byte
+                .Lboot_print_argument:
+                    movl (%esi), %edx
+                    movl 4(%esi), %eax
+                    call boot_print
+                    addl $8, %esi
+                    decl %edi
+                    jnz .Lboot_print_comma
+                    popl %edi
+                    popl %esi
+                    ret
+                """);
         }
 
         private VariableSlot? ResolveVariable(string name)
@@ -1419,7 +1475,7 @@ internal static class FreestandingEmitter
 
         private void EmitWritableData()
         {
-            bool hasTextInput = layout is { UsesTextInput: true } || desktop is { HasApplicationTextBox: true };
+            bool hasTextInput = layout is { UsesTextInput: true } || desktop is { HasApplicationTextBox: true } or { HasFileExplorer: true };
             if (hasTextInput)
             {
                 Line(".p2align 2");

@@ -14,6 +14,8 @@
 .set FS_RECORD_COMPACT, 6
 .set FS_RECORD_CODEC, 7
 .set FS_RECORD_PACKED_LENGTH, 8
+# ATA replaces the checksum slot with the optional DOS datetime in memory.
+.set FS_RECORD_MODIFIED, ATA_RECORD_CRC
 .set FS_RECORD_PATH, 16
 .set FS_RECORD_TEXT, 80
 .set FS_PATH_MAX, 64
@@ -47,6 +49,7 @@
 .set FS_ATTRIBUTES, -36
 .set FS_ACL, -40
 .set FS_COMPACT, -44
+.set FS_MODIFIED, -48
 
 .macro fs_frame locals=0
     pushl %ebp
@@ -536,9 +539,26 @@
     popl %edi
     ret
 
-# EAX is the catalog slot corresponding to a single scratch record. Only
-# mirror the scratch bytes into RAM when the device confirms its flush.
+# EAX is the catalog slot corresponding to a single scratch record. Preserve
+# the date for metadata-only changes, including same-slot directory renames.
 .Lfs_store_record:
+    xorl %edx, %edx
+    cmpb $0, FS_WRITE + FS_RECORD_TYPE
+    je .Lfs_set_preserved_modified
+    movl FS_RECORD_MODIFIED(%eax), %edx
+.Lfs_set_preserved_modified:
+    movl %edx, FS_WRITE + FS_RECORD_MODIFIED
+    jmp .Lfs_store_record_with_timestamp
+
+.Lfs_store_changed_record:
+    pushl %eax
+    call boot_rtc_read_dos_datetime
+    movl %eax, FS_WRITE + FS_RECORD_MODIFIED
+    popl %eax
+
+# Only mirror the scratch bytes and the committed optional date into RAM
+# when the device confirms its catalog flush.
+.Lfs_store_record_with_timestamp:
     pushl %esi
     pushl %edi
     movl %eax, %edi
@@ -554,6 +574,7 @@
     call boot_ata_write_private_sector
     testl %eax, %eax
     jz .Lfs_store_failed
+    movl %edx, FS_WRITE + FS_RECORD_MODIFIED
     movl $FS_WRITE, %esi           # Keep the normalized bytes in the catalog.
     movl $(FS_SECTOR_BYTES / 4), %ecx
     cld
@@ -579,6 +600,8 @@
     movb %al, FS_RECORD_ACL(%edi)
     movl FS_COMPACT(%ebp), %eax
     movb %al, FS_RECORD_COMPACT(%edi)
+    movl FS_MODIFIED(%ebp), %eax
+    movl %eax, FS_RECORD_MODIFIED(%edi)
     movl FS_PATH_LENGTH(%ebp), %ecx
     movb %cl, FS_RECORD_PATH_LENGTH(%edi)
     movl FS_TEXT_LENGTH(%ebp), %eax
@@ -595,7 +618,7 @@
     rep movsb
 .Lfs_make_record_store:
     movl FS_SLOT(%ebp), %eax
-    jmp .Lfs_store_record
+    jmp .Lfs_store_record_with_timestamp
 
 .globl boot_fs_available
 .globl boot_fs_exists
@@ -722,7 +745,7 @@ boot_fs_create_link:
     movl $(FS_WRITE + FS_RECORD_TEXT), %edi
     rep movsb
     movl FS_SLOT(%ebp), %eax
-    call .Lfs_store_record
+    call .Lfs_store_changed_record
     jmp .Lfs_return_bool
 
 # Join an absolute ArcticFS path and one validated child name. The result
@@ -780,7 +803,7 @@ boot_fs_child_path:
 boot_fs_write_text:
     movl $FS_FILE, %eax
 .Lfs_write_entry:
-    fs_frame 32
+    fs_frame 36
     movl %eax, %ebx
     call .Lfs_open
     testl %eax, %eax
@@ -858,6 +881,8 @@ boot_fs_write_text:
     jz .Lfs_return_false
 .Lfs_write_store:
     movl %eax, FS_SLOT(%ebp)
+    call boot_rtc_read_dos_datetime
+    movl %eax, FS_MODIFIED(%ebp)
     call .Lfs_make_record
     jmp .Lfs_return_bool
 
@@ -880,7 +905,7 @@ boot_fs_read_text:
     jmp .Lfs_return_text
 
 boot_fs_move:
-    fs_frame 32
+    fs_frame 36
     call .Lfs_open
     testl %eax, %eax
     jz .Lfs_return_false
@@ -910,6 +935,8 @@ boot_fs_move:
     movl %edx, FS_ACL(%ebp)
     movzbl FS_RECORD_COMPACT(%eax), %edx
     movl %edx, FS_COMPACT(%ebp)
+    movl FS_RECORD_MODIFIED(%eax), %edx
+    movl %edx, FS_MODIFIED(%ebp)
     movl %eax, FS_SLOT(%ebp)
     movzwl FS_RECORD_TEXT_LENGTH(%eax), %ecx
     movl %ecx, FS_TEXT_LENGTH(%ebp)

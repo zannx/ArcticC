@@ -48,10 +48,12 @@ internal static class VisualConstraintBrowser
         .constraint-slot[data-width-arranged] > * { width: 100% !important; min-width: 0; }
         .constraint-slot[data-height-arranged] > * { height: 100% !important; min-height: 0; }
         .constraint-slot[data-height-arranged] > .constraint-layout { max-height: 100%; }
-        .constraint-slot[data-height-arranged] > label { grid-template-rows: auto minmax(0, 1fr); }
+        .constraint-slot[data-height-arranged] > label { grid-template-rows: minmax(0, 1fr); }
+        .constraint-slot[data-height-arranged] > label:not(.input-without-label) { grid-template-rows: auto minmax(0, 1fr); }
         .constraint-slot[data-height-arranged] > label > :is(input, textarea) {
-            grid-row: 2; height: 100% !important; min-height: 0; max-width: 100%;
+            height: 100% !important; min-height: 0; max-width: 100%;
         }
+        .constraint-slot[data-height-arranged] > label:not(.input-without-label) > :is(input, textarea) { grid-row: 2; }
         .constraint-slot :focus-visible { outline-offset: -3px; }
         </style>
         """;

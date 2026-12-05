@@ -39,6 +39,34 @@ multiboot_header:
 .ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
     # Request a graphical Multiboot handoff, even if the image has no layout.
     .long 0, 1024, 768, 32
+
+    # Parallel Multiboot2 header for loaders that pass the actual ACPI RSDP.
+    # The existing header stays at offset zero for Multiboot1 loaders.
+    .balign 8
+boot_multiboot2_header:
+    .long 0xe85250d6, 0
+    .long boot_multiboot2_header_end - boot_multiboot2_header
+    .long -(0xe85250d6 + (boot_multiboot2_header_end - boot_multiboot2_header))
+    .short 1, 1
+    .long 24
+    .long 6, 8, 14, 15
+    .short 2, 0
+    .long 24
+    .long BOOT_LOAD_ADDRESS + (boot_multiboot2_header - multiboot_header)
+    .long BOOT_LOAD_ADDRESS, 0, 0
+    .short 3, 0
+    .long 12
+    .long BOOT_LOAD_ADDRESS + (entry - multiboot_header)
+    .balign 8, 0
+    .short 5, 0
+    .long 20
+    # Let the Multiboot2 loader select the preferred display mode. A boot
+    # entry can still request a specific resolution for a manual fallback.
+    .long 0, 0, 32
+    .balign 8, 0
+    .short 0, 0
+    .long 8
+boot_multiboot2_header_end:
 .endif
 
 entry:
@@ -48,6 +76,16 @@ entry:
     andl $-16, %esp
     xorl %ebp, %ebp
 .ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
+    cmpl $0x36d76289, %eax
+    jne .Lentry_capture_framebuffer
+    pushl %ebx
+    call boot_multiboot2_normalize
+    addl $4, %esp
+    movl %eax, %ebx
+    testl %eax, %eax
+    jz .Lentry_capture_framebuffer
+    movl $BOOT_MULTIBOOT_MAGIC, %eax
+.Lentry_capture_framebuffer:
     call boot_capture_framebuffer
 .endif
     call boot_memory_init

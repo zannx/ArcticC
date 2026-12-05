@@ -3,21 +3,123 @@ using System.Xml;
 
 namespace ArcticC.Projects;
 
-internal enum VisualWidgetKind { Window, StackPanel, TextBlock, TextBox, Button, Form, Clock, Calendar, TabStrip, PixelCanvas, InstalledApps, FileExplorer, ConstraintLayout, Guideline, Barrier, Chain }
+internal enum VisualWidgetKind
+{
+    Window, StackPanel, TextBlock, TextBox, Button, Form, Clock, Calendar, TabStrip, PixelCanvas, InstalledApps,
+    FileExplorer, ConstraintLayout, Guideline, Barrier, Chain,
+    ExplorerTabs, ExplorerPath, ExplorerSearch, ExplorerTree, ExplorerList, ExplorerDetails, ExplorerStatus, ExplorerButton,
+    ExplorerItemCount, WifiNetworks, BrowserPage,
+}
 internal enum VisualWidgetRole { None, Desktop, Taskbar, StartMenu, Start, Settings }
 internal enum VisualOrientation { Vertical, Horizontal }
 internal enum VisualFileDialog { None, Open, SaveAs }
+internal enum VisualExplorerAction
+{
+    None, Back, Forward, Up, Refresh, New, Open, Cut, Copy, Paste, Rename, Trash, Sort, View, Details,
+    TreePrevious, TreeNext, ItemsPrevious, ItemsNext, Properties, ViewDetails, ViewThumbnails,
+}
+internal enum VisualExplorerHorizontalAnchor { Left, Right, Stretch }
+internal enum VisualExplorerVerticalAnchor { Top, Bottom, Stretch }
+
+internal static class VisualExplorerParts
+{
+    internal static bool IsPart(VisualWidgetKind kind) => kind is VisualWidgetKind.ExplorerTabs or VisualWidgetKind.ExplorerPath or
+        VisualWidgetKind.ExplorerSearch or VisualWidgetKind.ExplorerTree or VisualWidgetKind.ExplorerList or
+        VisualWidgetKind.ExplorerDetails or VisualWidgetKind.ExplorerStatus or VisualWidgetKind.ExplorerButton or
+        VisualWidgetKind.ExplorerItemCount;
+
+    internal static bool TryGetKind(string element, out VisualWidgetKind kind) =>
+        Enum.TryParse(element, out kind) && IsPart(kind) && element == kind.ToString();
+
+    // Higher layers are painted later and win pointer hits where parts overlap.
+    internal static int PaintOrder(VisualDesignNode part) => (part.Kind, part.ExplorerAction) switch
+    {
+        (VisualWidgetKind.ExplorerTabs, _) => 1,
+        (VisualWidgetKind.ExplorerPath, _) => 2,
+        (VisualWidgetKind.ExplorerSearch, _) => 3,
+        (VisualWidgetKind.ExplorerTree, _) => 4,
+        (VisualWidgetKind.ExplorerList, _) => 5,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Up) => 10,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Back) => 11,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Forward) => 12,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.TreePrevious) => 13,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.TreeNext) => 14,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.ItemsPrevious) => 15,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.ItemsNext) => 16,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Open) => 17,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Cut) => 18,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Copy) => 19,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Paste) => 20,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Trash) => 21,
+        (VisualWidgetKind.ExplorerStatus, _) => 22,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Refresh) => 23,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Rename) => 24,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.New) => 25,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Sort) => 26,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.View) => 27,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Details) => 28,
+        (VisualWidgetKind.ExplorerDetails, _) => 29,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.Properties) => 30,
+        (VisualWidgetKind.ExplorerItemCount, _) => 31,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.ViewDetails) => 32,
+        (VisualWidgetKind.ExplorerButton, VisualExplorerAction.ViewThumbnails) => 33,
+        _ => 0,
+    };
+
+    internal static (int X, int Y, int Width, int Height) DefaultBounds(VisualWidgetKind kind,
+        VisualExplorerAction action = VisualExplorerAction.None) => kind switch
+    {
+        VisualWidgetKind.ExplorerTabs => (12, 6, 696, 34),
+        VisualWidgetKind.ExplorerPath => (12, 44, 494, 34),
+        VisualWidgetKind.ExplorerSearch => (514, 44, 194, 34),
+        VisualWidgetKind.ExplorerTree => (12, 120, 216, 226),
+        VisualWidgetKind.ExplorerList => (240, 120, 468, 226),
+        VisualWidgetKind.ExplorerDetails => (12, 350, 696, 30),
+        VisualWidgetKind.ExplorerStatus => (12, 380, 696, 28),
+        VisualWidgetKind.ExplorerItemCount => (12, 410, 128, 30),
+        VisualWidgetKind.ExplorerButton when action == VisualExplorerAction.ViewDetails => (604, 410, 48, 30),
+        VisualWidgetKind.ExplorerButton when action == VisualExplorerAction.ViewThumbnails => (660, 410, 48, 30),
+        VisualWidgetKind.ExplorerButton => (12 + 36 * Math.Max(0, (int)action - 1), 82, 34, 34),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    // Apply extra client space to the authored rectangle; smaller clients clip.
+    internal static (int X, int Y, int Width, int Height) ResizeBounds(VisualDesignNode part, int widthGrowth, int heightGrowth)
+    {
+        var defaults = DefaultBounds(part.Kind, part.ExplorerAction);
+        widthGrowth = Math.Max(0, widthGrowth);
+        heightGrowth = Math.Max(0, heightGrowth);
+        return (
+            part.ExplorerX + (part.ExplorerHorizontalAnchor == VisualExplorerHorizontalAnchor.Right ? widthGrowth : 0),
+            part.ExplorerY + (part.ExplorerVerticalAnchor == VisualExplorerVerticalAnchor.Bottom ? heightGrowth : 0),
+            (part.Width ?? defaults.Width) + (part.ExplorerHorizontalAnchor == VisualExplorerHorizontalAnchor.Stretch ? widthGrowth : 0),
+            (part.Height ?? defaults.Height) + (part.ExplorerVerticalAnchor == VisualExplorerVerticalAnchor.Stretch ? heightGrowth : 0));
+    }
+}
+
+internal enum VisualEditorCommand
+{
+    None,
+    SelectAll = 1, Cut, Copy, Paste, Undo, Redo, DeleteSelection,
+    Find = 10, Replace, FindNext, GoTo, WordWrap, ZoomIn, ZoomOut, ZoomReset, InsertDate, MarkdownPreview, FindPrevious,
+    Spelling = 23, AcceptSpelling,
+    Heading = 31, Bullets, NumberedList, IndentList, Bold, Italic, Strikethrough, Link, Image, Table, ClearFormatting,
+    NewTab = 50, Open, Save, SaveAs, CloseTab, Exit, NewWindow,
+    FileMenu = 101, EditMenu, ViewMenu, MarkdownMenu, RecentMenu,
+}
 internal enum VisualWidgetProperty
 {
     Text, Placeholder, Width, Height, FontSize, LetterSpacing, Foreground, Background, InputForeground,
     TitleBarBackground, TitleBarForeground, ControlBackground, ControlForeground, CloseBackground, Accent,
     Click, OnMinimize, OnMaximize, OnRestore, OnClose, OnShown, OnReady,
     Image, Animation, AnimationImage, AnimationX, AnimationY, FrameDurationMs, ClockFormat, ClockDateFormat, OpenLayout,
-    Orientation, Multiline, Workspace, ResultTarget, TabLabels, CornerRadius, ButtonImage, SaveDocument, FileDialog, ContextMenu,
+    Orientation, Multiline, Password, ShowLabel, Workspace, ResultTarget, TabLabels, CornerRadius, ButtonImage, ShowImageCaption, SaveDocument, FileDialog, ContextMenu,
     Terminal, BackgroundImage, CanvasReadOnly, ShowShortcuts, WallpaperCanvasWidth, WallpaperCanvasHeight, WallpaperFit,
     LayoutId, LeftTo, RightTo, TopTo, BottomTo, LeftMargin, RightMargin, TopMargin, BottomMargin,
     HorizontalBias, VerticalBias, ConstraintWidth, ConstraintHeight,
     GuideOrientation, GuidePosition, BarrierEdge, BarrierReferences, BarrierMargin, ChainStyle, ChainReferences, ChainGap, ChainBias,
+    ExplorerX, ExplorerY, ExplorerAction, ExplorerResponsive, ExplorerHorizontalAnchor, ExplorerVerticalAnchor,
+    TaskbarAlign,
 }
 
 internal sealed record VisualWallpaperLayer(string Image, int ZIndex, int X, int Y, int Width, int Height);
@@ -35,6 +137,8 @@ internal sealed record VisualDesignNode(int Id, VisualWidgetKind Kind, string Te
     internal VisualConstraintChain? ConstraintChain { get; init; }
     internal VisualOrientation Orientation { get; init; } = VisualOrientation.Vertical;
     internal bool Multiline { get; init; }
+    internal bool Password { get; init; }
+    internal bool ShowLabel { get; init; } = true;
     internal bool Workspace { get; init; }
     internal bool Terminal { get; init; }
     internal bool ProcessWindow { get; init; }
@@ -73,9 +177,22 @@ internal sealed record VisualDesignNode(int Id, VisualWidgetKind Kind, string Te
     internal string? OnReady { get; init; }
     internal string? Image { get; init; }
     internal string? ButtonImage { get; init; }
+    internal bool? ImageCaption { get; init; }
     internal bool ShowButtonImageCaption => !IsTaskbarLauncher &&
-        (OpenLayout is not null || IsStartMenuLauncher || Role == VisualWidgetRole.Settings);
+        (ImageCaption ?? (OpenLayout is not null || IsStartMenuLauncher || Role == VisualWidgetRole.Settings ||
+         EditorCommand is VisualEditorCommand.FileMenu or VisualEditorCommand.EditMenu or
+             VisualEditorCommand.ViewMenu or VisualEditorCommand.MarkdownMenu));
     internal VisualFileDialog FileDialog { get; init; }
+    internal VisualEditorCommand EditorCommand { get; init; }
+    internal int ExplorerX { get; init; }
+    internal int ExplorerY { get; init; }
+    internal VisualExplorerAction ExplorerAction { get; init; }
+    internal string? ExplorerButtonText { get; init; }
+    internal bool ExplorerResponsive { get; init; }
+    internal VisualExplorerHorizontalAnchor ExplorerHorizontalAnchor { get; init; }
+    internal VisualExplorerVerticalAnchor ExplorerVerticalAnchor { get; init; }
+    internal bool EditorStatus { get; init; }
+    internal int EditorWindows { get; init; } = 1;
     internal string? Animation { get; init; }
     internal string? AnimationImage { get; init; }
     internal int? AnimationX { get; init; }
@@ -86,6 +203,7 @@ internal sealed record VisualDesignNode(int Id, VisualWidgetKind Kind, string Te
     internal IReadOnlyList<VisualMotionPoint> MotionPath { get; init; } = [];
     internal bool IsStartMenuLauncher { get; init; }
     internal bool IsTaskbarLauncher { get; init; }
+    internal bool TaskbarAlignRight { get; init; }
     internal bool CanOpenLayout { get; init; }
     internal string? OpenLayout { get; init; }
 }
@@ -191,9 +309,23 @@ internal sealed class VisualDesignerLayout
         return Replace(openingName, closingName + nameLength, name + contents + name);
     }
 
-    internal string Insert(int containerId, int index, VisualWidgetKind kind, bool documentPath = false)
+    internal string Insert(int containerId, int index, VisualWidgetKind kind, bool documentPath = false,
+        int? explorerX = null, int? explorerY = null, VisualExplorerAction explorerAction = VisualExplorerAction.None)
     {
         VisualDesignNode container = GetNode(containerId);
+        if (VisualExplorerParts.IsPart(kind) || container.Kind == VisualWidgetKind.FileExplorer)
+        {
+            if (index < 0 || index > container.Children.Count || !CanInsertExplorerPart(container, kind, explorerAction))
+                throw new VisualMarkupException("Izberi Datoteke in gradnik ali dejanje, ki tam še ni uporabljeno.");
+            if (kind == VisualWidgetKind.ExplorerButton && explorerAction == VisualExplorerAction.None)
+                explorerAction = NextExplorerAction(container);
+            var (defaultX, defaultY, width, height) = VisualExplorerParts.DefaultBounds(kind, explorerAction);
+            int x = Math.Clamp(explorerX ?? defaultX, 0, Math.Max(0, (container.Width ?? 880) - width));
+            int y = Math.Clamp(explorerY ?? defaultY, 0, Math.Max(0, (container.Height ?? 446) - height));
+            string action = explorerAction == VisualExplorerAction.None ? string.Empty : $" Action=\"{explorerAction}\"";
+            return InsertChild(container, index, FormattableString.Invariant(
+                $"<{kind}{action} X=\"{x}\" Y=\"{y}\" Width=\"{width}\" Height=\"{height}\" />"));
+        }
         if (container.Kind is not (VisualWidgetKind.Window or VisualWidgetKind.Form or VisualWidgetKind.StackPanel or
             VisualWidgetKind.ConstraintLayout or VisualWidgetKind.Clock) ||
             index < 0 || index > container.Children.Count)
@@ -234,11 +366,16 @@ internal sealed class VisualDesignerLayout
             VisualWidgetKind.TabStrip => "<TabStrip Labels=\"Beležka|Osnutek|Tretji\" Height=\"42\" />",
             VisualWidgetKind.PixelCanvas => "<PixelCanvas Width=\"480\" Height=\"336\" />",
             VisualWidgetKind.InstalledApps => "<InstalledApps Height=\"336\" />",
+            VisualWidgetKind.WifiNetworks => "<WifiNetworks Height=\"204\" />",
+            VisualWidgetKind.BrowserPage => "<BrowserPage Height=\"398\" />",
+            VisualWidgetKind.FileExplorer when container.Kind == VisualWidgetKind.ConstraintLayout =>
+                "<FileExplorer Responsive=\"true\" Width=\"896\" Height=\"446\" WidthMode=\"Match\" HeightMode=\"Match\" " +
+                "LeftTo=\"parent.Left\" RightTo=\"parent.Right\" TopTo=\"parent.Top\" BottomTo=\"parent.Bottom\" />",
             VisualWidgetKind.FileExplorer => "<FileExplorer Height=\"446\" />",
             _ => throw new VisualMarkupException("Tega gradnika ni mogoče dodati v postavitev."),
         };
 
-        if (container.Kind == VisualWidgetKind.ConstraintLayout && kind != VisualWidgetKind.Guideline)
+        if (container.Kind == VisualWidgetKind.ConstraintLayout && kind is not (VisualWidgetKind.Guideline or VisualWidgetKind.FileExplorer))
         {
             int top = Math.Min(1200, 12 + index * 44);
             addition = addition.Insert(addition.Length - 3, FormattableString.Invariant(
@@ -350,10 +487,36 @@ internal sealed class VisualDesignerLayout
     internal static bool CanInsertCalendar(VisualDesignNode container) =>
         container.Kind == VisualWidgetKind.Clock && container.Children.Count == 0;
 
+    internal static bool CanInsertExplorerPart(VisualDesignNode container, VisualWidgetKind kind,
+        VisualExplorerAction action = VisualExplorerAction.None)
+    {
+        if (container.Kind != VisualWidgetKind.FileExplorer || !VisualExplorerParts.IsPart(kind))
+            return false;
+        if (kind != VisualWidgetKind.ExplorerButton)
+            return action == VisualExplorerAction.None && container.Children.All(child => child.Kind != kind);
+        return action == VisualExplorerAction.None ? NextExplorerAction(container) != VisualExplorerAction.None :
+            Enum.IsDefined(action) && container.Children.All(child => child.ExplorerAction != action);
+    }
+
+    private static VisualExplorerAction NextExplorerAction(VisualDesignNode container) =>
+        Enum.GetValues<VisualExplorerAction>().FirstOrDefault(action => action != VisualExplorerAction.None &&
+            container.Children.All(child => child.ExplorerAction != action));
+
+    internal string MoveExplorerPart(int id, int x, int y)
+    {
+        if (!VisualExplorerParts.IsPart(GetNode(id).Kind))
+            throw new VisualMarkupException("Izberi gradnik Datotek za premik.");
+        string updated = UpdateAttribute(id, "X", x.ToString(CultureInfo.InvariantCulture), validate: false);
+        updated = new VisualDesignerLayout(updated, path, markup)
+            .UpdateAttribute(id, "Y", y.ToString(CultureInfo.InvariantCulture), validate: false);
+        _ = VisualMarkup.Parse(updated, path);
+        return updated;
+    }
+
     internal string BindButton(int buttonId, string handler)
     {
         VisualDesignNode button = GetNode(buttonId);
-        if (button.Kind != VisualWidgetKind.Button || !VisualMarkup.IsIdentifier(handler))
+        if (button.Kind != VisualWidgetKind.Button || button.EditorCommand != VisualEditorCommand.None || !VisualMarkup.IsIdentifier(handler))
             throw new VisualMarkupException("Dogodek Click mora poimenovati veljavno funkcijo ArcticC na gumbu.");
 
         return UpdateAttribute(buttonId, "Click", handler);
@@ -369,8 +532,14 @@ internal sealed class VisualDesignerLayout
         {
             VisualWidgetProperty.Text when node.Kind is VisualWidgetKind.Window or VisualWidgetKind.Form => "Title",
             VisualWidgetProperty.Text when node.Kind == VisualWidgetKind.TextBox => "Label",
-            VisualWidgetProperty.Text when node.Kind is VisualWidgetKind.TextBlock or VisualWidgetKind.Button => "Text",
-            VisualWidgetProperty.Placeholder when node.Kind == VisualWidgetKind.TextBox => "Placeholder",
+            VisualWidgetProperty.Text when node.Kind is VisualWidgetKind.TextBlock or VisualWidgetKind.Button or VisualWidgetKind.ExplorerButton => "Text",
+            VisualWidgetProperty.Placeholder when node.Kind is VisualWidgetKind.TextBox or VisualWidgetKind.ExplorerSearch => "Placeholder",
+            VisualWidgetProperty.ExplorerX when VisualExplorerParts.IsPart(node.Kind) => "X",
+            VisualWidgetProperty.ExplorerY when VisualExplorerParts.IsPart(node.Kind) => "Y",
+            VisualWidgetProperty.ExplorerAction when node.Kind == VisualWidgetKind.ExplorerButton => "Action",
+            VisualWidgetProperty.ExplorerResponsive when node.Kind == VisualWidgetKind.FileExplorer => "Responsive",
+            VisualWidgetProperty.ExplorerHorizontalAnchor when VisualExplorerParts.IsPart(node.Kind) => "HorizontalAnchor",
+            VisualWidgetProperty.ExplorerVerticalAnchor when VisualExplorerParts.IsPart(node.Kind) => "VerticalAnchor",
             VisualWidgetProperty.Width => "Width",
             VisualWidgetProperty.Height => "Height",
             VisualWidgetProperty.FontSize => "FontSize",
@@ -381,13 +550,17 @@ internal sealed class VisualDesignerLayout
             VisualWidgetProperty.BackgroundImage or VisualWidgetProperty.WallpaperCanvasWidth or VisualWidgetProperty.WallpaperCanvasHeight or
                 VisualWidgetProperty.WallpaperFit when node is { Id: 0, Kind: VisualWidgetKind.Window, Role: VisualWidgetRole.Desktop } => property.ToString(),
             VisualWidgetProperty.InputForeground when node.Kind == VisualWidgetKind.TextBox => "InputForeground",
-            VisualWidgetProperty.Click when node.Kind == VisualWidgetKind.Button => "Click",
-            VisualWidgetProperty.ButtonImage when node.Kind == VisualWidgetKind.Button => "Image",
+            VisualWidgetProperty.Click when node.Kind == VisualWidgetKind.Button && node.EditorCommand == VisualEditorCommand.None => "Click",
+            VisualWidgetProperty.ButtonImage when node.Kind is VisualWidgetKind.Button or VisualWidgetKind.ExplorerButton => "Image",
+            VisualWidgetProperty.ShowImageCaption when node.Kind == VisualWidgetKind.Button => "ShowImageCaption",
             VisualWidgetProperty.FileDialog when node.Kind == VisualWidgetKind.Button && node.Role == VisualWidgetRole.None &&
                 !node.IsStartMenuLauncher => "FileDialog",
             VisualWidgetProperty.OpenLayout when node.CanOpenLayout => "Open",
+            VisualWidgetProperty.TaskbarAlign when node.IsTaskbarLauncher => "Align",
             VisualWidgetProperty.Orientation when node.Kind == VisualWidgetKind.StackPanel && node.Role == VisualWidgetRole.None => "Orientation",
             VisualWidgetProperty.Multiline when node.Kind == VisualWidgetKind.TextBox => "Multiline",
+            VisualWidgetProperty.Password when node is { Kind: VisualWidgetKind.TextBox, DocumentPath: false, Multiline: false } => "Password",
+            VisualWidgetProperty.ShowLabel when node.Kind == VisualWidgetKind.TextBox => "ShowLabel",
             VisualWidgetProperty.Workspace when node.Id == 0 && node.Kind == VisualWidgetKind.Window &&
                 node.Role == VisualWidgetRole.None => "Workspace",
             VisualWidgetProperty.Terminal when node is { Id: 0, Kind: VisualWidgetKind.Window or VisualWidgetKind.Form,
@@ -414,7 +587,7 @@ internal sealed class VisualDesignerLayout
                 when node.Id == 0 && node.Kind == VisualWidgetKind.Window && node.Role == VisualWidgetRole.None => property.ToString(),
             _ => throw new VisualMarkupException("Izbrani gradnik ne podpira te lastnosti."),
         };
-        if (property == VisualWidgetProperty.Text && value is null)
+        if (property == VisualWidgetProperty.Text && value is null && node.Kind != VisualWidgetKind.ExplorerButton)
             throw new VisualMarkupException("Za besedilo gradnika vnesi vrednost.");
         if (string.IsNullOrWhiteSpace(value) && property is not (VisualWidgetProperty.Text or VisualWidgetProperty.Placeholder))
             value = null;
@@ -449,18 +622,21 @@ internal sealed class VisualDesignerLayout
     internal string UpdateConstraintProperty(int id, string attribute, string? value)
     {
         VisualDesignNode node = GetNode(id);
+        value = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (node.Kind == VisualWidgetKind.FileExplorer && attribute is ("Width" or "Height") && value is (null or "Content" or "Match"))
+            attribute += "Mode";
         bool supportsAttribute = node.Kind switch
         {
             VisualWidgetKind.Guideline => attribute is "LayoutId" or "Orientation" or "GuidePosition",
             VisualWidgetKind.Barrier => attribute is "LayoutId" or "Edge" or "References" or "Margin",
             VisualWidgetKind.Chain => attribute is "Style" or "References" or "Gap" or "Bias",
+            VisualWidgetKind.FileExplorer when attribute is ("WidthMode" or "HeightMode") => true,
             _ => attribute is "LayoutId" or "LeftTo" or "RightTo" or "TopTo" or "BottomTo" or "LeftMargin" or
                 "RightMargin" or "TopMargin" or "BottomMargin" or "HorizontalBias" or "VerticalBias" or "Width" or "Height",
         };
         if (GetParent(id) is not { Kind: VisualWidgetKind.ConstraintLayout } parent || !supportsAttribute)
             throw new VisualMarkupException("Izbrani gradnik ne podpira te omejitve postavitve.");
 
-        value = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         if (attribute == "GuidePosition" && node.ConstraintGuide is { } guide)
             return UpdateGuidePosition(id, guide, value);
         if (attribute != "LayoutId" || node.Constraints?.LayoutId is not { } oldId || value == oldId)

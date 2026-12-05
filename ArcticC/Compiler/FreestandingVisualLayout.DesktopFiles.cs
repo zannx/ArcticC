@@ -4,8 +4,8 @@ internal sealed partial class FreestandingVisualLayout
 {
     private sealed partial class AssemblyOutput
     {
-        private const int DesktopFileWidth = 180;
-        private const int DesktopFileHeight = 48;
+        private const int DesktopFileWidth = 166;
+        private const int DesktopFileHeight = 38;
         private const int DesktopFileBackground = 0x1B3B50;
         private const int DesktopFileSelectedBackground = 0x2F6372;
         private const int DesktopFolderIcon = 0xF5C771;
@@ -96,18 +96,18 @@ internal sealed partial class FreestandingVisualLayout
             Line("    popl %edx");
             Line("    cmpl $1, %edx");
             Line("    jne .Ldesktop_tile_file_icon");
-            int iconHeight = Math.Min(21, height - 6);
+            int iconHeight = Math.Min(17, height - 6);
             int iconY = (height - iconHeight) / 2;
-            DrawRoundedRectangle(11, iconY, 12, 9, DesktopFolderIcon, radius: 2);
-            DrawRoundedRectangle(10, iconY + 5, 25, iconHeight - 5, DesktopFolderIcon, radius: 3);
+            DrawRoundedRectangle(9, iconY, 10, 7, DesktopFolderIcon, radius: 2);
+            DrawRoundedRectangle(8, iconY + 4, 20, iconHeight - 4, DesktopFolderIcon, radius: 3);
             Line("    jmp .Ldesktop_tile_text");
             Line(".Ldesktop_tile_file_icon:");
-            DrawRoundedRectangle(13, iconY, 19, iconHeight, DesktopFileIcon, radius: 3);
-            DrawRectangle(17, iconY + 5, 11, 2, DesktopFileSelectedBackground);
-            DrawRectangle(17, iconY + 9, 8, 2, DesktopFileSelectedBackground);
+            DrawRoundedRectangle(10, iconY, 16, iconHeight, DesktopFileIcon, radius: 3);
+            DrawRectangle(13, iconY + 4, 10, 2, DesktopFileSelectedBackground);
+            DrawRectangle(13, iconY + 8, 7, 2, DesktopFileSelectedBackground);
             Line(".Ldesktop_tile_text:");
             Line("    popl %eax");
-            DrawFileDialogValue("%eax", 43, (height - CellHeight * 2) / 2, ShortcutForeground, (width - 51) / (CellWidth * 2));
+            DrawFileDialogValue("%eax", 34, (height - CellHeight * 2) / 2, ShortcutForeground, (width - 42) / (CellWidth * 2));
             Line("    incl %esi");
             Format($"    cmpl ${grid.Capacity}, %esi");
             Line("    jb .Ldesktop_tile_draw_next");

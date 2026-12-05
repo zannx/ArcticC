@@ -25,7 +25,7 @@ internal enum NativeArchitecture
     X64,
 }
 
-internal static class NativeCompiler
+internal static partial class NativeCompiler
 {
     private const string RuntimeResource = "ArcticC.Compiler.NativeRuntime.c";
     private const string CollectionsResource = "ArcticC.Compiler.NativeCollections.c";
@@ -58,8 +58,16 @@ internal static class NativeCompiler
     private const string FreestandingCommandProcessesResource = "ArcticC.Compiler.FreestandingCommandProcesses.s";
     private const string FreestandingClockResource = "ArcticC.Compiler.FreestandingClock.s";
     private const string FreestandingGraphicsResource = "ArcticC.Compiler.FreestandingGraphics.s";
+    private const string FreestandingDisplayPreferencesResource = "ArcticC.Compiler.FreestandingDisplayPreferences.s";
     private const string FreestandingFontResource = "ArcticC.Compiler.FreestandingFont.s";
     private const string FreestandingTextInputResource = "ArcticC.Compiler.FreestandingTextInput.s";
+    private const string FreestandingNotepadToolsResource = "ArcticC.Compiler.FreestandingNotepadTools.s";
+    private const string FreestandingNotepadMarkdownResource = "ArcticC.Compiler.FreestandingNotepadMarkdown.s";
+    private const string FreestandingNotepadRecentResource = "ArcticC.Compiler.FreestandingNotepadRecent.s";
+    private const string FreestandingNotepadSpellResource = "ArcticC.Compiler.FreestandingNotepadSpell.s";
+    private const string FreestandingNotepadSessionResource = "ArcticC.Compiler.FreestandingNotepadSession.s";
+    private const string SlovenianWordTableResource = "ArcticC.Compiler.SlovenianWords.lex";
+    private const string SlovenianWordTableFile = "notepad-sl.bin";
     private const string FreestandingTerminalResource = "ArcticC.Compiler.FreestandingTerminal.s";
     private const string FreestandingCommandShellResource = "ArcticC.Compiler.FreestandingCommandShell.s";
     private const string FreestandingCommandPipelineResource = "ArcticC.Compiler.FreestandingCommandPipeline.s";
@@ -75,6 +83,8 @@ internal static class NativeCompiler
     private const string FreestandingCommandAssociationsResource = "ArcticC.Compiler.FreestandingCommandAssociations.s";
     private const string FreestandingCommandAttributesResource = "ArcticC.Compiler.FreestandingCommandAttributes.s";
     private const string FreestandingCommandDevicesResource = "ArcticC.Compiler.FreestandingCommandDevices.s";
+    private const string FreestandingCommandNetworkResource = "ArcticC.Compiler.FreestandingCommandNetwork.s";
+    private const string FreestandingWifiResource = "ArcticC.Compiler.FreestandingWifi.s";
     private const string FreestandingCommandVolumesResource = "ArcticC.Compiler.FreestandingCommandVolumes.s";
     private const string FreestandingCommandBootPolicyResource = "ArcticC.Compiler.FreestandingCommandBootPolicy.s";
     private const string FreestandingCommandJobsResource = "ArcticC.Compiler.FreestandingCommandJobs.s";
@@ -188,6 +198,11 @@ internal static class NativeCompiler
             .Any(import => import.Path == FreestandingEmitter.FileSystemLibraryName);
         bool hasFileDialogs = desktop is { HasApplicationFileDialogs: true };
         bool hasDesktopFiles = desktop is { HasDesktopFiles: true };
+        bool hasEditorCommands = desktop is { HasApplicationEditorCommands: true };
+        bool hasFileExplorer = desktop is { HasFileExplorer: true };
+        bool hasNetworkTerminal = layout?.HasTerminal == true;
+        bool hasZoom = layout is not null && usesDisplayLibrary;
+        bool hasFreestandingSupport = hasFileExplorer || hasNetworkTerminal || (freestanding && hardwarePreview) || hasZoom;
         string loweredCode = freestanding
             ? FreestandingEmitter.Emit(program, layout, bootLayout, desktop,
                 debugBuild?.Sources.Select(input => input.Path).ToArray())
@@ -208,7 +223,7 @@ internal static class NativeCompiler
         string? artworkPath = artwork is { } asset ? Path.Combine(workspace, asset.Name) : null;
         FreestandingVisualLayout.DesktopWallpaper? wallpaper = desktop?.WallpaperImage;
         string? wallpaperPath = wallpaper is null ? null : Path.Combine(workspace, FreestandingVisualLayout.DesktopWallpaper.PayloadFile);
-        var applicationIntermediates = new List<string>();
+        var intermediates = new List<string>();
         try
         {
             string gcc = machineOption is null
@@ -217,15 +232,26 @@ internal static class NativeCompiler
 
             string? objcopy = freestanding ? ResolveObjcopy(gcc, workspace, cancellationToken) : null;
             IReadOnlyList<(string Name, string Binary)> applications = processApplications is { Count: > 0 }
-                ? BuildProcessApplications(gcc, objcopy!, workspace, processApplications, applicationIntermediates, cancellationToken)
+                ? BuildProcessApplications(gcc, objcopy!, workspace, processApplications, intermediates, cancellationToken)
                 : [];
+            string? supportAssembly = hasFreestandingSupport
+                ? BuildFreestandingSupport(gcc, workspace, intermediates, hasFileExplorer, hasNetworkTerminal,
+                    hardwarePreview, hasZoom, cancellationToken)
+                : null;
 
             WriteCompilerInput(inputPath, loweredCode, freestanding, features, layout, acknowledgePreviewInput,
                 bootLayout is not null, slovenianKeyboard, usesDisplayLibrary, usesSystemLibrary, usesFileSystemLibrary,
-                layout is { UsesTextInput: true } || desktop is { HasApplicationTextBox: true }, hasFileDialogs, hasDesktopFiles,
+                layout is { UsesTextInput: true } || desktop is { HasApplicationTextBox: true } || hasFileExplorer,
+                hasFileDialogs, hasDesktopFiles,
                 desktop is not null, desktop?.HasDesktopShortcutStorage == true, wallpaper is not null,
-                desktop?.HasPixelCanvas == true, desktop?.HasFileExplorer == true,
-                enablePackageInstall && !hardwarePreview, hardwarePreview, applications);
+                desktop?.HasPixelCanvas == true, hasFileExplorer, hasEditorCommands,
+                enablePackageInstall && !hardwarePreview, hardwarePreview, applications, supportAssembly);
+            if (hasEditorCommands)
+            {
+                using Stream dictionary = OpenBundledResource(SlovenianWordTableResource, "Slovenian word table");
+                using FileStream assetFile = new(Path.Combine(workspace, SlovenianWordTableFile), FileMode.CreateNew);
+                dictionary.CopyTo(assetFile);
+            }
             if (artworkPath is not null && artwork is { } payload)
                 File.WriteAllBytes(artworkPath, payload.Pixels);
             if (wallpaperPath is not null && wallpaper is not null)
@@ -234,7 +260,7 @@ internal static class NativeCompiler
             if (freestanding)
             {
                 BuildFlatImage(gcc, objcopy!, workspace, inputName, BootObject, linkedName, binaryName, 0x100000,
-                    cancellationToken, debugBuild is null ? null : symbolsName, windowsLinkedName);
+                    cancellationToken, debugBuild is null ? null : symbolsName, windowsLinkedName, linkWindows: hasFreestandingSupport);
                 (uint loadAddress, uint entryAddress) = VerifyBootImage(binaryPath, hardwarePreview);
                 if (elfPath is not null)
                     ElfBootImage.Write(binaryPath, elfPath, loadAddress, entryAddress);
@@ -280,8 +306,13 @@ internal static class NativeCompiler
         }
         finally
         {
-            foreach (string file in applicationIntermediates)
+            foreach (string file in intermediates)
                 DeleteTemporaryFile(Path.Combine(workspace, file));
+            if (hasFileExplorer)
+            {
+                DeleteTemporaryDirectory(Path.Combine(workspace, ImageDecoderHeadersDirectory));
+                DeleteTemporaryDirectory(Path.Combine(workspace, ImageDecoderThirdPartyDirectory));
+            }
             DeleteTemporaryFile(inputPath);
             DeleteTemporaryFile(binaryPath);
             if (elfPath is not null)
@@ -296,16 +327,12 @@ internal static class NativeCompiler
                 if (OperatingSystem.IsLinux())
                     DeleteTemporaryFile(Path.Combine(workspace, linkedName));
                 if (symbolPath is not null)
-                {
                     DeleteTemporaryFile(symbolPath);
-                    if (OperatingSystem.IsWindows())
-                        DeleteTemporaryFile(Path.Combine(workspace, windowsLinkedName));
-                }
+                if (OperatingSystem.IsWindows() && (symbolPath is not null || hasFreestandingSupport))
+                    DeleteTemporaryFile(Path.Combine(workspace, windowsLinkedName));
             }
             // GCC may have left other files after a failure. Never delete those recursively.
-            try { Directory.Delete(workspace); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            DeleteTemporaryDirectory(workspace);
         }
     }
 
@@ -332,8 +359,8 @@ internal static class NativeCompiler
         FreestandingVisualLayout? layout, bool acknowledgePreviewInput, bool hasBootLayout, bool slovenianKeyboard,
         bool usesDisplayLibrary, bool usesSystemLibrary, bool usesFileSystemLibrary, bool hasTextInput, bool hasFileDialogs,
         bool hasDesktopFiles, bool hasDesktop, bool hasDesktopShortcutStorage, bool hasDesktopWallpaper, bool hasPixelCanvas,
-        bool hasFileExplorer, bool enablePackageInstall, bool hardwarePreview,
-        IReadOnlyList<(string Name, string Binary)> applications)
+        bool hasFileExplorer, bool hasEditorCommands, bool enablePackageInstall, bool hardwarePreview,
+        IReadOnlyList<(string Name, string Binary)> applications, string? supportAssembly)
     {
         using var output = new StreamWriter(new FileStream(path, FileMode.CreateNew), new UTF8Encoding(false));
         if (freestanding)
@@ -341,7 +368,7 @@ internal static class NativeCompiler
             bool hasTerminal = layout?.HasTerminal == true;
             bool hasStorage = usesFileSystemLibrary || hasFileDialogs || hasDesktopFiles || hasDesktopShortcutStorage ||
                 hasTerminal || hasPixelCanvas || hasFileExplorer;
-            bool hasClock = layout is not null || usesSystemLibrary;
+            bool hasClock = layout is not null || usesSystemLibrary || hasStorage;
             output.WriteLine(".set ARCTICC_BOOT_DRIVER_REGISTRY, 1");
             if (hardwarePreview)
                 output.WriteLine(".set ARCTICC_BOOT_HARDWARE_PREVIEW, 1");
@@ -351,6 +378,7 @@ internal static class NativeCompiler
                 output.WriteLine(".set ARCTICC_BOOT_DRIVER_CLOCK, 1");
             if (hasTerminal)
             {
+                output.WriteLine(".set ARCTICC_BOOT_TERMINAL, 1");
                 output.WriteLine(".set ARCTICC_BOOT_PROCESSES, 1");
                 if (enablePackageInstall)
                     output.WriteLine(".set ARCTICC_BOOT_PACKAGE_INSTALL, 1");
@@ -375,7 +403,10 @@ internal static class NativeCompiler
                 if (hasDesktopWallpaper)
                     output.WriteLine(".set ARCTICC_BOOT_DESKTOP_WALLPAPER, 1");
                 if (usesDisplayLibrary)
+                {
                     output.WriteLine(".set ARCTICC_BOOT_DISPLAY_LIBRARY, 1");
+                    output.WriteLine(".set ARCTICC_BOOT_ZOOM, 1");
+                }
                 if (acknowledgePreviewInput)
                     output.WriteLine(".set ARCTICC_BOOT_INPUT_ACK, 1");
                 else
@@ -388,6 +419,12 @@ internal static class NativeCompiler
                     output.WriteLine(".set ARCTICC_BOOT_SPLASH, 1");
                 if (slovenianKeyboard)
                     output.WriteLine(".set ARCTICC_BOOT_KEYBOARD_SL, 1");
+                if (hasEditorCommands)
+                    output.WriteLine(".set ARCTICC_BOOT_NOTEPAD, 1");
+                if (hasFileExplorer)
+                    output.WriteLine(".set ARCTICC_BOOT_EXPLORER, 1");
+                if (hasEditorCommands || hasFileExplorer)
+                    output.WriteLine(".set ARCTICC_BOOT_GUI_CONTROL_KEYS, 1");
                 output.WriteLine(FormattableString.Invariant($".set GUI_WIDTH, {FreestandingVisualLayout.ScreenWidth}"));
                 output.WriteLine(FormattableString.Invariant($".set GUI_HEIGHT, {FreestandingVisualLayout.ScreenHeight}"));
             }
@@ -417,12 +454,24 @@ internal static class NativeCompiler
             if (layout is not null)
             {
                 WriteBundledSource(output, FreestandingGraphicsResource, "freestanding graphics runtime");
+                if (usesDisplayLibrary)
+                    WriteBundledSource(output, FreestandingDisplayPreferencesResource, "freestanding display preferences");
                 WriteBundledSource(output, FreestandingFontResource, "freestanding font coverage");
                 if (hasPixelCanvas)
                     WriteBundledSource(output, FreestandingPixelToolsResource, "freestanding drawing tools");
             }
             if (hasTextInput)
                 WriteBundledSource(output, FreestandingTextInputResource, "freestanding text input runtime");
+            if (hasEditorCommands)
+            {
+                if (hasClock)
+                    output.WriteLine(".set ARCTICC_BOOT_NOTEPAD_RTC, 1");
+                WriteBundledSource(output, FreestandingNotepadToolsResource, "freestanding document commands");
+                WriteBundledSource(output, FreestandingNotepadMarkdownResource, "freestanding Markdown commands");
+                WriteBundledSource(output, FreestandingNotepadRecentResource, "freestanding recent documents");
+                WriteBundledSource(output, FreestandingNotepadSpellResource, "freestanding Slovenian spell checker");
+                WriteBundledSource(output, FreestandingNotepadSessionResource, "freestanding document recovery");
+            }
             if (hasTerminal)
             {
                 output.WriteLine(".set ARCTICC_BOOT_CMD_EXTRAS, 1");
@@ -437,6 +486,7 @@ internal static class NativeCompiler
                 output.WriteLine(".set ARCTICC_BOOT_ASSOCIATIONS, 1");
                 output.WriteLine(".set ARCTICC_BOOT_ATTRIBUTES, 1");
                 output.WriteLine(".set ARCTICC_BOOT_DEVICES, 1");
+                output.WriteLine(".set ARCTICC_BOOT_COMMAND_NETWORK, 1");
                 output.WriteLine(".set ARCTICC_BOOT_JOBS, 1");
                 output.WriteLine(".set ARCTICC_BOOT_MANAGEMENT, 1");
                 output.WriteLine(".set ARCTICC_BOOT_OPENFILES, 1");
@@ -457,6 +507,8 @@ internal static class NativeCompiler
                 WriteBundledSource(output, FreestandingCommandAssociationsResource, "freestanding file associations");
                 WriteBundledSource(output, FreestandingCommandAttributesResource, "freestanding attributes and file system queries");
                 WriteBundledSource(output, FreestandingCommandDevicesResource, "freestanding device and print commands");
+                WriteBundledSource(output, FreestandingCommandNetworkResource, "freestanding PCI and network commands");
+                WriteBundledSource(output, FreestandingWifiResource, "freestanding Wi-Fi application calls");
                 WriteBundledSource(output, FreestandingProcessResource, "freestanding process isolation");
                 WriteBundledSource(output, FreestandingProcessWindowsResource, "freestanding user window state");
                 WriteBundledSource(output, FreestandingProcessWindowViewResource, "freestanding user window compositor");
@@ -511,16 +563,22 @@ internal static class NativeCompiler
                 WriteBundledSource(output, StandardTimeCryptoResource, "native time and cryptography");
         }
 
-        output.Write(code);
+        if (supportAssembly is null)
+            output.Write(code);
+        else
+            WriteKernelWithSupport(output, code, supportAssembly);
     }
 
     private static void WriteBundledSource(StreamWriter output, string resourceName, string description)
     {
-        using Stream resource = typeof(NativeCompiler).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new NativeCompilationException($"The bundled {description} is missing.");
+        using Stream resource = OpenBundledResource(resourceName, description);
         using var source = new StreamReader(resource, Encoding.UTF8);
         output.WriteLine(source.ReadToEnd());
     }
+
+    private static Stream OpenBundledResource(string name, string description) =>
+        typeof(NativeCompiler).Assembly.GetManifestResourceStream(name)
+            ?? throw new NativeCompilationException($"The bundled {description} is missing.");
 
     private static string ResolveObjcopy(string gcc, string workspace, CancellationToken cancellationToken) =>
         ResolveBinutil(gcc, workspace, "objcopy", cancellationToken);
@@ -541,7 +599,7 @@ internal static class NativeCompiler
 
     private static void BuildFlatImage(string gcc, string objcopy, string workspace, string inputName, string objectName,
         string elfName, string outputName, int loadAddress, CancellationToken cancellationToken,
-        string? symbolsName = null, string? windowsLinkedName = null)
+        string? symbolsName = null, string? windowsLinkedName = null, bool linkWindows = false)
     {
         RunTool(gcc, workspace, "GCC", cancellationToken, "-m32", "-x", "assembler", "-c", inputName, "-o", objectName);
         string linkedImage = objectName;
@@ -552,9 +610,9 @@ internal static class NativeCompiler
             RunTool(gcc, workspace, "GCC", cancellationToken, "-m32", "-nostdlib", "-no-pie",
                 FormattableString.Invariant($"-Wl,--build-id=none,-Ttext=0x{loadAddress:x},-e,entry"), objectName, "-o", linkedImage);
         }
-        else if (symbolsName is not null)
+        else if (symbolsName is not null || linkWindows)
         {
-            // MinGW COFF relocations in DWARF must be resolved at the kernel's loaded address.
+            // Resolve MinGW COFF relocations at the kernel's load address.
             linkedImage = windowsLinkedName!;
             string linker = ResolveBinutil(gcc, workspace, "ld", cancellationToken);
             RunTool(linker, workspace, "GNU ld", cancellationToken, "-mi386pe", "--image-base", "0", "-Ttext",
@@ -988,6 +1046,13 @@ internal static class NativeCompiler
     private static void DeleteTemporaryFile(string path)
     {
         try { File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void DeleteTemporaryDirectory(string path)
+    {
+        try { Directory.Delete(path); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }

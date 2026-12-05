@@ -179,7 +179,7 @@ internal static class FreestandingScenarioRunner
             foreach (ScenarioInput input in item.Inputs)
             {
                 if (input is ClickInput click)
-                    await guest.ClickAsync(click.X, click.Y, deadline.Token).ConfigureAwait(false);
+                    await guest.ClickAsync(click.X, click.Y, deadline.Token, rightButton: click.RightButton).ConfigureAwait(false);
                 else if (input is KeyInput keys)
                 {
                     foreach (string key in keys.Keys)
@@ -400,24 +400,23 @@ internal static class FreestandingScenarioRunner
         int count = 0;
         foreach (JsonElement input in ReadArray(list, "inputs", MaximumInputs, allowEmpty: true))
         {
-            CheckObject(input, "click", "keys");
-            bool click = input.TryGetProperty("click", out JsonElement coordinates);
-            bool keys = input.TryGetProperty("keys", out JsonElement keyList);
-            if (click == keys)
-                throw Invalid("Each input must contain exactly one of click or keys.");
-            if (click)
+            CheckObject(input, "click", "rightClick", "keys");
+            if (input.EnumerateObject().Count() != 1)
+                throw Invalid("Each input must contain exactly one of click, rightClick or keys.");
+            bool rightButton = input.TryGetProperty("rightClick", out JsonElement coordinates);
+            if (rightButton || input.TryGetProperty("click", out coordinates))
             {
                 if (coordinates.ValueKind != JsonValueKind.Array || coordinates.GetArrayLength() != 2 ||
                     !TryReadCoordinate(coordinates[0], FreestandingVisualLayout.ScreenWidth, out int x) ||
                     !TryReadCoordinate(coordinates[1], FreestandingVisualLayout.ScreenHeight, out int y))
-                    throw Invalid("click must contain a pair of integer coordinates inside the guest framebuffer.");
-                inputs.Add(new ClickInput(x, y));
+                    throw Invalid($"{(rightButton ? "rightClick" : "click")} must contain a pair of integer coordinates inside the guest framebuffer.");
+                inputs.Add(new ClickInput(x, y, rightButton));
                 count++;
             }
             else
             {
                 var values = new List<string>();
-                foreach (JsonElement key in ReadArray(keyList, "keys", MaximumInputs, allowEmpty: false))
+                foreach (JsonElement key in ReadArray(Required(input, "keys"), "keys", MaximumInputs, allowEmpty: false))
                 {
                     string value = ReadText(key, "keys", 16);
                     if (!FreestandingQemuSession.IsSupportedKey(value))
@@ -484,7 +483,7 @@ internal static class FreestandingScenarioRunner
     private sealed record ScenarioCase(string Name, bool RestartBefore, IReadOnlyList<ScenarioInput> Inputs,
         IReadOnlyList<string> ExpectedLines, bool Screenshot);
     private abstract record ScenarioInput;
-    private sealed record ClickInput(int X, int Y) : ScenarioInput;
+    private sealed record ClickInput(int X, int Y, bool RightButton) : ScenarioInput;
     private sealed record KeyInput(IReadOnlyList<string> Keys) : ScenarioInput;
 
     private sealed class BootCapture(int index, DirectoryInfo workspace)

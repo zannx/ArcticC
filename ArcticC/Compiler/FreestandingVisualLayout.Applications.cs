@@ -111,13 +111,17 @@ internal sealed partial class FreestandingVisualLayout
 
     private sealed record ApplicationScreen(string Route, Widget Window, bool HasTextBox);
 
-    private sealed partial class ApplicationView(int id, ApplicationScreen screen, Bounds bounds)
+    private sealed partial class ApplicationView(int id, ApplicationScreen screen, Bounds bounds, int editorWindowOrdinal = 0)
     {
         internal int Id { get; } = id;
         internal ApplicationScreen Screen { get; } = screen;
         internal IReadOnlyList<string> Tabs { get; } = FindTabLabels(screen.Window);
         internal string? ManagedSaveDocument { get; } = FindManagedSaveDocument(screen.Window);
         internal bool HasFileDialogs { get; } = ContainsFileDialog(screen.Window);
+        internal bool HasEditorCommands { get; } = ContainsEditorCommands(screen.Window);
+        internal int EditorWindowOrdinal { get; } = editorWindowOrdinal;
+        internal int EditorWindowCount => Screen.Window.Design?.EditorWindows ?? 1;
+        internal bool IsEditorWindowClone => EditorWindowOrdinal != 0;
         internal Bounds Bounds { get; } = bounds;
         internal bool IsWorkspace => Screen.Window.Design?.Workspace == true;
         internal bool IsManagedWindow => IsForm && !IsWorkspace;
@@ -127,10 +131,16 @@ internal sealed partial class FreestandingVisualLayout
         internal List<Bounds> BoundCaptions { get; } = [];
         internal List<ConstraintCaption> ConstraintCaptions { get; } = [];
         internal bool HasResponsiveContent => Screen.Window.Children is [{ Constraints: not null }];
+        internal bool HasResponsiveExplorer => Screen.Window.Children is [{ Constraints: not null } panel] &&
+            panel.Children.Any(child => child.Design is { Kind: VisualWidgetKind.FileExplorer, ExplorerResponsive: true });
         internal FieldPlacement? InputField { get; set; }
         internal (Bounds Bounds, bool ReadOnly)? PixelCanvas { get; set; }
         internal Bounds? InstalledAppsBounds { get; set; }
-        internal Bounds? FileExplorerBounds { get; set; }
+        internal Bounds? WifiNetworksBounds { get; set; }
+        internal Bounds? BrowserPageBounds { get; set; }
+        internal FileExplorerGeometry? FileExplorerLayout { get; set; }
+        internal Bounds? FileExplorerBounds => FileExplorerLayout?.Frame;
+        internal Bounds? FileExplorerSearchBounds { get; set; }
         internal string PaintPointLabel => Label("paint_point", Id);
         internal string OpenLabel { get; } = Label("open", id);
         internal string NavigateLabel { get; } = Label("navigate", id);
@@ -165,10 +175,11 @@ internal sealed partial class FreestandingVisualLayout
         private int applicationTaskbarHeight;
         private ApplicationView? drawingApplication;
         private string? terminalLaunchRoute;
-        private bool HasApplicationTextInput => applicationViews.Any(view => view.Screen.HasTextBox);
+        private bool HasApplicationTextInput => applicationViews.Any(view =>
+            view.Screen.HasTextBox || view.FileExplorerSearchBounds is not null);
 
         private ApplicationView? FindBuiltInView(string fileName) =>
-            FindBuiltInApplication(applicationViews, fileName, view => view.Screen.Route);
+            FindBuiltInApplication(applicationViews.Where(view => !view.IsEditorWindowClone), fileName, view => view.Screen.Route);
         private bool HasManagedWindows => applicationViews.Any(view => view.IsManagedWindow);
 
         private void PrepareApplicationViews(IReadOnlyList<ApplicationScreen> applications, Bounds mainWindow, int taskbarY)
@@ -199,6 +210,7 @@ internal sealed partial class FreestandingVisualLayout
                 right = Math.Max(right, bounds.X + bounds.Width);
                 bottom = Math.Max(bottom, bounds.Y + bounds.Height);
             }
+            PrepareEditorWindowClones();
             applicationWorkspace = new Bounds(left, top, right - left, bottom - top);
         }
 
@@ -263,6 +275,7 @@ internal sealed partial class FreestandingVisualLayout
                         Format($"    cmpl $0, {Address("boot_file_picker_mode")}");
                         Format($"    jne {picker}");
                         DrawManagedTabModal(view);
+                        DrawEditorOverlays(view);
                         Format($"    jmp {done}");
                         Line($"{picker}:");
                         DrawFileDialog(view);
@@ -337,6 +350,8 @@ internal sealed partial class FreestandingVisualLayout
                 else if (view.InputField is { } field)
                     EmitEditFieldHitTest(field.Bounds, view.FieldHitLabel, view.RedrawFieldLabel, view.Anchor);
                 EmitInstalledAppsInput(view);
+                EmitWifiNetworksInput(view);
+                EmitBrowserInput(view);
                 EmitFileExplorerInput(view);
                 EmitPixelCanvasHit(view);
                 foreach ((ButtonTarget button, int index) in ButtonHitOrder(view.Buttons).Select((button, index) => (button, index)))
@@ -354,6 +369,11 @@ internal sealed partial class FreestandingVisualLayout
 
         private void EmitApplicationSubmit(ApplicationView view, ButtonTarget button)
         {
+            if (button.EditorCommand != VisualEditorCommand.None)
+            {
+                RunEditorCommand(view, button.EditorCommand, "boot_view_press_complete");
+                return;
+            }
             if (button.OpenLayout is { } route)
             {
                 EmitOpenApplicationRoute(route, nested: true);
@@ -373,20 +393,20 @@ internal sealed partial class FreestandingVisualLayout
 
             (string handler, int arity) = handlerLabel(button.Handler!, view.HasDocumentTabs);
             string valueTag = view.Screen.HasTextBox ? "BOOT_TEXT" : "BOOT_INT";
+            bool password = view.InputField?.Field.Password == true;
             if (view.HasDocumentTabs)
                 EmitTabbedSubmit(view, handler, arity);
             else
             {
                 if (view.Screen.HasTextBox)
-                {
-                    Line("    call boot_gui_edit_submit");
-                    Line("    pushl %eax");
-                }
+                    EmitSubmitInputArgument(password);
                 else
                     Format($"    pushl {Address(view.CounterLabel)}");
                 Format($"    pushl ${valueTag}");
                 Format($"    call {handler}");
                 Line("    addl $8, %esp");
+                if (password)
+                    EmitPasswordSubmitCleanup(view.RedrawFieldLabel);
             }
             if (button.ResultTargetInput)
             {
@@ -427,10 +447,8 @@ internal sealed partial class FreestandingVisualLayout
             Serial("boot_application_result_text", ApplicationResultMessage);
             if (view.Screen.HasTextBox)
             {
-                Format($"    movl ${Address("boot_gui_edit_result")}, %esi");
-                Line("    movl (%esi), %ecx");
-                Line("    addl $4, %esi");
-                Line("    call boot_write_bytes");
+                if (!password)
+                    EmitSerialEditResult();
             }
             else
             {
@@ -453,12 +471,15 @@ internal sealed partial class FreestandingVisualLayout
 
                 Format($"    cmpl ${view.Id}, {Address("boot_application_active")}");
                 Format($"    jne {view.NextKeyLabel}");
+                EmitBrowserKeys(view);
+                EmitEditorShortcuts(view);
                 if (view.HasDocumentTabs)
                     EmitTabbedPathKeys(view);
                 bool clearFeedback = view.HasDocumentTabs && HasDocumentFeedback(view);
                 bool trackEdit = clearFeedback || view.HasManagedTabs;
+                string revision = field.Field.Multiline ? "boot_gui_document_revision" : "boot_gui_edit_input";
                 if (trackEdit)
-                    Format($"    pushl {Address("boot_gui_edit_input")}");
+                    Format($"    pushl {Address(revision)}");
                 Line("    movl %edx, %eax");
                 Line(field.Field.Multiline ? "    call boot_gui_edit_key_multiline" : "    call boot_gui_edit_key");
                 if (trackEdit)
@@ -468,16 +489,16 @@ internal sealed partial class FreestandingVisualLayout
                 if (trackEdit)
                 {
                     string redraw = TabControlLabel(view, 0, "redraw_after_document_key");
-                    Format($"    cmpl {Address("boot_gui_edit_input")}, %ecx");
+                    Format($"    cmpl {Address(revision)}, %ecx");
                     Format($"    je {redraw}");
-                    // Insertions and deletions change byte length. Moving the cursor preserves feedback.
+                    // The document revision includes edits that retain its byte length.
                     if (view.HasManagedTabs)
                         Format($"    call {view.ManagedMarkDirtyLabel}");
                     if (clearFeedback)
                         EmitClearDocumentFeedback(view);
                     Line($"{redraw}:");
                 }
-                Format($"    call {view.RedrawFieldLabel}");
+                EmitEditorDocumentRedraw(view, field);
                 Line("    jmp boot_view_key_complete");
                 Format($"{view.NextKeyLabel}:");
             }
@@ -519,7 +540,19 @@ internal sealed partial class FreestandingVisualLayout
                     Format($"    movl ${view.Id}, %eax");
                     Line("    call boot_app_window_is_open");
                     Line("    testl %eax, %eax");
-                    Format($"    jnz {view.NavigateLabel}_restore");
+                    if (view.WifiNetworksBounds is null)
+                        Format($"    jnz {view.NavigateLabel}_restore");
+                    else
+                    {
+                        string scan = $"{view.NavigateLabel}_wifi_scan";
+                        Format($"    jz {scan}");
+                        // The terminal can enable the radio while this window is in the background.
+                        // Keep a populated list so returning to the window preserves its selection.
+                        Line("    call boot_wifi_count");
+                        Line("    testl %eax, %eax");
+                        Format($"    jnz {view.NavigateLabel}_restore");
+                        Format($"{scan}:");
+                    }
                 }
                 if (view.FileExplorerBounds is not null)
                 {
@@ -529,8 +562,9 @@ internal sealed partial class FreestandingVisualLayout
                         Format($"    cmpl $0, {Address(view.FormMinimizedLabel)}");
                         Format($"    jne {ready}");
                     }
+                    if (view.FileExplorerSearchBounds is not null)
+                        EmitExplorerSearchBlur();
                     Line("    call boot_file_explorer_reset");
-                    Format($"    movl $0, {Address(ExplorerOpenError)}");
                     Format($"    movl $0, {Address("boot_file_explorer_reported_path")}");
                     Line("    call boot_file_explorer_report_directory");
                     if (view.IsForm)
@@ -538,8 +572,11 @@ internal sealed partial class FreestandingVisualLayout
                 }
                 if (view.InstalledAppsBounds is not null)
                     Line("    call boot_installed_apps_view_reset");
+                if (view.WifiNetworksBounds is not null)
+                    Line("    call boot_wifi_scan");
                 if (view.IsManagedWindow)
                     Format($"{view.NavigateLabel}_restore:");
+                EmitBrowserControlReport(view);
                 EmitApplicationFormOpening(view);
                 Format($"{view.TaskbarResumeLabel}:");
                 if (hasTerminal)
@@ -603,7 +640,10 @@ internal sealed partial class FreestandingVisualLayout
                     EmitFileDialogActions(view);
                     EmitDocumentFileDialogActions(view);
                 }
+                if (view.HasEditorCommands)
+                    EmitEditorCommandDispatch(view);
                 EmitFileExplorerActions(view);
+                EmitBrowserActions(view);
             }
 
             Line("boot_application_invalid_result:");
@@ -619,7 +659,17 @@ internal sealed partial class FreestandingVisualLayout
             Line("boot_application_close:");
             Format($"    cmpl $0, {Address("boot_application_active")}");
             Line("    je boot_application_close_done");
+            ResetActiveEditorOverlays();
             EmitClosingApplicationForm();
+            foreach (ApplicationView view in applicationViews.Where(view => view.InputField?.Field.Password == true))
+            {
+                string next = $"boot_application_skip_reset_password_{view.Id}";
+                Format($"    cmpl ${view.Id}, {Address("boot_application_active")}");
+                Format($"    jne {next}");
+                Format($"    movl ${Address(view.EditStateLabel)}, %eax");
+                Line("    call boot_gui_edit_reset_context");
+                Format($"{next}:");
+            }
             if (HasManagedWindows)
             {
                 Format($"    movl {Address("boot_application_active")}, %eax");

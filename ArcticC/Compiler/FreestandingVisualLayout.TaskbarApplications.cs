@@ -7,44 +7,58 @@ internal sealed partial class FreestandingVisualLayout
         private const string TaskbarTerminalFallbackRoute = "layout.arcticui";
         private const string TaskbarRunningCount = "boot_taskbar_running_count";
         private const string TaskbarRunningRoutes = "boot_taskbar_running_routes";
-        private const int TaskbarTileWidth = 44;
-        private const int TaskbarTileHeight = 40;
-        private const int TaskbarTileGap = 8;
+        private const int TaskbarTileWidth = 36;
+        private const int TaskbarTileHeight = 30;
+        private const int TaskbarTileGap = 6;
         private const int TaskbarTilePitch = TaskbarTileWidth + TaskbarTileGap;
         private const int TaskbarIdleTile = 0x1B3145;
         private const int TaskbarOpenTile = 0x233F53;
         private const int TaskbarActiveTile = 0x335C70;
         private const int TaskbarOpenMarker = 0x89A4BF;
         private const int TaskbarActiveMarker = 0x77E0CD;
-        private readonly List<(TaskbarRoute Route, Bounds Bounds)> taskbarPinned = [];
+        private readonly List<(TaskbarRoute Route, Bounds Bounds, ScreenAnchor Anchor)> taskbarPinned = [];
         private readonly List<TaskbarRoute> taskbarRunning = [];
         private Bounds? taskbarRunningBounds;
         private Bounds? TaskbarApplicationBounds { get; set; }
         private int taskbarRunningCapacity;
 
-        private sealed record TaskbarRoute(string Path, int Id, string Title, WidgetImage Artwork);
+        private sealed record TaskbarRoute(string Path, int Id, string Title, WidgetImage Artwork,
+            int EditorWindowNumber = 0, bool HasWifiNetworks = false);
 
         private static string TaskbarKey(TaskbarRoute route) => route.Id < 0 ? "terminal" :
             route.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        private void DrawTaskbarPinned(Widget widget, Bounds bounds)
+        private void DrawTaskbarPinned(Widget widget, Bounds bounds, ScreenAnchor anchor = ScreenAnchor.BottomLeft)
         {
             if (widget.OpenLayout is not { } path || taskbarPinned.Any(entry => ApplicationPathComparer.Equals(entry.Route.Path, path)))
                 return;
 
             TaskbarRoute route = ReadTaskbarRoute(path, contextDesktop?.StartMenu, widget);
-            taskbarPinned.Add((route, bounds));
-            IncludeTaskbarApplicationBounds(bounds);
+            taskbarPinned.Add((route, bounds, anchor));
+            if (anchor == ScreenAnchor.BottomLeft)
+                IncludeTaskbarApplicationBounds(bounds);
             Format($"    movl ${route.Id}, %eax");
             Line("    call boot_taskbar_route_state");
             int idle = widget.Design?.Background is not null ? widget.Background ?? TaskbarIdleTile : TaskbarIdleTile;
             DrawTaskbarTile(route, bounds, "pinned", idle);
-            iconHints.Add(new IconHint(bounds, route.Title, ScreenAnchor.BottomLeft, HintScope.Desk));
+            iconHints.Add(new IconHint(bounds, route.Title, anchor, HintScope.Desk));
         }
 
         private void DrawTaskbarRunning(DesktopScene desktop, int left, int right, int y, int height)
         {
-            var routes = applicationViews.Select(view => view.Screen.Route).ToList();
+            foreach (ApplicationView view in applicationViews.Where(candidate => candidate.IsEditorWindowClone))
+            {
+                string path = view.Screen.Route;
+                TaskbarRoute primary = taskbarPinned.Select(entry => entry.Route)
+                    .FirstOrDefault(route => ApplicationPathComparer.Equals(route.Path, path)) ?? ReadTaskbarRoute(path, desktop.StartMenu);
+                taskbarRunning.Add(primary with
+                {
+                    Id = view.Id,
+                    Title = view.Screen.Window.Caption?.Prefix ?? primary.Title,
+                    EditorWindowNumber = view.EditorWindowOrdinal + 1,
+                });
+            }
+            var routes = applicationViews.Where(view => !view.IsEditorWindowClone).Select(view => view.Screen.Route).ToList();
             if (hasTerminal)
                 routes.Add(terminalLaunchRoute ?? TaskbarTerminalFallbackRoute);
             taskbarRunning.AddRange(routes.Where(route => !taskbarPinned.Any(entry => ApplicationPathComparer.Equals(entry.Route.Path, route)))
@@ -119,7 +133,8 @@ internal sealed partial class FreestandingVisualLayout
             WidgetImage artwork = pin?.TaskbarImage ?? launcher?.TaskbarImage ??
                 pin?.ShortcutImage ?? pin?.Image ?? launcher?.ShortcutImage ?? launcher?.Image ??
                 GetBuiltInIcon(terminal ? "terminal" : "apps");
-            return new TaskbarRoute(path, terminal ? -1 : application!.Id, title, artwork);
+            return new TaskbarRoute(path, terminal ? -1 : application!.Id, title, artwork,
+                HasWifiNetworks: application?.WifiNetworksBounds is not null);
 
             Widget? FindLauncher(Widget? widget)
             {
@@ -143,6 +158,26 @@ internal sealed partial class FreestandingVisualLayout
             string open = prefix + "_open";
             string paint = prefix + "_paint";
             string image = prefix + "_image";
+            string done = prefix + "_done";
+            int iconHeight = Math.Max(1, bounds.Height - 8);
+            int size = Math.Max(1, Math.Min(TaskbarIconSize, Math.Min(bounds.Width - 6, iconHeight)));
+            WidgetImage artwork = FitShortcutImage(route.Artwork, size);
+
+            if (route.HasWifiNetworks)
+            {
+                string available = prefix + "_wifi_available";
+                Line("    pushl %eax");
+                Line("    call boot_wifi_available");
+                Line("    testl %eax, %eax");
+                Line("    popl %eax");
+                Format($"    jnz {available}");
+                DrawRoundedRectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height, idle, 7);
+                DrawWidgetImage(artwork, bounds.X, bounds.Y + 1, bounds.Width, iconHeight);
+                DrawWifiUnavailableBadge(bounds);
+                Format($"    jmp {done}");
+                Format($"{available}:");
+            }
+
             Line("    pushl %eax");
             Format($"    movl ${TaskbarActiveTile}, %ecx");
             Line("    cmpl $1, %eax");
@@ -152,27 +187,44 @@ internal sealed partial class FreestandingVisualLayout
             Format($"    je {paint}");
             Format($"    movl ${idle}, %ecx");
             Format($"{paint}:");
-            DrawRoundedRectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height, "%ecx", 8);
+            DrawRoundedRectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height, "%ecx", 7);
             Line("    popl %eax");
             Line("    cmpl $1, %eax");
             Format($"    jne {open}");
-            DrawMarker(24, TaskbarActiveMarker);
+            DrawMarker(18, TaskbarActiveMarker);
             Format($"    jmp {image}");
             Format($"{open}:");
             Line("    cmpl $2, %eax");
             Format($"    jne {image}");
-            DrawMarker(9, TaskbarOpenMarker);
+            DrawMarker(8, TaskbarOpenMarker);
             Format($"{image}:");
 
-            int iconHeight = Math.Max(1, bounds.Height - 8);
-            int size = Math.Max(1, Math.Min(TaskbarIconSize, Math.Min(bounds.Width - 6, iconHeight)));
-            DrawWidgetImage(FitShortcutImage(route.Artwork, size), bounds.X, bounds.Y + 1, bounds.Width, iconHeight);
+            DrawWidgetImage(artwork, bounds.X, bounds.Y + 1, bounds.Width, iconHeight);
+            if (route.EditorWindowNumber > 0)
+            {
+                int badgeX = bounds.X + bounds.Width - 14;
+                DrawRoundedRectangle(badgeX, bounds.Y + 2, 12, 12, 0x20394C, radius: 3);
+                DrawText(route.EditorWindowNumber.ToString(System.Globalization.CultureInfo.InvariantCulture), bounds.Y + 4,
+                    0xF2F8FC, 1, FormattableString.Invariant($"${badgeX + 3}"));
+            }
+            if (route.HasWifiNetworks)
+                Format($"{done}:");
 
             void DrawMarker(int preferredWidth, int color)
             {
                 int width = Math.Max(1, Math.Min(preferredWidth, bounds.Width - 6));
                 DrawRoundedRectangle(bounds.X + (bounds.Width - width) / 2, bounds.Y + bounds.Height - 5, width, 3, color, 1);
             }
+        }
+
+        private void DrawWifiUnavailableBadge(Bounds tile)
+        {
+            const int size = 16;
+            const int inset = 2;
+            int x = tile.X + tile.Width - size - inset;
+            int y = tile.Y + tile.Height - size - inset;
+            DrawRoundedRectangle(x, y, size, size, 0x503347, radius: 4);
+            DrawWidgetImage(GetBuiltInIcon("action-cancel", 0xFFA9A4, size), x, y, size, size);
         }
 
         private void IncludeTaskbarApplicationBounds(Bounds next)
@@ -191,11 +243,11 @@ internal sealed partial class FreestandingVisualLayout
 
         private void EmitTaskbarApplicationHitTests()
         {
-            foreach ((TaskbarRoute route, Bounds bounds) in taskbarPinned)
+            foreach ((TaskbarRoute route, Bounds bounds, ScreenAnchor anchor) in taskbarPinned)
             {
                 string next = $"boot_taskbar_pinned_{TaskbarKey(route)}_hit_next";
-                EmitHitTest(bounds, next, ScreenAnchor.BottomLeft);
-                EmitTaskbarActivate(route.Path);
+                EmitHitTest(bounds, next, anchor);
+                EmitTaskbarActivate(route.Path, route.Id);
                 Line("    jmp boot_view_press_complete");
                 Format($"{next}:");
             }
@@ -208,7 +260,7 @@ internal sealed partial class FreestandingVisualLayout
                 string next = $"boot_taskbar_running_{TaskbarKey(route)}_hit_next";
                 Format($"    cmpl ${route.Id}, %ecx");
                 Format($"    jne {next}");
-                EmitTaskbarActivate(route.Path);
+                EmitTaskbarActivate(route.Path, route.Id);
                 Line("    jmp boot_view_press_complete");
                 Format($"{next}:");
             }
@@ -234,9 +286,13 @@ internal sealed partial class FreestandingVisualLayout
 
         private void EmitTaskbarApplicationUpdate()
         {
-            if (TaskbarApplicationBounds is not { } bounds)
+            var rightPins = taskbarPinned.Where(entry => entry.Anchor == ScreenAnchor.BottomRight).ToArray();
+            if (TaskbarApplicationBounds is null && rightPins.Length == 0)
                 return;
-            EmitRegionUpdate(bounds, anchor: ScreenAnchor.BottomLeft);
+            if (TaskbarApplicationBounds is { } bounds)
+                EmitRegionUpdate(bounds, anchor: ScreenAnchor.BottomLeft);
+            foreach (var pin in rightPins)
+                EmitRegionUpdate(pin.Bounds, anchor: pin.Anchor);
             Line("    call boot_view_move_cursor");
         }
 

@@ -12,9 +12,183 @@
 .set BINARY_BANK, -40
 .set BINARY_LBA, -44
 .set BINARY_CRC, -48
+.set PPM_WIDTH, -16
+.set PPM_HEIGHT, -20
+.set PPM_MAX_SAMPLE, -24
+.set PPM_RASTER, -28
 
 .globl boot_fs_read_binary
 .globl boot_fs_write_binary
+.globl boot_ppm_decode_rgb8
+
+# ESI/ECX is a mutable bounded P6 file buffer. Return normalized RGB bytes in
+# ESI and width/height in EAX/EDX, or both dimensions zero. A sequence uses
+# its first image. Normalize samples in place, including big-endian 16-bit.
+boot_ppm_decode_rgb8:
+    fs_frame 16
+    cmpl $9, %ecx
+    jb .Lppm_invalid
+    cmpl $FS_BINARY_MAX, %ecx
+    ja .Lppm_invalid
+    cmpw $0x3650, (%esi)
+    jne .Lppm_invalid
+    leal (%esi,%ecx), %edi
+    addl $2, %esi
+    movb (%esi), %al
+    call .Lppm_is_space
+    jnc .Lppm_invalid
+    call .Lppm_number
+    testl %eax, %eax
+    jz .Lppm_invalid
+    cmpl $FS_BINARY_MAX, %eax
+    ja .Lppm_invalid
+    movl %eax, PPM_WIDTH(%ebp)
+    call .Lppm_number
+    testl %eax, %eax
+    jz .Lppm_invalid
+    cmpl $FS_BINARY_MAX, %eax
+    ja .Lppm_invalid
+    movl %eax, PPM_HEIGHT(%ebp)
+    call .Lppm_number
+    testl %eax, %eax
+    jz .Lppm_invalid
+    movl %eax, PPM_MAX_SAMPLE(%ebp)
+    cmpb $35, (%esi)
+    jne .Lppm_raster_delimiter
+    call .Lppm_skip_comment
+    jnc .Lppm_invalid
+.Lppm_raster_delimiter:
+    movb (%esi), %al
+    call .Lppm_is_space
+    jnc .Lppm_invalid
+    incl %esi
+
+    movl PPM_WIDTH(%ebp), %ebx
+    imull PPM_HEIGHT(%ebp), %ebx
+    leal (%ebx,%ebx,2), %ebx
+    movl %ebx, %ecx
+    cmpl $255, PPM_MAX_SAMPLE(%ebp)
+    jbe .Lppm_raster_bounds
+    shll $1, %ecx
+.Lppm_raster_bounds:
+    movl %edi, %eax
+    subl %esi, %eax
+    cmpl %ecx, %eax
+    jb .Lppm_invalid
+    je .Lppm_raster_ready
+    leal 1(%ecx), %edx
+    cmpl %edx, %eax
+    jne .Lppm_next_image
+    cmpb $13, -1(%esi)              # Also accept an unambiguous CRLF separator.
+    jne .Lppm_invalid
+    cmpb $10, (%esi)
+    jne .Lppm_invalid
+    incl %esi
+    jmp .Lppm_raster_ready
+.Lppm_next_image:
+    addl %esi, %ecx
+    cmpw $0x3650, (%ecx)            # The next image starts immediately.
+    jne .Lppm_invalid
+.Lppm_raster_ready:
+    movl %esi, PPM_RASTER(%ebp)
+    cmpl $255, PPM_MAX_SAMPLE(%ebp)
+    je .Lppm_decoded
+    movl %esi, %edi
+    movl %ebx, %ecx
+    movl PPM_MAX_SAMPLE(%ebp), %ebx
+    shrl $1, %ebx
+    cld
+.Lppm_sample:
+    cmpl $255, PPM_MAX_SAMPLE(%ebp)
+    ja .Lppm_sample_wide
+    movzbl (%esi), %eax
+    incl %esi
+    jmp .Lppm_sample_scale
+.Lppm_sample_wide:
+    movzwl (%esi), %eax
+    rolw $8, %ax
+    addl $2, %esi
+.Lppm_sample_scale:
+    cmpl PPM_MAX_SAMPLE(%ebp), %eax
+    ja .Lppm_invalid
+    imull $255, %eax
+    addl %ebx, %eax
+    xorl %edx, %edx
+    divl PPM_MAX_SAMPLE(%ebp)
+    stosb
+    decl %ecx
+    jnz .Lppm_sample
+.Lppm_decoded:
+    movl PPM_RASTER(%ebp), %esi
+    movl %esi, -8(%ebp)              # Return ESI through the shared epilogue.
+    movl PPM_WIDTH(%ebp), %eax
+    movl PPM_HEIGHT(%ebp), %edx
+    jmp .Lfs_return
+.Lppm_invalid:
+    xorl %eax, %eax
+    xorl %edx, %edx
+    jmp .Lfs_return
+
+# Read a positive decimal header token, skipping ASCII space and comments.
+# On success ESI stops on a delimiter, strictly before EDI.
+.Lppm_number:
+    cmpl %edi, %esi
+    jae .Lppm_bad_number
+    movb (%esi), %al
+    cmpb $35, %al
+    je .Lppm_number_comment
+    call .Lppm_is_space
+    jnc .Lppm_first_digit
+    incl %esi
+    jmp .Lppm_number
+.Lppm_number_comment:
+    call .Lppm_skip_comment
+    jc .Lppm_number
+    jmp .Lppm_bad_number
+.Lppm_first_digit:
+    movzbl (%esi), %eax
+    subl $48, %eax
+    cmpl $9, %eax
+    ja .Lppm_bad_number
+    incl %esi
+.Lppm_more_digits:
+    cmpl %edi, %esi
+    jae .Lppm_bad_number
+    movzbl (%esi), %edx
+    subl $48, %edx
+    cmpl $9, %edx
+    ja .Lppm_number_done
+    imull $10, %eax
+    addl %edx, %eax
+    cmpl $65535, %eax
+    ja .Lppm_bad_number
+    incl %esi
+    jmp .Lppm_more_digits
+.Lppm_bad_number:
+    xorl %eax, %eax
+.Lppm_number_done:
+    ret
+
+.Lppm_skip_comment:
+    incl %esi
+    cmpl %edi, %esi
+    jae .Lppm_not_space
+    cmpb $10, (%esi)
+    je .Lppm_space
+    cmpb $13, (%esi)
+    jne .Lppm_skip_comment
+.Lppm_space:
+    stc
+    ret
+.Lppm_is_space:
+    cmpb $32, %al
+    je .Lppm_space
+    subb $9, %al
+    cmpb $4, %al
+    jbe .Lppm_space
+.Lppm_not_space:
+    clc
+    ret
 
 # EAX canonical BOOT_TEXT path, EDI destination, ECX destination capacity.
 # Return the byte count, or zero without changing the destination on failure.
@@ -170,7 +344,7 @@ boot_fs_write_binary:
     movl BINARY_PATH(%ebp), %esi
     rep movsb
     movl BINARY_SLOT(%ebp), %eax
-    call .Lfs_store_record
+    call .Lfs_store_changed_record
     jmp .Lfs_return
 .Lbinary_failed:
     xorl %eax, %eax

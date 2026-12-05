@@ -4,8 +4,8 @@ internal sealed partial class FreestandingVisualLayout
 {
     private sealed partial class AssemblyOutput
     {
-        private const int ShortcutMargin = 16;
-        private const int ShortcutGap = 8;
+        private const int ShortcutMargin = 12;
+        private const int ShortcutGap = 6;
         private const int ShortcutForeground = 0xF2F9FB;
         private const int ShortcutTextShadow = 0x111A22;
         private const string DesktopShortcutSelection = "boot_desktop_shortcut_selected";
@@ -14,7 +14,7 @@ internal sealed partial class FreestandingVisualLayout
         private int desktopShortcutTaskbarHeight;
 
         private sealed record DesktopShortcut(int Id, Widget Launcher, ApplicationView? Application, string Caption);
-        private sealed record DesktopShortcutLayout(int Size, bool ByName,
+        private sealed record DesktopShortcutLayout(int Size, bool ByName, int IconSize,
             IReadOnlyList<(DesktopShortcut Shortcut, Bounds Bounds)> Items);
 
         private void PrepareDesktopShortcuts(DesktopScene desktop)
@@ -42,10 +42,10 @@ internal sealed partial class FreestandingVisualLayout
             DesktopShortcut[] sorted = shortcuts.OrderBy(shortcut => shortcut.Caption, StringComparer.InvariantCultureIgnoreCase).ToArray();
             for (int size = 0; size < 3; size++)
             {
-                (int width, int height) = size switch { 0 => (92, 64), 1 => (104, 76), _ => (116, 88) };
+                (int width, int height, int icon) = size switch { 0 => (92, 56, 18), 1 => (100, 60, 22), _ => (108, 68, 26) };
                 int rows = Math.Max(1, (workspaceHeight - 2 * ShortcutMargin + ShortcutGap) / (height + ShortcutGap));
-                desktopShortcutLayouts.Add(ArrangeDesktopShortcuts(shortcuts, size, byName: false, width, height, rows));
-                desktopShortcutLayouts.Add(ArrangeDesktopShortcuts(sorted, size, byName: true, width, height, rows));
+                desktopShortcutLayouts.Add(ArrangeDesktopShortcuts(shortcuts, size, byName: false, width, height, rows, icon));
+                desktopShortcutLayouts.Add(ArrangeDesktopShortcuts(sorted, size, byName: true, width, height, rows, icon));
             }
         }
 
@@ -64,14 +64,14 @@ internal sealed partial class FreestandingVisualLayout
                     Line("    call boot_desktop_shortcut_geometry");
                     Format($"    movl %eax, {Address("boot_gui_origin_x")}");
                     Format($"    movl %edx, {Address("boot_gui_origin_y")}");
-                    DrawDesktopShortcut(shortcut, bounds with { X = 0, Y = 0 }, layout.Size, layout.ByName);
+                    DrawDesktopShortcut(shortcut, bounds with { X = 0, Y = 0 }, layout);
                 }
             });
             SetOrigin(null, null);
         }
 
         private static DesktopShortcutLayout ArrangeDesktopShortcuts(IReadOnlyList<DesktopShortcut> shortcuts,
-            int size, bool byName, int width, int height, int rows)
+            int size, bool byName, int width, int height, int rows, int iconSize)
         {
             var items = new (DesktopShortcut Shortcut, Bounds Bounds)[shortcuts.Count];
             for (int index = 0; index < shortcuts.Count; index++)
@@ -80,28 +80,28 @@ internal sealed partial class FreestandingVisualLayout
                 int y = ShortcutMargin + index % rows * (height + ShortcutGap);
                 items[index] = (shortcuts[index], new Bounds(x, y, width, height));
             }
-            return new DesktopShortcutLayout(size, byName, items);
+            return new DesktopShortcutLayout(size, byName, iconSize, items);
         }
 
-        private void DrawDesktopShortcut(DesktopShortcut shortcut, Bounds bounds, int size, bool byName)
+        private void DrawDesktopShortcut(DesktopShortcut shortcut, Bounds bounds, DesktopShortcutLayout layout)
         {
-            string unselected = FormattableString.Invariant($".Ldesktop_shortcut_unselected_{size}_{(byName ? 1 : 0)}_{shortcut.Id}");
+            string unselected = FormattableString.Invariant($".Ldesktop_shortcut_unselected_{layout.Size}_{(layout.ByName ? 1 : 0)}_{shortcut.Id}");
             Format($"    cmpl ${shortcut.Id}, {Address(DesktopShortcutSelection)}");
             Format($"    jne {unselected}");
             DrawRoundedRectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4,
                 DesktopFileSelectedBackground, radius: 8);
             Format($"{unselected}:");
 
-            int iconSize = 24 + size * 4;
+            int iconSize = layout.IconSize;
             int iconX = bounds.X + (bounds.Width - iconSize) / 2;
-            int iconY = bounds.Y + 3;
+            int iconY = bounds.Y + 2;
             WidgetImage artwork = shortcut.Launcher.ShortcutImage ?? shortcut.Launcher.Image ?? GetBuiltInIcon("apps");
             DrawWidgetImage(FitShortcutImage(artwork, iconSize), iconX, iconY, iconSize, iconSize);
 
             const int scale = 2;
             int spacing = shortcut.Launcher.PreferredLetterSpacing ?? DefaultLetterSpacing(scale);
             int columns = TextColumns(bounds.Width - 8, scale, spacing);
-            int textY = iconY + iconSize + 3;
+            int textY = iconY + iconSize + 2;
             foreach (string line in DesktopShortcutCaptionLines(shortcut.Caption, columns))
             {
                 int textX = bounds.X + (bounds.Width - TextWidth(line.Length, scale, spacing)) / 2;

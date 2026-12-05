@@ -197,6 +197,11 @@ boot_memory_find_floor:
     movl $(BOOT_LOAD_ADDRESS + (boot_image_end - multiboot_header)), %edi
     leal BOOT_MBI_MAX_SIZE(%ebp), %eax
     call boot_memory_raise_floor
+.ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
+    # Retain the original Multiboot2 tags as well as the normalized handoff.
+    movl BOOT_LOAD_ADDRESS + (boot_multiboot2_info_end - multiboot_header), %eax
+    call boot_memory_raise_floor
+.endif
     movl BOOT_LOAD_ADDRESS + (boot_map_end - multiboot_header), %eax
     call boot_memory_raise_floor
     testl $BOOT_MBI_HAS_CMDLINE, %ebx
@@ -396,6 +401,25 @@ boot_memory_available:
     andl $(-BOOT_HEAP_ALIGNMENT), %eax
     movl $BOOT_INT, %edx
     ret
+
+# Internal kernel callers can borrow uninitialized, aligned bytes without
+# exposing a handle. EAX holds the requested size or the borrowed pointer.
+boot_scratch_take:
+    testl %eax, %eax
+    jz boot_memory_null
+    cmpl $(0x7fffffff - 2 * BOOT_HEAP_ALIGNMENT + 1), %eax
+    ja boot_memory_null
+    addl $(2 * BOOT_HEAP_ALIGNMENT - 1), %eax
+    andl $(-BOOT_HEAP_ALIGNMENT), %eax
+    call .Lbuffer_take_block
+    testl %eax, %eax
+    jz boot_memory_null
+    addl $BOOT_HEAP_ALIGNMENT, %eax
+    ret
+
+boot_scratch_release:
+    subl $BOOT_HEAP_ALIGNMENT, %eax
+    jmp .Lbuffer_return_block
 
 # A buffer handle encodes a slot index and generation. Active blocks track
 # capacity and length separately so edits can reuse larger released spans.
@@ -829,9 +853,9 @@ boot_map_unavailable:
 boot_map_unavailable_end:
 
 .balign 4
-.ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
 boot_framebuffer_address: .long 0
 boot_framebuffer_end: .long 0
+.ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
 boot_framebuffer_pitch: .long 0
 boot_framebuffer_width: .long 0
 boot_framebuffer_height: .long 0

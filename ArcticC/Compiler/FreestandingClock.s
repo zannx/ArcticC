@@ -65,6 +65,47 @@ boot_system_local_time:
     movl $BOOT_NULL, %edx
     ret
 
+# Return the guest local date/time as a DOS timestamp. Zero means that the
+# RTC is unavailable or the year cannot be represented (1980 through 2107).
+boot_rtc_read_dos_datetime:
+    pushl %ebx
+    call boot_rtc_read_datetime
+    cmpl $-1, %edx
+    je .Lrtc_dos_unavailable
+    movl %eax, %ebx
+    movl %edx, %eax
+    shrl $24, %eax
+    imull $100, %eax
+    movl %edx, %ecx
+    shrl $16, %ecx
+    andl $255, %ecx
+    leal -1980(%eax,%ecx), %eax
+    cmpl $127, %eax
+    ja .Lrtc_dos_unavailable
+    shll $25, %eax
+    movzbl %dh, %ecx
+    shll $21, %ecx
+    orl %ecx, %eax
+    movzbl %dl, %ecx
+    shll $16, %ecx
+    orl %ecx, %eax
+    movl %ebx, %edx
+    shrl $16, %edx
+    shll $11, %edx
+    orl %edx, %eax
+    movzbl %bh, %ecx
+    shll $5, %ecx
+    orl %ecx, %eax
+    movzbl %bl, %ecx
+    shrl $1, %ecx
+    orl %ecx, %eax
+    popl %ebx
+    ret
+.Lrtc_dos_unavailable:
+    xorl %eax, %eax
+    popl %ebx
+    ret
+
 # Return packed binary hours, minutes, seconds in EAX, or -1 if a stable
 # reading is unavailable. The UI can retry without waiting for a rollover.
 boot_rtc_read_time:
