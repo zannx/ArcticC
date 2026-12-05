@@ -1077,6 +1077,82 @@ public sealed class NativeCompilerTests
     }
 
     [WithTestGcc]
+    public async Task HostedRegexMatchesInterpreterAndReportsInvalidPatterns()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("regex.arcticc", StringRegexTests.Source);
+        string target = Path.Combine(scratch.Path, "regex.exe");
+        var compiled = Compile("--gcc", Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!,
+            source, "-o", target);
+        Assert.True(compiled.ExitCode == 0, compiled.Error);
+
+        var execution = await RunNative(target, scratch.Path);
+        Assert.True(execution.ExitCode == 0, execution.Error);
+        Assert.Empty(execution.Error);
+        Assert.Equal("regex ok", execution.Output);
+
+        var invalid = await RunNative(target, scratch.Path, null, "[z-a]");
+        Assert.Equal(1, invalid.ExitCode);
+        Assert.Empty(invalid.Output);
+        Assert.Contains("regex", invalid.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [WithTestGcc]
+    public async Task HostedPathMethodsAndGlobWorkInNativePrograms()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("paths.arcticc", """
+            import "std:fs" as fs;
+            import "std:path" as path;
+
+            base = args()[0];
+            file = path.join(base, "nested/Ž.arcticc");
+            assert(path.fileName(file) == "Ž.arcticc");
+            assert(path.directoryName(file) == path.join(base, "nested"));
+            assert(path.relative(base, file) == path.normalize("nested/Ž.arcticc"));
+            hits = fs.glob(base, "**/?.arcticc");
+            assert(len(hits) == 1 and hits[0] == "nested/Ž.arcticc");
+            print("paths ok");
+            """);
+        string target = Path.Combine(scratch.Path, "paths.exe");
+        string nested = Directory.CreateDirectory(Path.Combine(scratch.Path, "nested")).FullName;
+        string matched = Path.Combine(nested, "Ž.arcticc");
+        string excluded = Path.Combine(nested, "ignored.arcticui");
+        try
+        {
+            File.WriteAllText(matched, "");
+            File.WriteAllText(excluded, "");
+
+            var compiled = Compile("--gcc", Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!, source, "-o", target);
+            Assert.True(compiled.ExitCode == 0, compiled.Error);
+            var execution = await RunNative(target, scratch.Path, null, scratch.Path);
+            Assert.True(execution.ExitCode == 0, execution.Error);
+            Assert.Equal("paths ok", execution.Output);
+        }
+        finally
+        {
+            File.Delete(matched);
+            File.Delete(excluded);
+            Directory.Delete(nested);
+        }
+    }
+
+    [WithTestGcc]
+    public async Task HostedLineDiffMatchesInterpreter()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("diff.arcticc", LineDiffTests.LibrarySource);
+        string target = Path.Combine(scratch.Path, "diff.exe");
+        var compiled = Compile("--gcc", Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!, source, "-o", target);
+        Assert.True(compiled.ExitCode == 0, compiled.Error);
+
+        var execution = await RunNative(target, scratch.Path);
+        Assert.True(execution.ExitCode == 0, execution.Error);
+        Assert.Empty(execution.Error);
+        Assert.Equal("diff ok", execution.Output);
+    }
+
+    [WithTestGcc]
     public async Task NativeCollectionsSurviveResizingAndCollectionDuringNestedCalls()
     {
         using var scratch = new ScratchDirectory();

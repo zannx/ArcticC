@@ -7,7 +7,9 @@ The modules below run in the interpreter and in hosted executables.
 | --- | --- |
 | `std:collections` | `set()`, `setAdd(set, key)`, `setHas(set, key)`, `setRemove(set, key)`, `setValues(set)`, `queue()`, `enqueue(queue, value)`, `queueLength(queue)`, `peek(queue)`, `dequeue(queue)`, `tree(value)`, `addChild(parent, child)` |
 | `std:io` | `readLine()`, `write(value)`, `writeLine(value)`, `writeError(value)`, `flush()` |
-| `std:fs` | `readText(path)`, `writeText(path, text)`, `isFile(path)`, `isDirectory(path)`, `makeDirectory(path)`, `entries(path)`, `currentDirectory()` |
+| `std:fs` | `readText(path)`, `writeText(path, text)`, `isFile(path)`, `isDirectory(path)`, `makeDirectory(path)`, `entries(path)`, `currentDirectory()`, `glob(root, pattern)` |
+| `std:path` | `join(basePath, part)`, `normalize(path)`, `relative(basePath, path)`, `directoryName(path)`, `fileName(path)`, `extension(path)`, `isAbsolute(path)` |
+| `std:diff` | `lines(before, after)` |
 | `std:net` | `resolve(host)`, `exchange(host, port, request, timeoutMs)` |
 | `std:http` | `get(url, timeoutMs)`, `post(url, contentType, body, timeoutMs)`, `serveOnce(port, contentType, body, timeoutMs)` |
 | `std:json`, `std:csv`, `std:xml`, `std:yaml` | `parse(text)`, `stringify(value)` |
@@ -32,6 +34,64 @@ Arrays, lists, and dictionaries remain available as built-ins.
 `makeDirectory` creates one directory with an existing parent and returns
 `true` if the directory exists or was created. Relative paths start in the
 process's working directory.
+
+## Paths and file globs
+
+`std:path` operates on path text using the host platform's separators. `join`
+combines two paths and normalizes the result. A rooted second path takes
+precedence over the first. `normalize` collapses redundant separators and
+dot components while preserving leading `..` in relative paths. `relative`
+resolves both arguments from the working directory and expresses the second
+path relative to the first. For paths on different Windows roots it returns
+the normalized absolute second path.
+
+`directoryName` returns `.` for a bare relative filename. `fileName` returns
+the last component, ignoring any trailing separator. `extension` includes
+the leading dot, with an empty result for a dotfile such as `.gitignore`.
+`isAbsolute` requires a fully qualified root. For example, `C:report.txt`
+is drive-relative on Windows.
+
+`fs.glob(root, pattern)` returns an array of matching file paths relative to
+`root`, sorted by Unicode scalar value and separated with `/`. `*` matches
+within a component, `?` matches one Unicode scalar, and a complete `**`
+component matches zero or more directories. Patterns are case-insensitive
+on Windows and case-sensitive on Linux. Use a relative pattern without
+`.` or `..` components. Traversal skips symbolic links and Windows reparse
+points.
+
+~~~arcticc
+import "std:fs" as fs;
+import "std:path" as path;
+
+files = fs.glob(".", "src/**/*.arcticc");
+if (len(files) > 0) {
+    print(path.fileName(files[0]));
+}
+~~~
+
+## Comparing text by line
+
+`std:diff.lines(before, after)` returns a list of changes. Each has a `kind`
+of `equal`, `remove`, or `add`, the line `text`, and one-based `oldLine` and
+`newLine` values. A removed row has `newLine == null`. An added row has
+`oldLine == null`.
+
+~~~arcticc
+import "std:diff" as diff;
+
+changes = diff.lines("Uvod\nStaro", "Uvod\nNovo");
+for (i = 0; i < len(changes); i = i + 1) {
+    row = changes[i];
+    if (row.kind != "equal") {
+        print(row.kind + " " + row.text + "\n");
+    }
+}
+~~~
+
+LF, CRLF, and CR count as equivalent line breaks. A final line break adds
+an empty final line. Each input is limited to 4 MiB of UTF-8 and 50,000 lines.
+For a large changed section, the comparison keeps matching lines at the start
+and end and lists the middle as removed and added rows.
 
 ## Network and HTTP
 

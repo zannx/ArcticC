@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>arcticc</ToolCommandName>
-    <Version>0.5.0-beta.1</Version>
+    <Version>0.5.0-beta.2</Version>
     <Description>An interpreter for the ArcticC programming language.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
@@ -33,6 +33,9 @@
     <EmbeddedResource Include="Compiler/NativeFileSystem.c" LogicalName="ArcticC.Compiler.NativeFileSystem.c" />
     <EmbeddedResource Include="Compiler/NativeMemory.c" LogicalName="ArcticC.Compiler.NativeMemory.c" />
     <EmbeddedResource Include="Compiler/NativeStandard.c" LogicalName="ArcticC.Compiler.NativeStandard.c" />
+    <EmbeddedResource Include="Compiler/NativeStandardDiff.c" LogicalName="ArcticC.Compiler.NativeStandardDiff.c" />
+    <EmbeddedResource Include="Compiler/NativeStandardPath.c" LogicalName="ArcticC.Compiler.NativeStandardPath.c" />
+    <EmbeddedResource Include="Compiler/NativeStandardGlob.c" LogicalName="ArcticC.Compiler.NativeStandardGlob.c" />
     <EmbeddedResource Include="Compiler/NativeStandardData.c" LogicalName="ArcticC.Compiler.NativeStandardData.c" />
     <EmbeddedResource Include="Compiler/NativeStandardNetwork.c" LogicalName="ArcticC.Compiler.NativeStandardNetwork.c" />
     <EmbeddedResource Include="Compiler/NativeStandardTimeCrypto.c" LogicalName="ArcticC.Compiler.NativeStandardTimeCrypto.c" />

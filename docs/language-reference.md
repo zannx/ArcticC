@@ -608,9 +608,45 @@ Use `import "std:string" as str;` and call the following functions through
 | `trim(text)` | Remove leading and trailing ASCII whitespace, including space, tab, LF, CR, vertical tab, and form feed. |
 | `split(text, delimiter)` | Return an array by splitting at the exact, case-sensitive delimiter. Keeps empty fields. An empty delimiter produces a diagnostic. |
 | `parseNumber(text)` | Parse an invariant decimal string and return the number. Returns `null` for invalid syntax or an out-of-range value. Use `trim` first to accept surrounding whitespace. |
+| `regexIsMatch(text, pattern)` | Return `true` if the pattern matches anywhere in the text. |
+| `regexMatch(text, pattern)` | Return the first match as a string, or `null` when there is no match. |
+| `regexGroups(text, pattern)` | Return a list containing the first full match followed by its capture groups, numbered from left to right. An unmatched group is `null`. When there is no match, the function returns `null`. |
+| `regexMatches(text, pattern)` | Return a list of nonoverlapping matches in order. |
+| `regexReplace(text, pattern, replacement)` | Replace all nonoverlapping matches. `$0` inserts the full match, `$1` and higher numbers insert capture groups, and `$$` inserts a dollar sign. Unmatched groups insert an empty string. References to unknown groups remain literal. |
+| `regexSplit(text, pattern)` | Split at each nonoverlapping match and return a list of fields, including empty fields. |
 
 These functions require strings. `parseNumber` uses the decimal-string syntax
 described under [arithmetic](#arithmetic).
+
+The interpreter and hosted GCC compiler use the same case-sensitive regex
+syntax. It supports literal Unicode characters, `.`, character classes and
+ranges such as `[a-z]` and `[^0-9]`, alternation (`a|b`), capturing groups
+`(...)`, and noncapturing groups `(?:...)`. Use `?`, `*`, `+`, `{n}`, `{min,}`,
+or `{min,max}` for repetition. Repetition is greedy by default. A trailing `?`
+makes it lazy. Repeated matches advance by one Unicode scalar after an empty
+match. An unbounded repetition skips additional iterations at the same
+position.
+
+`.` matches one Unicode scalar except LF. `^` and `$` assert the start and end
+of the input. The shorthands `\d`, `\w`, `\s` and their inverses `\D`, `\W`,
+`\S` use ASCII character classes. `\b` and `\B` test boundaries using the
+same ASCII word characters as `\w`. Escape a literal metacharacter with a
+backslash. Write that backslash twice in an ArcticC string literal.
+
+~~~arcticc
+import "std:string" as str;
+
+pattern = "SI-(\\d+)";
+codes = "SI-42 in SI-7";
+print(str.regexReplace(codes, pattern, "ID=$1") + "\n");
+~~~
+
+This prints `ID=42 in ID=7`. Invalid patterns produce a language diagnostic,
+including patterns that use lookaround, named groups, pattern backreferences,
+or inline flags. Patterns have a limit of 1,024 Unicode scalars and 4,096 compiled
+instructions. Text and replacement templates can contain up to one million
+Unicode scalars. Each call shares a work limit across searches and replacement
+expansion. Replacement output is limited to 16 MiB of UTF-8.
 
 ## Bundled text file library
 

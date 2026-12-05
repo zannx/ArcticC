@@ -93,6 +93,8 @@ internal sealed class SyntaxEditor : RichTextBox
         int start = 0;
         while (start < previous.Length && start < updatedSource.Length && previous[start] == updatedSource[start])
             start++;
+        if (SplitsSurrogatePair(previous, start) || SplitsSurrogatePair(updatedSource, start))
+            start--;
 
         int beforeEnd = previous.Length;
         int afterEnd = updatedSource.Length;
@@ -101,6 +103,11 @@ internal sealed class SyntaxEditor : RichTextBox
             beforeEnd--;
             afterEnd--;
         }
+        if (SplitsSurrogatePair(previous, beforeEnd) || SplitsSurrogatePair(updatedSource, afterEnd))
+        {
+            beforeEnd++;
+            afterEnd++;
+        }
 
         Select(start, beforeEnd - start);
         // Rich Edit can undo the designer edit without resetting the rest of the text buffer.
@@ -108,6 +115,9 @@ internal sealed class SyntaxEditor : RichTextBox
         try { SendMessage(Handle, EmReplaceSelection, 1, replacement); }
         finally { Marshal.FreeHGlobal(replacement); }
     }
+
+    private static bool SplitsSurrogatePair(string text, int offset) => offset > 0 && offset < text.Length &&
+        char.IsSurrogatePair(text[offset - 1], text[offset]);
 
     internal void ApplyHighlighting()
     {
