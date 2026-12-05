@@ -39,7 +39,10 @@ namespace ArcticC.Syntax
         string Key,
         string Alias,
         IReadOnlyList<Statement> Statements,
-        SourceSpan Span) : Statement(Span);
+        SourceSpan Span) : Statement(Span)
+    {
+        public bool HasExplicitExports { get; init; }
+    }
 
     public sealed record BlockStatement(
         IReadOnlyList<Statement> Statements,
@@ -86,12 +89,18 @@ namespace ArcticC.Syntax
         string Name,
         IReadOnlyList<string> Parameters,
         BlockStatement Body,
-        SourceSpan Span) : Statement(Span);
+        SourceSpan Span) : Statement(Span)
+    {
+        public bool IsExported { get; init; }
+    }
 
     public sealed record TypeStatement(
         string Name,
         IReadOnlyList<string> Fields,
-        SourceSpan Span) : Statement(Span);
+        SourceSpan Span) : Statement(Span)
+    {
+        public bool IsExported { get; init; }
+    }
 
     public sealed record IndexAssignmentStatement(
         Expression Target,

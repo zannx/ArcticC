@@ -20,6 +20,29 @@ namespace ArcticC.Syntax
             return new Scanner(source, filePath).Tokenize();
         }
 
+        /// <summary>Finds colored regions in source that may be incomplete while editing.</summary>
+        public static IReadOnlyList<HighlightSpan> Highlight(string source)
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            var highlights = new List<HighlightSpan>();
+            new Scanner(source, filePath: null, highlights).Scan();
+            return highlights.AsReadOnly();
+        }
+
+        internal static IReadOnlyList<EditorToken> TokenizeForEditor(string source, string? filePath)
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            var tokens = new List<EditorToken>();
+            new Scanner(source, filePath, editorTokens: tokens).Scan();
+            return tokens;
+        }
+
+        internal readonly record struct EditorToken(
+            Token? Token, int Start, int End, bool IsComment = false, bool Unterminated = false)
+        {
+            internal TokenKind? Kind => Token?.Kind;
+        }
+
         internal static char DecodeEscape(char escape, SourceSpan span)
         {
             return escape switch
@@ -38,6 +61,8 @@ namespace ArcticC.Syntax
 
         private sealed class Scanner
         {
+            private const string SlovenianDirective = "#jezik sl";
+
             private static readonly IReadOnlyDictionary<string, TokenKind> Keywords =
                 new Dictionary<string, TokenKind>(StringComparer.Ordinal)
                 {
@@ -65,32 +90,68 @@ namespace ArcticC.Syntax
                     ["xor"] = TokenKind.Xor
                 };
 
+            private static readonly IReadOnlyDictionary<string, TokenKind> SlovenianKeywords =
+                new Dictionary<string, TokenKind>(StringComparer.Ordinal)
+                {
+                    ["če"] = TokenKind.If,
+                    ["sicer"] = TokenKind.Else,
+                    ["dokler"] = TokenKind.While,
+                    ["za"] = TokenKind.For,
+                    ["izberi"] = TokenKind.Switch,
+                    ["primer"] = TokenKind.Case,
+                    ["privzeto"] = TokenKind.Default,
+                    ["prekini"] = TokenKind.Break,
+                    ["nadaljuj"] = TokenKind.Continue,
+                    ["preidi"] = TokenKind.Fallthrough,
+                    ["uvozi"] = TokenKind.Import,
+                    ["kot"] = TokenKind.As,
+                    ["tip"] = TokenKind.Type,
+                    ["vrni"] = TokenKind.Return,
+                    ["res"] = TokenKind.True,
+                    ["neres"] = TokenKind.False,
+                    ["nič"] = TokenKind.Null,
+                    ["in"] = TokenKind.AndAnd,
+                    ["ali"] = TokenKind.OrOr,
+                    ["ne"] = TokenKind.Bang
+                };
+
             private readonly string _source;
             private readonly string? _filePath;
             private readonly List<Token> _tokens = new List<Token>();
+            private readonly List<HighlightSpan>? _highlights;
+            private readonly List<EditorToken>? _editorTokens;
             private int _index;
             private int _line = 1;
             private int _column = 1;
+            private bool _allowSlovenianKeywords;
+            private bool _hasCode;
 
-            public Scanner(string source, string? filePath)
+            public Scanner(
+                string source,
+                string? filePath,
+                List<HighlightSpan>? highlights = null,
+                List<EditorToken>? editorTokens = null)
             {
                 _source = source;
                 _filePath = filePath;
+                _highlights = highlights;
+                _editorTokens = editorTokens;
             }
 
             public IReadOnlyList<Token> Tokenize()
+            {
+                Scan();
+                _tokens.Add(new Token(TokenKind.EndOfFile, string.Empty, CurrentSpan));
+                return _tokens.AsReadOnly();
+            }
+
+            public void Scan()
             {
                 while (!IsAtEnd)
                 {
                     if (char.IsWhiteSpace(Current))
                     {
                         Advance();
-                        continue;
-                    }
-
-                    if (Current == '°')
-                    {
-                        SkipLegacyComment();
                         continue;
                     }
 
@@ -112,6 +173,9 @@ namespace ArcticC.Syntax
 
                     switch (current)
                     {
+                        case '°':
+                            ReadLegacyComment(start, span);
+                            break;
                         case '"':
                             ReadQuotedLiteral(start, span, '"', TokenKind.String);
                             break;
@@ -164,16 +228,11 @@ namespace ArcticC.Syntax
                             AddSingleCharacterToken(TokenKind.Percent, span);
                             break;
                         case '=':
-                            Advance();
-                            if (!IsAtEnd && Current == '=')
-                            {
-                                Advance();
-                                _tokens.Add(new Token(TokenKind.EqualEqual, "==", span));
-                            }
-                            else
-                            {
-                                _tokens.Add(new Token(TokenKind.Equal, "=", span));
-                            }
+                            AddOptionalSecondCharacterToken(
+                                TokenKind.Equal,
+                                TokenKind.EqualEqual,
+                                '=',
+                                span);
                             break;
                         case '!':
                             AddOptionalSecondCharacterToken(
@@ -202,18 +261,26 @@ namespace ArcticC.Syntax
                         case '|':
                             AddRequiredRepeatedCharacterToken(TokenKind.OrOr, '|', span);
                             break;
+                        case '#':
+                            ReadLanguageDirective(start, span);
+                            break;
                         default:
-                            throw new LanguageException(
-                                span,
-                                $"Unsupported character '{Printable(current)}'.");
+                            if (IsStrict)
+                            {
+                                throw new LanguageException(
+                                    span,
+                                    $"Unsupported character '{Printable(current)}'.");
+                            }
+                            Advance();
+                            AddInvalidHighlight(start);
+                            break;
                     }
                 }
-
-                _tokens.Add(new Token(TokenKind.EndOfFile, string.Empty, CurrentSpan));
-                return _tokens.AsReadOnly();
             }
 
             private bool IsAtEnd => _index >= _source.Length;
+
+            private bool IsStrict => _highlights is null && _editorTokens is null;
 
             private char Current => _source[_index];
 
@@ -230,9 +297,9 @@ namespace ArcticC.Syntax
 
             private void AddSingleCharacterToken(TokenKind kind, SourceSpan span)
             {
-                var lexeme = Current.ToString();
+                var start = _index;
                 Advance();
-                _tokens.Add(new Token(kind, lexeme, span));
+                AddToken(kind, start, span);
             }
 
             private void AddOptionalSecondCharacterToken(
@@ -241,19 +308,16 @@ namespace ArcticC.Syntax
                 char secondCharacter,
                 SourceSpan span)
             {
-                var firstCharacter = Current;
+                var start = _index;
                 Advance();
                 if (!IsAtEnd && Current == secondCharacter)
                 {
                     Advance();
-                    _tokens.Add(new Token(
-                        doubleKind,
-                        string.Concat(firstCharacter, secondCharacter),
-                        span));
+                    AddToken(doubleKind, start, span);
                     return;
                 }
 
-                _tokens.Add(new Token(singleKind, firstCharacter.ToString(), span));
+                AddToken(singleKind, start, span);
             }
 
             private void AddRequiredRepeatedCharacterToken(
@@ -261,19 +325,22 @@ namespace ArcticC.Syntax
                 char expectedCharacter,
                 SourceSpan span)
             {
+                var start = _index;
                 Advance();
                 if (IsAtEnd || Current != expectedCharacter)
                 {
-                    throw new LanguageException(
-                        span,
-                        $"Unsupported character '{expectedCharacter}'. Use '{expectedCharacter}{expectedCharacter}' instead.");
+                    if (IsStrict)
+                    {
+                        throw new LanguageException(
+                            span,
+                            $"Unsupported character '{expectedCharacter}'. Use '{expectedCharacter}{expectedCharacter}' instead.");
+                    }
+                    AddInvalidHighlight(start);
+                    return;
                 }
 
                 Advance();
-                _tokens.Add(new Token(
-                    kind,
-                    string.Concat(expectedCharacter, expectedCharacter),
-                    span));
+                AddToken(kind, start, span);
             }
 
             private void ReadIdentifier(int start, SourceSpan span)
@@ -285,11 +352,72 @@ namespace ArcticC.Syntax
                 }
 
                 var lexeme = _source.Substring(start, _index - start);
-                var kind = Keywords.TryGetValue(lexeme, out var keywordKind)
-                    ? keywordKind
-                    : TokenKind.Identifier;
+                if (!Keywords.TryGetValue(lexeme, out var kind) &&
+                    !(_allowSlovenianKeywords && SlovenianKeywords.TryGetValue(lexeme, out kind)))
+                {
+                    kind = lexeme == "export" && IsFollowedByExportableDeclaration()
+                        ? TokenKind.Export
+                        : TokenKind.Identifier;
+                }
 
-                _tokens.Add(new Token(kind, lexeme, span));
+                AddToken(kind, start, span, lexeme: lexeme);
+            }
+
+            private bool IsFollowedByExportableDeclaration()
+            {
+                int position = _index;
+                while (position < _source.Length)
+                {
+                    if (char.IsWhiteSpace(_source[position]))
+                    {
+                        position++;
+                        continue;
+                    }
+
+                    if (_source[position] != '°')
+                        break;
+
+                    int closingComment = _source.IndexOf('°', position + 1);
+                    if (closingComment < 0)
+                        return false;
+                    position = closingComment + 1;
+                }
+
+                var remaining = _source.AsSpan(position);
+                int length = 0;
+                while (length < remaining.Length && IsIdentifierPart(remaining[length]))
+                    length++;
+
+                var word = remaining[..length];
+                return word is "func" or "type" || (_allowSlovenianKeywords && word is "tip");
+            }
+
+            private void ReadLanguageDirective(int start, SourceSpan span)
+            {
+                const string message = "Expected '#jezik sl' on its own line before code.";
+                if (!_hasCode &&
+                    _source.AsSpan(start).StartsWith(SlovenianDirective, StringComparison.Ordinal))
+                {
+                    for (int index = 0; index < SlovenianDirective.Length; index++)
+                        Advance();
+
+                    while (!IsAtEnd && Current is ' ' or '\t')
+                        Advance();
+
+                    if (IsAtEnd || Current is '\r' or '\n')
+                    {
+                        _allowSlovenianKeywords = true;
+                        AddToken(TokenKind.LanguageDirective, start, span, lexeme: SlovenianDirective);
+                        return;
+                    }
+                }
+
+                if (IsStrict)
+                    throw new LanguageException(span, message);
+
+                while (!IsAtEnd && Current is not ('\r' or '\n'))
+                    Advance();
+                AddInvalidHighlight(start);
             }
 
             private void ReadNumber(int start, SourceSpan span)
@@ -308,10 +436,7 @@ namespace ArcticC.Syntax
                     }
                 }
 
-                _tokens.Add(new Token(
-                    TokenKind.Number,
-                    _source.Substring(start, _index - start),
-                    span));
+                AddToken(TokenKind.Number, start, span);
             }
 
             private void ReadQuotedLiteral(
@@ -325,65 +450,48 @@ namespace ArcticC.Syntax
 
                 while (!IsAtEnd && Current != delimiter)
                 {
-                    if (Current == '\r' || Current == '\n')
-                    {
-                        throw new LanguageException(
-                            span,
-                            kind == TokenKind.String
-                                ? "Unterminated string literal before end of line."
-                                : "Unterminated character literal before end of line.");
-                    }
+                    if (Current is '\r' or '\n')
+                        break;
 
                     if (Current == '\\')
                     {
                         var escapeSpan = CurrentSpan;
                         Advance();
-                        if (IsAtEnd)
-                        {
-                            throw new LanguageException(
-                                span,
-                                kind == TokenKind.String
-                                    ? "Unterminated string literal."
-                                    : "Unterminated character literal.");
-                        }
+                        if (IsAtEnd || (!IsStrict && Current is ('\r' or '\n')))
+                            break;
 
-                        DecodeEscape(Current, escapeSpan);
-                        decodedLength++;
-                        Advance();
-                        continue;
+                        if (IsStrict)
+                            DecodeEscape(Current, escapeSpan);
                     }
 
                     decodedLength++;
                     Advance();
                 }
 
-                if (IsAtEnd)
+                bool terminated = !IsAtEnd && Current == delimiter;
+                if (terminated)
                 {
-                    throw new LanguageException(
-                        span,
-                        kind == TokenKind.String
-                            ? "Unterminated string literal."
-                            : "Unterminated character literal.");
+                    Advance();
+                }
+                else if (IsStrict)
+                {
+                    string literal = kind == TokenKind.String ? "string" : "character";
+                    string ending = IsAtEnd ? "." : " before end of line.";
+                    throw new LanguageException(span, $"Unterminated {literal} literal{ending}");
                 }
 
-                Advance();
-
-                if (kind == TokenKind.Character && decodedLength != 1)
+                if (IsStrict && kind == TokenKind.Character && decodedLength != 1)
                 {
                     throw new LanguageException(
                         span,
                         "A character literal must contain exactly one character.");
                 }
 
-                _tokens.Add(new Token(
-                    kind,
-                    _source.Substring(start, _index - start),
-                    span));
+                AddToken(kind, start, span, unterminated: !terminated);
             }
 
-            private void SkipLegacyComment()
+            private void ReadLegacyComment(int start, SourceSpan span)
             {
-                var span = CurrentSpan;
                 Advance();
 
                 while (!IsAtEnd && Current != '°')
@@ -391,13 +499,60 @@ namespace ArcticC.Syntax
                     Advance();
                 }
 
-                if (IsAtEnd)
+                bool terminated = !IsAtEnd;
+                if (terminated)
+                    Advance();
+                else if (IsStrict)
                 {
                     throw new LanguageException(span, "Unterminated comment.");
                 }
 
-                Advance();
+                _editorTokens?.Add(new EditorToken(null, start, _index, IsComment: true, Unterminated: !terminated));
+                AddHighlight(start, HighlightKind.Comment);
             }
+
+            private void AddToken(
+                TokenKind kind, int start, SourceSpan span, string? lexeme = null, bool unterminated = false)
+            {
+                _hasCode = true;
+                if (_editorTokens is not null)
+                {
+                    var token = new Token(kind, lexeme ?? _source[start.._index], span);
+                    _editorTokens.Add(new EditorToken(token, start, _index, Unterminated: unterminated));
+                }
+                else if (_highlights is null)
+                {
+                    _tokens.Add(new Token(kind, lexeme ?? _source[start.._index], span));
+                }
+                else if (GetHighlightKind(kind, start) is { } highlight)
+                {
+                    AddHighlight(start, highlight, lexeme?.Length);
+                }
+            }
+
+            private HighlightKind? GetHighlightKind(TokenKind kind, int start) => kind switch
+            {
+                TokenKind.Identifier => null,
+                TokenKind.LanguageDirective => HighlightKind.Directive,
+                TokenKind.Number => HighlightKind.Number,
+                TokenKind.String or TokenKind.Character => HighlightKind.String,
+                TokenKind.LeftParenthesis or TokenKind.RightParenthesis or
+                TokenKind.LeftBrace or TokenKind.RightBrace or
+                TokenKind.LeftBracket or TokenKind.RightBracket or TokenKind.Comma or
+                TokenKind.Colon or TokenKind.Dot or TokenKind.Semicolon => HighlightKind.Punctuation,
+                _ when IsIdentifierStart(_source[start]) => HighlightKind.Keyword,
+                _ => HighlightKind.Operator
+            };
+
+            private void AddInvalidHighlight(int start)
+            {
+                _hasCode = true;
+                _editorTokens?.Add(new EditorToken(null, start, _index));
+                AddHighlight(start, HighlightKind.Invalid);
+            }
+
+            private void AddHighlight(int start, HighlightKind kind, int? length = null) =>
+                _highlights?.Add(new HighlightSpan(start, length ?? _index - start, kind));
 
             private char Advance()
             {

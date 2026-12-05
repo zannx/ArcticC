@@ -1,0 +1,7 @@
+func PrikaziNaslov(naslov) {
+    if (naslov == "") {
+        return "Vnesi naslov IPv4.";
+    }
+
+    return naslov;
+}

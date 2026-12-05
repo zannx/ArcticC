@@ -2,6 +2,19 @@ namespace ArcticC.Tests;
 
 public sealed class ModuleTests
 {
+    private const string ExplicitExportsModule = """
+        import "std:math" as nested;
+        export = 10;
+        type Counter { value; }
+        func next(amount) { export = export + amount; return Counter(export); }
+        export func add(amount) { return next(amount).value; }
+        """;
+
+    private const string TypeOnlyExportsModule = """
+        export type Point { x; y; }
+        type Hidden { value; }
+        """;
+
     [Fact]
     public void BundledMathLoadsOnceAndProvidesReusableFunctions()
     {
@@ -50,13 +63,97 @@ public sealed class ModuleTests
     }
 
     [Fact]
-    public void ReportsCycleIncludingTheEntryFileAtTheImportSite()
+    public void ExportedFunctionsCanUsePrivateDefinitionsAndShareModuleState()
+    {
+        using var files = new SourceFiles();
+        files.Write("counter.arcticc", ExplicitExportsModule);
+        string entryPath = files.Write("main.arcticc", """
+            import "counter.arcticc" as one;
+            import "./counter.arcticc" as two;
+            izpisi(one.add(2) + "|" + two.add(3));
+            """);
+
+        var result = Run(["run", entryPath]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("12|15", result.Output);
+        Assert.Empty(result.Error);
+    }
+
+    [Theory]
+    [InlineData("one.next(izpisi(\"wrong\"))", "Module callable 'next' is private.")]
+    [InlineData("one.Counter(izpisi(\"wrong\"))", "Module callable 'Counter' is private.")]
+    [InlineData("one.export", "Module value 'export' is private.")]
+    [InlineData("one.nested", "Module value 'nested' is private.")]
+    public void ExplicitExportsProtectOtherModuleMembers(string expression, string diagnostic)
+    {
+        using var files = new SourceFiles();
+        files.Write("counter.arcticc", ExplicitExportsModule);
+        string entryPath = files.Write("main.arcticc", $$"""
+            import "counter.arcticc" as one;
+            izpisi({{expression}});
+            """);
+
+        var result = Run(["run", entryPath]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains($"{entryPath}:2:", result.Error, StringComparison.Ordinal);
+        Assert.Contains(diagnostic, result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("one.Point(2, 3).x", "2", null)]
+    [InlineData("one.Hidden(izpisi(\"wrong\"))", "", "Module callable 'Hidden' is private.")]
+    public void TypeOnlyExportsActivateExplicitVisibility(string expression, string output, string? diagnostic)
+    {
+        using var files = new SourceFiles();
+        files.Write("point.arcticc", TypeOnlyExportsModule);
+        string entryPath = files.Write("main.arcticc", $$"""
+            import "point.arcticc" as one;
+            izpisi({{expression}});
+            """);
+
+        var result = Run(["run", entryPath]);
+
+        Assert.Equal(diagnostic is null ? 0 : 1, result.ExitCode);
+        Assert.Equal(output, result.Output);
+        if (diagnostic is null)
+            Assert.Empty(result.Error);
+        else
+            Assert.Contains(diagnostic, result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("run", ExplicitExportsModule)]
+    [InlineData("compile", ExplicitExportsModule)]
+    [InlineData("check", ExplicitExportsModule)]
+    [InlineData("run", TypeOnlyExportsModule)]
+    [InlineData("compile", TypeOnlyExportsModule)]
+    public void ReportsAnExplicitExportsImportWithoutAliasAtItsSourceLocation(string command, string module)
+    {
+        using var files = new SourceFiles();
+        files.Write("counter.arcticc", module);
+        string entryPath = files.Write("main.arcticc", "\nimport \"counter.arcticc\";");
+
+        var result = Run([command, entryPath]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains($"{entryPath}:2:1:", result.Error, StringComparison.Ordinal);
+        Assert.Contains("requires an alias (use 'as')", result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("run")]
+    [InlineData("check")]
+    public void ReportsCycleIncludingTheEntryFileAtTheImportSite(string command)
     {
         using var files = new SourceFiles();
         string entryPath = files.Write("main.arcticc", """import "other.arcticc";""");
         string otherPath = files.Write("other.arcticc", """import "./main.arcticc";""");
 
-        var result = Run(["run", entryPath]);
+        var result = Run([command, entryPath]);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Empty(result.Output);
@@ -96,16 +193,17 @@ public sealed class ModuleTests
     }
 
     [Theory]
-    [InlineData("value = 1", "1:10", "Expected ';'")]
-    [InlineData("func broken() {\nizpisi(missing);\n}", "2:8", "Unknown variable")]
-    [InlineData("@", "1:1", "Unsupported character")]
-    public void AttributesErrorsToTheImportedFile(string library, string position, string message)
+    [InlineData("run", "value = 1", "1:10", "Expected ';'")]
+    [InlineData("run", "func broken() {\nizpisi(missing);\n}", "2:8", "Unknown variable")]
+    [InlineData("run", "@", "1:1", "Unsupported character")]
+    [InlineData("check", "\nvalue = 1", "2:10", "Expected ';'")]
+    public void AttributesErrorsToTheImportedFile(string command, string library, string position, string message)
     {
         using var files = new SourceFiles();
         string entryPath = files.Write("main.arcticc", """import "library.arcticc"; broken();""");
         string libraryPath = files.Write("library.arcticc", library);
 
-        var result = Run(["run", entryPath]);
+        var result = Run([command, entryPath]);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Empty(result.Output);

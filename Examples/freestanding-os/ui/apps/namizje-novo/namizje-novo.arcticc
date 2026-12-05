@@ -1,0 +1,13 @@
+import "../datoteke/datoteke.arcticc" as namizneDatoteke;
+
+func NovaNamiznaMapa(ime) {
+    return namizneDatoteke.novNamizniVnos(ime, true);
+}
+
+func NovNamizniDokument(ime) {
+    return namizneDatoteke.novNamizniVnos(ime, false);
+}
+
+func NamizniVnos(ime) {
+    return namizneDatoteke.naslednjiNamizniVnos();
+}

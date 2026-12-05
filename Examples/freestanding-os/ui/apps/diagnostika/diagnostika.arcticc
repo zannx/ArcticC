@@ -1,0 +1,23 @@
+import "std:system" as diagnostikaSistem;
+import "std:memory" as diagnostikaPomnilnik;
+
+func ZazeniMeritev(stevilo) {
+    izpisiTrenutneUtripe();
+    rezultat = stevilo + 1;
+    meritev = diagnostikaPomnilnik.allocate(16);
+    if (diagnostikaPomnilnik.writeByte(meritev, 0, rezultat % 256)) {
+        izpisi("ArcticC OS: zadnji vzorec = ");
+        izpisi(diagnostikaPomnilnik.readByte(meritev, 0));
+        izpisi("\n");
+    }
+    if (diagnostikaPomnilnik.release(meritev) && diagnostikaPomnilnik.readByte(meritev, 0) == null) {
+        izpisi("ArcticC OS: medpomnilnik sproščen\n");
+    }
+    return rezultat;
+}
+
+func izpisiTrenutneUtripe() {
+    izpisi("ArcticC OS: utripi = ");
+    izpisi(diagnostikaSistem.uptimeTicks());
+    izpisi("\n");
+}

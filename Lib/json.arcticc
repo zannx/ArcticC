@@ -1,0 +1,7 @@
+export func parse(text) {
+    return __stdlib("json.parse", [text]);
+}
+
+export func stringify(value) {
+    return __stdlib("json.stringify", [value]);
+}

@@ -1,0 +1,11 @@
+<Form Title="O sistemu" Width="660" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBlock Text="ArcticC OS za x86" FontSize="24" />
+        <TextBlock Text="Prikaz temelji na meritvi ob kliku." FontSize="16" />
+        <Button Text="Prosti pomnilnik (KiB)" Image="icons/memory.png" Width="336" Click="SistemPomnilnik" FontSize="16" Background="#245267" />
+        <Button Text="Čas delovanja (s)" Image="icons/clock.png" Width="336" Click="SistemDelovanje" FontSize="16" Background="#245267" />
+        <Button Text="Trajna shramba (0/1)" Image="icons/disk.png" Width="336" Click="SistemShramba" FontSize="16" Background="#245267" />
+        <TextBlock Text="Shramba: 0 ni priklopljena, 1 je na voljo." FontSize="16" />
+        <TextBlock Text="Vrednost: {counter}" FontSize="24" Height="34" />
+    </StackPanel>
+</Form>

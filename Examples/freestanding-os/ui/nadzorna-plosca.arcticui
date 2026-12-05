@@ -1,0 +1,32 @@
+<Form Title="Nadzorna plošča" Width="948" FontSize="24" Background="#122437" Foreground="#E5F0F6" CornerRadius="18"
+      TitleBarBackground="#183447" TitleBarForeground="#F5FAFC" ControlBackground="#27475C"
+      ControlForeground="#E5F0F6" CloseBackground="#873C45">
+    <StackPanel Orientation="Horizontal" Background="#122437">
+        <StackPanel Width="280" Height="350" Background="#172C42" CornerRadius="12">
+            <TextBlock Text="Datoteke in vsebina" Height="22" FontSize="16" Foreground="#AAD8E8" />
+            <Button Text="Datoteke" Image="icons/files.png" Open="apps/datoteke/datoteke.arcticui" Width="256" Height="38" FontSize="16" Background="#245267" CornerRadius="8" />
+            <Button Text="Iskanje datotek" Image="icons/search.png" Open="apps/iskanje/iskanje.arcticui" Width="256" Height="38" FontSize="16" Background="#245267" CornerRadius="8" />
+            <Button Text="Koš" Image="icons/trash.png" Open="apps/kos/kos.arcticui" Width="256" Height="38" FontSize="16" Background="#245267" CornerRadius="8" />
+            <Button Text="Beležka" Image="icons/note.png" Open="apps/belezka/belezka.arcticui" Width="256" Height="38" FontSize="16" Background="#245267" CornerRadius="8" />
+            <Button Text="Pregledovalnik slik" Image="icons/images.png" Open="apps/slike/slike.arcticui" Width="256" Height="38" FontSize="16" Background="#245267" CornerRadius="8" />
+            <Button Text="Novo na namizju" Image="icons/new.png" Open="apps/namizje-novo/namizje-novo.arcticui" Width="256" Height="38" FontSize="16" Background="#245267" CornerRadius="8" />
+        </StackPanel>
+        <StackPanel Width="280" Height="350" Background="#172C42" CornerRadius="12">
+            <TextBlock Text="Orodja in pomoč" Height="22" FontSize="16" Foreground="#B2E2D4" />
+            <Button Text="Terminal" Image="icons/terminal.png" Open="layout.arcticui" Width="256" Height="38" FontSize="16" Background="#275B59" CornerRadius="8" />
+            <Button Text="Računalo" Image="icons/calculator.png" Open="apps/racunalo/racunalo.arcticui" Width="256" Height="38" FontSize="16" Background="#275B59" CornerRadius="8" />
+            <Button Text="Risanje" Image="icons/paint.png" Open="apps/risanje/risanje.arcticui" Width="256" Height="38" FontSize="16" Background="#275B59" CornerRadius="8" />
+            <Button Text="Štoparica" Image="icons/stopwatch.png" Open="apps/stoparica/stoparica.arcticui" Width="256" Height="38" FontSize="16" Background="#275B59" CornerRadius="8" />
+            <Button Text="Pomoč" Image="icons/help.png" Open="apps/pomoc/pomoc.arcticui" Width="256" Height="38" FontSize="16" Background="#275B59" CornerRadius="8" />
+        </StackPanel>
+        <StackPanel Width="280" Height="350" Background="#172C42" CornerRadius="12">
+            <TextBlock Text="Upravljanje sistema" Height="22" FontSize="16" Foreground="#C6D5F0" />
+            <Button Text="Nameščene aplikacije" Image="icons/apps.png" Open="apps/aplikacije/aplikacije.arcticui" Width="256" Height="38" FontSize="16" Background="#35526C" CornerRadius="8" />
+            <Button Text="Upravitelj opravil" Image="icons/tasks.png" Open="apps/opravila/opravila.arcticui" Width="256" Height="38" FontSize="16" Background="#35526C" CornerRadius="8" />
+            <Button Text="Upravljanje diska" Image="icons/disk.png" Open="apps/disk/disk.arcticui" Width="256" Height="38" FontSize="16" Background="#35526C" CornerRadius="8" />
+            <Button Text="Nastavitve zaslona" Image="icons/display.png" Open="apps/nastavitve/nastavitve.arcticui" Width="256" Height="38" FontSize="16" Background="#35526C" CornerRadius="8" />
+            <Button Text="Diagnostika" Image="icons/diagnostics.png" Open="apps/diagnostika/diagnostika.arcticui" Width="256" Height="38" FontSize="16" Background="#35526C" CornerRadius="8" />
+            <Button Text="O sistemu" Image="icons/about.png" Open="apps/o-sistemu/o-sistemu.arcticui" Width="256" Height="38" FontSize="16" Background="#35526C" CornerRadius="8" />
+        </StackPanel>
+    </StackPanel>
+</Form>

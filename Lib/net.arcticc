@@ -1,0 +1,7 @@
+export func resolve(host) {
+    return __stdlib("net.resolve", [host]);
+}
+
+export func exchange(host, port, request, timeoutMs) {
+    return __stdlib("net.exchange", [host, port, request, timeoutMs]);
+}

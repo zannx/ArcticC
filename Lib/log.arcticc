@@ -1,0 +1,11 @@
+export func info(message) {
+    return __stdlib("io.writeError", ["[INFO] " + message + "\n"]);
+}
+
+export func warn(message) {
+    return __stdlib("io.writeError", ["[WARN] " + message + "\n"]);
+}
+
+export func error(message) {
+    return __stdlib("io.writeError", ["[ERROR] " + message + "\n"]);
+}

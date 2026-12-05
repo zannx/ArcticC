@@ -1,0 +1,9 @@
+import "std:system" as slikeSistem;
+import "../../../src/poti-slik.arcticc" as potiSlik;
+
+func SlikaOdpri(pot) {
+    if (slikeSistem.imageView(potiSlik.potRisbe(pot))) {
+        return "Slika je odprta.";
+    }
+    return "Slike PPM 40 × 28 ni mogoče odpreti.";
+}

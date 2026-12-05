@@ -1,0 +1,3 @@
+<Form Title="Nameščene aplikacije" Width="780" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <InstalledApps Width="740" Height="336" Background="#172C42" Foreground="#E5F0F6" />
+</Form>

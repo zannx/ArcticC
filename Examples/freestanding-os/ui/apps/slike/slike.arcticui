@@ -1,0 +1,6 @@
+<Form Title="Pregledovalnik slik" Width="650" FontSize="16" Background="#122437" Foreground="#E5F0F6">
+    <PixelCanvas ReadOnly="true" Width="480" Height="336" />
+    <TextBox Name="input" Label="Pot do slike PPM" Placeholder="/risba.ppm" Height="34" Background="#FFFFFF" />
+    <Button Text="Odpri sliko" Image="icons/action-open.png" Click="SlikaOdpri" Width="200" Height="32" Background="#365F55" />
+    <TextBlock Text="{result}" Height="26" />
+</Form>

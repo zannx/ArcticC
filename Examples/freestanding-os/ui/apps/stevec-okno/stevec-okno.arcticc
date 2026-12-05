@@ -1,0 +1,14 @@
+import "std:ui" as ui;
+import "std:process" as proces;
+
+stanje = 0;
+
+func Povecaj() {
+    stanje = stanje + 1;
+    ui.setText(stanje);
+    izpisi("Okenski stevec PID ");
+    izpisi(proces.pid());
+    izpisi(" = ");
+    izpisi(stanje);
+    izpisi("\n");
+}

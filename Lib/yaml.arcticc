@@ -1,0 +1,7 @@
+export func parse(text) {
+    return __stdlib("yaml.parse", [text]);
+}
+
+export func stringify(value) {
+    return __stdlib("yaml.stringify", [value]);
+}

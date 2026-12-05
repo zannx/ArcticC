@@ -1,0 +1,9 @@
+{
+  "target": "freestanding",
+  "storage": "system.img",
+  "applications": {
+    "pozdrav": "src/pozdrav.arcticc",
+    "stevec": "src/stevec.arcticc"
+  },
+  "dependencies": {}
+}

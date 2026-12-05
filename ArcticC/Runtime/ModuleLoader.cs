@@ -10,13 +10,15 @@ internal static class ModuleLoader
     private const int MaxModuleDepth = 64;
     private const string StandardPrefix = "std:";
     private const string DependencyPrefix = "dep:";
+    private const string LibraryResourcePrefix = "ArcticC.Library.";
+    private const string LibraryResourceExtension = ".arcticc";
 
-    private static readonly Dictionary<string, string> StandardModules = new(StringComparer.Ordinal)
-    {
-        ["std:math"] = "ArcticC.Library.math.arcticc",
-        ["std:string"] = "ArcticC.Library.string.arcticc",
-        ["std:fs"] = "ArcticC.Library.fs.arcticc",
-    };
+    private static readonly Dictionary<string, string> StandardModules = typeof(ModuleLoader)
+        .Assembly.GetManifestResourceNames()
+        .Where(name => name.StartsWith(LibraryResourcePrefix, StringComparison.Ordinal) &&
+            name.EndsWith(LibraryResourceExtension, StringComparison.Ordinal))
+        .ToDictionary(name => StandardPrefix +
+            name[LibraryResourcePrefix.Length..^LibraryResourceExtension.Length], StringComparer.Ordinal);
 
     private static readonly StringComparer ModuleKeyComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
@@ -24,25 +26,45 @@ internal static class ModuleLoader
 
     internal static IReadOnlyList<Statement> Expand(
         IReadOnlyList<Statement> program,
-        string? entryPath)
+        string? entryPath,
+        Func<ImportStatement, bool>? keepImport = null,
+        Action<string>? observeFile = null)
     {
         ArgumentNullException.ThrowIfNull(program);
-        return new Expansion(entryPath).ExpandEntry(program);
+        return new Expansion(entryPath, keepImport, observeFile).ExpandEntry(program);
     }
+
+    internal static bool UsesExplicitExports(IReadOnlyList<Statement> statements) =>
+        statements.Any(statement => statement is FunctionStatement { IsExported: true }
+            or TypeStatement { IsExported: true });
+
+    internal static IReadOnlyList<Statement> ReadImport(ImportStatement import, string? entryPath) =>
+        new Expansion(entryPath).ReadImport(import);
 
     private sealed class Expansion
     {
         private readonly string _currentDirectory = Path.GetFullPath(Directory.GetCurrentDirectory());
         private readonly string? _entryPath;
+        private readonly Func<ImportStatement, bool>? _keepImport;
+        private readonly Action<string>? _observeFile;
         private readonly Dictionary<string, ModuleContents> _modules = new(ModuleKeyComparer);
         private readonly Dictionary<string, string?> _nearestManifests = new(ModuleKeyComparer);
         private readonly Dictionary<string, ProjectManifest> _manifests = new(ModuleKeyComparer);
         private readonly HashSet<string> _active = new(ModuleKeyComparer);
         private readonly List<ModuleContext> _stack = new();
 
-        public Expansion(string? entryPath)
+        public Expansion(string? entryPath, Func<ImportStatement, bool>? keepImport = null,
+            Action<string>? observeFile = null)
         {
             _entryPath = entryPath;
+            _keepImport = keepImport;
+            _observeFile = observeFile;
+        }
+
+        public IReadOnlyList<Statement> ReadImport(ImportStatement import)
+        {
+            ModuleContext module = ResolveImport(import, CreateEntryContext());
+            return ParseModule(module, import);
         }
 
         public IReadOnlyList<Statement> ExpandEntry(IReadOnlyList<Statement> program)
@@ -78,7 +100,7 @@ internal static class ModuleLoader
         {
             foreach (Statement statement in statements)
             {
-                if (statement is ImportStatement import)
+                if (statement is ImportStatement import && _keepImport?.Invoke(import) != true)
                 {
                     ExpandImport(import, importer, depth, scope);
                 }
@@ -96,6 +118,8 @@ internal static class ModuleLoader
             ImportScope scope)
         {
             ModuleContext module = ResolveImport(import, importer);
+            if (!module.IsBundled)
+                _observeFile?.Invoke(module.DisplayName);
             string key = module.Key!;
             if (_active.Contains(key))
                 throw CircularImport(import, module);
@@ -107,7 +131,7 @@ internal static class ModuleLoader
             }
             else if (_modules.TryGetValue(key, out ModuleContents? cached))
             {
-                scope.Statements.Add(new ModuleStatement(cached.Key, import.Alias, cached.Statements, import.Span));
+                scope.Statements.Add(cached.CreateImport(import.Alias, import.Span));
                 return;
             }
 
@@ -121,11 +145,13 @@ internal static class ModuleLoader
             Push(module);
             try
             {
-                string source = ReadModuleSource(module, import);
-                IReadOnlyList<Token> tokens = Lexer.Tokenize(source, module.DisplayName);
-                IReadOnlyList<Statement> parsed = Parser.Parse(tokens);
+                IReadOnlyList<Statement> parsed = ParseModule(module, import);
+                bool hasExplicitExports = UsesExplicitExports(parsed);
                 if (import.Alias is null)
                 {
+                    if (hasExplicitExports)
+                        throw new LanguageException(import.Span, $"Module '{import.Path}' requires an alias (use 'as').");
+
                     ExpandStatements(parsed, module, depth + 1, scope);
                     scope.InlineImports.Add(key);
                 }
@@ -133,9 +159,9 @@ internal static class ModuleLoader
                 {
                     var moduleScope = new ImportScope(parsed.Count);
                     ExpandStatements(parsed, module, depth + 1, moduleScope);
-                    var contents = new ModuleContents(key, moduleScope.Statements.AsReadOnly());
+                    var contents = new ModuleContents(key, moduleScope.Statements.AsReadOnly(), hasExplicitExports);
                     _modules.Add(key, contents);
-                    scope.Statements.Add(new ModuleStatement(key, import.Alias, contents.Statements, import.Span));
+                    scope.Statements.Add(contents.CreateImport(import.Alias, import.Span));
                 }
             }
             finally
@@ -254,6 +280,7 @@ internal static class ModuleLoader
                         $"was found in '{importer.BaseDirectory}' or an ancestor directory.");
                 }
 
+                _observeFile?.Invoke(manifestPath);
                 if (!_manifests.TryGetValue(manifestPath, out ProjectManifest? manifest))
                 {
                     manifest = ProjectManifest.Load(manifestPath);
@@ -287,6 +314,9 @@ internal static class ModuleLoader
                 BaseDirectory: baseDirectory,
                 IsBundled: false);
         }
+
+        private static IReadOnlyList<Statement> ParseModule(ModuleContext module, ImportStatement import) =>
+            Parser.Parse(Lexer.Tokenize(ReadModuleSource(module, import), module.DisplayName));
 
         private static string ReadModuleSource(ModuleContext module, ImportStatement import)
         {
@@ -373,7 +403,14 @@ internal static class ModuleLoader
         string BaseDirectory,
         bool IsBundled);
 
-    private sealed record ModuleContents(string Key, IReadOnlyList<Statement> Statements);
+    private sealed record ModuleContents(
+        string Key,
+        IReadOnlyList<Statement> Statements,
+        bool HasExplicitExports)
+    {
+        public ModuleStatement CreateImport(string alias, SourceSpan span) =>
+            new(Key, alias, Statements, span) { HasExplicitExports = HasExplicitExports };
+    }
 
     private sealed class ImportScope(int capacity)
     {

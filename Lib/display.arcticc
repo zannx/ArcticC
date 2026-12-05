@@ -1,0 +1,30 @@
+° The freestanding visual compiler binds these functions to the framebuffer.
+  Hosted programs have no ArcticC framebuffer and report it as unavailable. °
+
+export func available() {
+    return false;
+}
+
+export func width() {
+    return 0;
+}
+
+export func height() {
+    return 0;
+}
+
+export func isAutomatic() {
+    return false;
+}
+
+export func setAutomatic(enabled) {
+    return false;
+}
+
+export func setMode(width, height) {
+    return false;
+}
+
+export func setLimits(maxWidth, maxHeight) {
+    return false;
+}

@@ -1,0 +1,17 @@
+import "std:system" as povzetekSistem;
+import "std:fs" as povzetekShramba;
+
+func SistemPomnilnik(vnos) {
+    return povzetekSistem.memoryAvailable() / 1024;
+}
+
+func SistemDelovanje(vnos) {
+    return povzetekSistem.uptimeTicks() / 100;
+}
+
+func SistemShramba(vnos) {
+    if (povzetekShramba.available()) {
+        return 1;
+    }
+    return 0;
+}

@@ -1,0 +1,6 @@
+<Form Title="Števec" ProcessWindow="true" Width="360" Height="196" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel>
+        <TextBlock Text="0" />
+        <Button Text="Povečaj" Click="Povecaj" Image="icons/action-add.png" Width="168" Height="44" Background="#146459" />
+    </StackPanel>
+</Form>

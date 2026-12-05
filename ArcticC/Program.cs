@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using ArcticC.Compiler;
+using ArcticC.Projects;
 using ArcticC.Syntax;
 using ArcticC.Tooling;
 using RuntimeInterpreter = ArcticC.Runtime.Interpreter;
@@ -71,7 +72,7 @@ namespace ArcticC
             }
 
             string toolCommand = commandArguments[0].ToLowerInvariant();
-            if (toolCommand is "compile" or "test" or "fmt")
+            if (toolCommand is "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve")
             {
                 if (hasProgramArgumentSeparator)
                     return UsageError(error, "Program arguments are only valid with the run command.");
@@ -81,6 +82,11 @@ namespace ArcticC
                 {
                     "test" => TestCommand.Run(options, output, error),
                     "fmt" => FormatCommand.Run(options, output, error),
+                    "serve" => RunServe(options, output, error),
+                    "image" => RunImage(options, output, error),
+                    "new-system" => RunNewSystem(options, output, error),
+                    "disk" => RunDisk(options, output, error),
+                    "app" => RunApp(options, output, error),
                     _ => RunCompile(options, output, error)
                 };
             }
@@ -105,7 +111,7 @@ namespace ArcticC
                 return RunRepl(input, output, error, interactive);
             }
 
-            if (command != "run" && command != "tokens" && command != "ast")
+            if (command is not ("run" or "tokens" or "ast" or "api" or "check"))
             {
                 return UsageError(error, $"Unknown command '{arguments[0]}'.");
             }
@@ -137,13 +143,94 @@ namespace ArcticC
                 programArguments);
         }
 
+        private static int RunServe(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
+        {
+            const string usage = "Usage: arcticc serve <project> [--pixels] [--host <IPv4 address>] [--port <port>]";
+            string? projectPath = null;
+            string? address = null;
+            int? port = null;
+            bool pixels = false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "--pixels":
+                        if (pixels)
+                            return UsageError(error, usage);
+                        pixels = true;
+                        break;
+                    case "--host":
+                        if (address is not null || !TryReadCompileArgument(args, ref i, out address))
+                            return UsageError(error, usage);
+                        break;
+                    case "--port":
+                        if (port is not null || !TryReadCompileArgument(args, ref i, out string? value) ||
+                            !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int number) || number is < 1 or > 65535)
+                            return UsageError(error, usage);
+                        port = number;
+                        break;
+                    default:
+                        if (projectPath is not null || args[i].StartsWith('-') || string.IsNullOrWhiteSpace(args[i]))
+                            return UsageError(error, usage);
+                        projectPath = args[i];
+                        break;
+                }
+            }
+
+            if (projectPath is null)
+                return UsageError(error, usage);
+            using var cancellation = new CancellationTokenSource();
+            ConsoleCancelEventHandler stop = (_, eventArgs) =>
+            {
+                eventArgs.Cancel = true;
+                cancellation.Cancel();
+            };
+            Console.CancelKeyPress += stop;
+            try
+            {
+                var project = ProjectWorkspace.Open(projectPath);
+                string host = address ?? "127.0.0.1";
+                Task serve = pixels
+                    ? FreestandingBootPreview.RunBrowserAsync(project.RootPath, host, port ?? 8080, output, cancellation.Token)
+                    : VisualProjectHost.RunAsync(project.RootPath, host, port ?? 8080, output, cancellation.Token);
+                serve.GetAwaiter().GetResult();
+                return Success;
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                return Success;
+            }
+            catch (LanguageException exception)
+            {
+                SourceSpan span = exception.Span;
+                error.WriteLine($"{span.FilePath ?? projectPath}:{span.Line}:{span.Column}: {exception.Message}");
+                return LanguageError;
+            }
+            catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException or
+                System.Net.Sockets.SocketException or ProjectManifestException or VisualMarkupException or
+                NativeCompilationException or System.ComponentModel.Win32Exception)
+            {
+                return UsageError(error, exception.Message);
+            }
+            finally
+            {
+                Console.CancelKeyPress -= stop;
+            }
+        }
+
         private static int RunCompile(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
         {
-            const string usage = "Usage: arcticc compile <file> [--target native|freestanding] [-o <output>] [--gcc <path>]";
+            const string usage = "Usage: arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64] [-o <output>] [--gcc <path>]";
             string? source = null;
             string? destination = null;
             string? gcc = null;
             string? targetName = null;
+            string? architectureName = null;
+            string? layoutPath = null;
+            string? bootLayoutPath = null;
+            string? desktopLayoutPath = null;
+            string? keyboard = null;
+            bool debug = false;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -167,6 +254,39 @@ namespace ArcticC
                             return UsageError(error, "Specify one compilation target: native or freestanding.");
                         break;
 
+                    case "--arch":
+                        if (architectureName is not null || !TryReadCompileArgument(args, ref i, out architectureName) ||
+                            architectureName is not ("anycpu" or "x86" or "x64"))
+                            return UsageError(error, "Specify one native architecture: anycpu, x86 or x64.");
+                        break;
+
+                    case "--layout":
+                        if (layoutPath is not null || !TryReadCompileArgument(args, ref i, out layoutPath))
+                            return UsageError(error, "Specify one visual layout with --layout.");
+                        break;
+
+                    case "--boot-layout":
+                        if (bootLayoutPath is not null || !TryReadCompileArgument(args, ref i, out bootLayoutPath))
+                            return UsageError(error, "Specify one boot screen layout with --boot-layout.");
+                        break;
+
+                    case "--desktop-layout":
+                        if (desktopLayoutPath is not null || !TryReadCompileArgument(args, ref i, out desktopLayoutPath))
+                            return UsageError(error, "Specify one desktop layout with --desktop-layout.");
+                        break;
+
+                    case "--keyboard":
+                        if (keyboard is not null || !TryReadCompileArgument(args, ref i, out keyboard) ||
+                            keyboard is not ("us" or "sl"))
+                            return UsageError(error, "Specify one keyboard layout: us or sl.");
+                        break;
+
+                    case "--debug":
+                        if (debug)
+                            return UsageError(error, "Specify --debug only once.");
+                        debug = true;
+                        break;
+
                     default:
                         if (source is not null || argument.StartsWith('-') || string.IsNullOrWhiteSpace(argument))
                             return UsageError(error, usage);
@@ -177,11 +297,25 @@ namespace ArcticC
 
             if (source is null)
                 return UsageError(error, usage);
+            if (targetName == "freestanding" && architectureName is not null)
+                return UsageError(error, "--arch is only supported for the native target.");
+            if (targetName != "freestanding" && layoutPath is not null)
+                return UsageError(error, "--layout is only supported for the freestanding target.");
+            if (layoutPath is null && (bootLayoutPath is not null || desktopLayoutPath is not null || keyboard is not null))
+                return UsageError(error, "Specify --layout for freestanding boot, desktop, or keyboard options.");
 
             try
             {
                 var target = targetName == "freestanding" ? CompilationTarget.Freestanding : CompilationTarget.Native;
-                string binary = NativeCompiler.Compile(source, destination, gcc, target);
+                var architecture = architectureName switch
+                {
+                    "x86" => NativeArchitecture.X86,
+                    "x64" => NativeArchitecture.X64,
+                    _ => NativeArchitecture.AnyCpu,
+                };
+                string binary = NativeCompiler.Compile(source, destination, gcc, target, debug,
+                    architecture: architecture, layoutPath: layoutPath, bootLayoutPath: bootLayoutPath,
+                    slovenianKeyboard: keyboard == "sl", desktopLayoutPath: desktopLayoutPath);
                 output.WriteLine($"Compiled: {binary}");
                 return Success;
             }
@@ -190,11 +324,244 @@ namespace ArcticC
                 WriteLanguageDiagnostic(error, source, exception);
                 return LanguageError;
             }
-            catch (Exception exception) when (exception is NativeCompilationException
+            catch (Exception exception) when (exception is NativeCompilationException or VisualMarkupException
                 or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or Win32Exception)
             {
                 WriteDiagnostic(error, source, 1, 1, exception.Message);
                 return UsageOrIoError;
+            }
+        }
+
+        private static int RunNewSystem(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
+        {
+            const string usage = "Usage: arcticc new-system <destination>";
+            if (args.Length != 1 || string.IsNullOrWhiteSpace(args[0]) || args[0].StartsWith('-'))
+                return UsageError(error, usage);
+
+            string destination = args[0];
+            try
+            {
+                string directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+                string? parent = Path.GetDirectoryName(directory);
+                if (parent is null)
+                    return UsageError(error, "Specify a new project directory inside an existing directory.");
+
+                ProjectWorkspace project = ProjectWorkspace.Create(parent, Path.GetFileName(directory),
+                    ProjectTemplate.FreestandingSystem);
+                output.WriteLine($"Created system: {project.ManifestPath}");
+                return Success;
+            }
+            catch (Exception exception) when (exception is ProjectManifestException or IOException or
+                UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                WriteDiagnostic(error, destination, 1, 1, exception.Message);
+                return UsageOrIoError;
+            }
+        }
+
+        private static int RunDisk(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
+        {
+            if (args.Length != 2 || args[0] != "init" || string.IsNullOrWhiteSpace(args[1]) || args[1].StartsWith('-'))
+                return UsageError(error, "Usage: arcticc disk init <image>");
+
+            string path = args[1];
+            try
+            {
+                string image = FreestandingDiskImage.Initialize(path);
+                output.WriteLine($"Created storage image: {image}");
+                return Success;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                ArgumentException or NotSupportedException)
+            {
+                WriteDiagnostic(error, path, 1, 1, exception.Message);
+                return UsageOrIoError;
+            }
+        }
+
+        private static int RunApp(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
+        {
+            const string usage = "Usage: arcticc app build <source> [-o <package.acapp>] [--gcc <path>] [--force] " +
+                "[--name <name> --version <version> [--icon app|counter|tool|document]]\n" +
+                "       arcticc app script <package.acapp> <C:\\guest\\path.acapp>";
+            if (args.Length == 3 && args[0] == "script")
+            {
+                try
+                {
+                    ProcessPackage.WriteTransferScript(output, args[1], args[2]);
+                    return Success;
+                }
+                catch (Exception exception) when (exception is NativeCompilationException or IOException or
+                    UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {
+                    WriteDiagnostic(error, args[1], 1, 1, exception.Message);
+                    return UsageOrIoError;
+                }
+            }
+            if (args.Length < 2 || args[0] != "build" || args[1].StartsWith('-') || string.IsNullOrWhiteSpace(args[1]))
+                return UsageError(error, usage);
+
+            string source = args[1];
+            string? destination = null;
+            string? gcc = null;
+            string? name = null;
+            string? version = null;
+            string? icon = null;
+            bool replace = false;
+            for (int i = 2; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "-o":
+                    case "--output":
+                        if (destination is not null || !TryReadCompileArgument(args, ref i, out destination))
+                            return UsageError(error, usage);
+                        break;
+                    case "--gcc":
+                        if (gcc is not null || !TryReadCompileArgument(args, ref i, out gcc))
+                            return UsageError(error, usage);
+                        break;
+                    case "--name":
+                        if (name is not null || !TryReadCompileArgument(args, ref i, out name))
+                            return UsageError(error, usage);
+                        break;
+                    case "--version":
+                        if (version is not null || !TryReadCompileArgument(args, ref i, out version))
+                            return UsageError(error, usage);
+                        break;
+                    case "--icon":
+                        if (icon is not null || !TryReadCompileArgument(args, ref i, out icon))
+                            return UsageError(error, usage);
+                        break;
+                    case "--force" when !replace:
+                        replace = true;
+                        break;
+                    default:
+                        return UsageError(error, usage);
+                }
+            }
+
+            if ((name is null) != (version is null) || (name is null && icon is not null))
+                return UsageError(error, usage);
+
+            using var cancellation = new CancellationTokenSource();
+            ConsoleCancelEventHandler stop = (_, eventArgs) =>
+            {
+                eventArgs.Cancel = true;
+                cancellation.Cancel();
+            };
+            Console.CancelKeyPress += stop;
+            try
+            {
+                ProcessPackageMetadata? metadata = name is null ? null : new(name, version!, ProcessPackageMetadata.ParseIcon(icon ?? "app"));
+                string path = NativeCompiler.CompileProcessPackage(source, destination, gcc, cancellation.Token, replace, metadata);
+                output.WriteLine($"Built application package: {path}");
+                return Success;
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                return UsageError(error, "Application build canceled.");
+            }
+            catch (LanguageException exception)
+            {
+                WriteLanguageDiagnostic(error, source, exception);
+                return LanguageError;
+            }
+            catch (Exception exception) when (exception is NativeCompilationException or IOException or
+                UnauthorizedAccessException or ArgumentException or NotSupportedException or Win32Exception)
+            {
+                WriteDiagnostic(error, source, 1, 1, exception.Message);
+                return UsageOrIoError;
+            }
+            finally
+            {
+                Console.CancelKeyPress -= stop;
+            }
+        }
+
+        private static int RunImage(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
+        {
+            const string usage = "Usage: arcticc image <project> [--format bin|elf] [--hardware-preview] [-o <output>] [--gcc <path>] [--keyboard us|sl]";
+            string? projectPath = null;
+            string? destination = null;
+            string? gcc = null;
+            string? keyboard = null;
+            string? format = null;
+            bool hardwarePreview = false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "-o":
+                    case "--output":
+                        if (destination is not null || !TryReadCompileArgument(args, ref i, out destination))
+                            return UsageError(error, usage);
+                        break;
+                    case "--gcc":
+                        if (gcc is not null || !TryReadCompileArgument(args, ref i, out gcc))
+                            return UsageError(error, usage);
+                        break;
+                    case "--keyboard":
+                        if (keyboard is not null || !TryReadCompileArgument(args, ref i, out keyboard) ||
+                            keyboard is not ("us" or "sl"))
+                            return UsageError(error, usage);
+                        break;
+                    case "--format":
+                        if (format is not null || !TryReadCompileArgument(args, ref i, out format) ||
+                            format is not ("bin" or "elf"))
+                            return UsageError(error, usage);
+                        break;
+                    case "--hardware-preview":
+                        if (hardwarePreview)
+                            return UsageError(error, usage);
+                        hardwarePreview = true;
+                        break;
+                    default:
+                        if (projectPath is not null || args[i].StartsWith('-') || string.IsNullOrWhiteSpace(args[i]))
+                            return UsageError(error, usage);
+                        projectPath = args[i];
+                        break;
+                }
+            }
+
+            if (projectPath is null)
+                return UsageError(error, usage);
+            if (hardwarePreview && format == "elf")
+                return UsageError(error, "--hardware-preview requires the bin image format.");
+            using var cancellation = new CancellationTokenSource();
+            ConsoleCancelEventHandler stop = (_, eventArgs) =>
+            {
+                eventArgs.Cancel = true;
+                cancellation.Cancel();
+            };
+            Console.CancelKeyPress += stop;
+            try
+            {
+                string image = FreestandingProjectImage.Build(projectPath, destination, gcc, cancellation.Token,
+                    slovenianKeyboard: keyboard is null ? null : keyboard == "sl",
+                    format: format == "elf" ? BootImageFormat.Elf : BootImageFormat.Multiboot, hardwarePreview: hardwarePreview);
+                output.WriteLine($"Built image: {image}");
+                return Success;
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                return UsageError(error, "Image build canceled.");
+            }
+            catch (LanguageException exception)
+            {
+                WriteLanguageDiagnostic(error, projectPath, exception);
+                return LanguageError;
+            }
+            catch (Exception exception) when (exception is ProjectManifestException or NativeCompilationException or
+                VisualMarkupException or IOException or UnauthorizedAccessException or ArgumentException or
+                NotSupportedException or Win32Exception)
+            {
+                WriteDiagnostic(error, projectPath, 1, 1, exception.Message);
+                return UsageOrIoError;
+            }
+            finally
+            {
+                Console.CancelKeyPress -= stop;
             }
         }
 
@@ -249,8 +616,27 @@ namespace ArcticC
                     sourcePath),
                 "tokens" => WriteTokens(source, sourceName, output, error),
                 "ast" => WriteAst(source, sourceName, output, error),
+                "api" => InspectSource(source, sourceName, output, error, WriteModuleApi),
+                "check" => CheckSource(source, sourcePath, sourceName, output, error),
                 _ => UsageError(error, $"Unknown command '{command}'."),
             };
+        }
+
+        private static int CheckSource(
+            string source,
+            string? sourcePath,
+            string sourceName,
+            TextWriter output,
+            TextWriter error)
+        {
+            if (SourceCheck.FindError(source, sourcePath) is { } diagnostic)
+            {
+                WriteLanguageDiagnostic(error, sourceName, diagnostic.Span, diagnostic.Message);
+                return LanguageError;
+            }
+
+            output.WriteLine("Syntax and imports OK.");
+            return Success;
         }
 
         private static int RunSource(
@@ -282,7 +668,7 @@ namespace ArcticC
                 }
 
                 // A fresh interpreter keeps repeated REPL executions independent.
-                var interpreter = new RuntimeInterpreter(output, runtimeInput, programArguments);
+                var interpreter = new RuntimeInterpreter(output, runtimeInput, error, programArguments);
                 interpreter.Execute(statements, sourcePath);
 
                 stopwatch.Stop();
@@ -334,12 +720,20 @@ namespace ArcticC
             string source,
             string sourceName,
             TextWriter output,
-            TextWriter error)
+            TextWriter error) =>
+            InspectSource(source, sourceName, output, error, WriteStatementList);
+
+        private static int InspectSource(
+            string source,
+            string sourceName,
+            TextWriter output,
+            TextWriter error,
+            Action<IReadOnlyList<Statement>, TextWriter> write)
         {
             try
             {
                 IReadOnlyList<Token> tokens = SyntaxLexer.Tokenize(source);
-                WriteStatementList(SyntaxParser.Parse(tokens), output);
+                write(SyntaxParser.Parse(tokens), output);
                 return Success;
             }
             catch (LanguageException exception)
@@ -352,6 +746,12 @@ namespace ArcticC
                 WriteDiagnostic(error, sourceName, 1, 1, exception.Message);
                 return LanguageError;
             }
+        }
+
+        private static void WriteModuleApi(IReadOnlyList<Statement> statements, TextWriter output)
+        {
+            foreach (ModuleApiDeclaration declaration in ModuleApi.GetDeclarations(statements))
+                output.WriteLine(declaration.DeclarationText);
         }
 
         private static void WriteTokenList(IReadOnlyList<Token> tokens, TextWriter output)
@@ -505,16 +905,18 @@ namespace ArcticC
                     break;
 
                 case FunctionStatement function:
+                    string declaration = function.IsExported ? "Exported function" : "Function";
                     WriteNode(
                         output,
                         indent,
-                        $"Function {function.Name}({string.Join(", ", function.Parameters)})",
+                        $"{declaration} {function.Name}({string.Join(", ", function.Parameters)})",
                         function.Span);
                     WriteStatement(function.Body, output, indent + 1, depth + 1);
                     break;
 
                 case TypeStatement type:
-                    WriteNode(output, indent, $"Type {type.Name} ({string.Join(", ", type.Fields)})", type.Span);
+                    string typeDeclaration = type.IsExported ? "Exported type" : "Type";
+                    WriteNode(output, indent, $"{typeDeclaration} {type.Name} ({string.Join(", ", type.Fields)})", type.Span);
                     break;
 
                 case ReturnStatement returnStatement:
@@ -743,14 +1145,17 @@ namespace ArcticC
         internal static void WriteLanguageDiagnostic(
             TextWriter error,
             string sourceName,
-            LanguageException exception)
+            LanguageException exception) =>
+            WriteLanguageDiagnostic(error, sourceName, exception.Span, exception.Message);
+
+        private static void WriteLanguageDiagnostic(TextWriter error, string sourceName, SourceSpan span, string message)
         {
             WriteDiagnostic(
                 error,
-                exception.Span.FilePath ?? sourceName,
-                Math.Max(1, exception.Span.Line),
-                Math.Max(1, exception.Span.Column),
-                exception.Message);
+                span.FilePath ?? sourceName,
+                Math.Max(1, span.Line),
+                Math.Max(1, span.Column),
+                message);
         }
 
         private static void WriteDiagnostic(
@@ -776,11 +1181,23 @@ namespace ArcticC
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
-            output.WriteLine("  arcticc compile <file> [--target native|freestanding] [-o <output>] [--gcc <path>]");
+            output.WriteLine("  arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64] [-o <output>] [--gcc <path>]");
+            output.WriteLine("  arcticc new-system <destination>  Create a freestanding system project");
+            output.WriteLine("  arcticc image <project> [--format bin|elf] [--hardware-preview] [-o <output>] [--gcc <path>] [--keyboard us|sl]");
+            output.WriteLine("                                   Build a Multiboot image. Hardware preview uses bin and disables guest ATA.");
+            output.WriteLine("  arcticc disk init <image>        Create an ArcticC storage image");
+            output.WriteLine("  arcticc app build <source> [-o <package.acapp>] [--gcc <path>] [--force]");
+            output.WriteLine("                    [--name <name> --version <version> [--icon app|counter|tool|document]]");
+            output.WriteLine("                                   Build an isolated ArcticC application package");
+            output.WriteLine("  arcticc app script <package.acapp> <C:\\guest\\path.acapp>");
+            output.WriteLine("                                   Print guest package transfer commands");
+            output.WriteLine("  arcticc serve <project> [--pixels] [--host <IPv4 address>] [--port <port>]");
             output.WriteLine("  arcticc test [<file|directory>]  Run ArcticC test files");
             output.WriteLine("  arcticc fmt [--check] <file|directory>  Format ArcticC source");
             output.WriteLine("  arcticc tokens <file|->          Print lexer tokens");
             output.WriteLine("  arcticc ast <file|->             Print the parsed syntax tree");
+            output.WriteLine("  arcticc api <file|->             Print public functions and types declared in the source");
+            output.WriteLine("  arcticc check <file|->           Check syntax and imports");
             output.WriteLine("  arcticc repl                     Start the interactive REPL");
             output.WriteLine("  arcticc --help                   Show this help");
             output.WriteLine("  arcticc --version                Show the version");

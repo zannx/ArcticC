@@ -1,0 +1,7 @@
+<Form Title="Datoteke" Width="936" FontSize="24" Background="#122437" Foreground="#E5F0F6" CornerRadius="14"
+      TitleBarBackground="#183447" TitleBarForeground="#F5FAFC" ControlBackground="#27475C"
+      ControlForeground="#E5F0F6" CloseBackground="#873C45">
+    <FileExplorer Width="896" Height="446" Background="#172C42" Foreground="#E5F0F6" />
+    <Button Text="Upravljanje datotek" Image="icons/action-move.png" Open="upravljanje-datotek.arcticui"
+            Width="260" Height="36" FontSize="16" Background="#245267" CornerRadius="8" />
+</Form>

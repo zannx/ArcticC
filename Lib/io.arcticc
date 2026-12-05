@@ -1,0 +1,20 @@
+export func readLine() {
+    return preberi();
+}
+
+export func write(value) {
+    izpisi(value);
+}
+
+export func writeLine(value) {
+    izpisi(value);
+    izpisi("\n");
+}
+
+export func writeError(text) {
+    return __stdlib("io.writeError", ["" + text]);
+}
+
+export func flush() {
+    return __stdlib("io.flush", []);
+}

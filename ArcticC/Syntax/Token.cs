@@ -50,7 +50,9 @@ namespace ArcticC.Syntax
         Minus,
         Star,
         Slash,
-        Percent
+        Percent,
+        LanguageDirective,
+        Export
     }
 
     public sealed record Token(TokenKind Kind, string Lexeme, SourceSpan Span);

@@ -1,0 +1,19 @@
+<Form Title="Beležka" Width="936" FontSize="16" Background="#FFFFFF" Foreground="#173148" CornerRadius="14"
+      TitleBarBackground="#DBE8F4" TitleBarForeground="#173148" ControlBackground="#F5F8FC"
+      ControlForeground="#23435D" CloseBackground="#873C45">
+    <TabStrip Labels="Dokument 1|Dokument 2|Dokument 3|Dokument 4" SaveDocument="ShraniBelezko" Height="42"
+              CornerRadius="8" Background="#DBE8F4" Foreground="#173148" />
+    <StackPanel Orientation="Horizontal" Height="56" CornerRadius="12" Background="#DBE8F4">
+        <Button Text="Odpri datoteko" Image="icons/action-open-dark.png" FileDialog="Open" Click="PokaziBelezko" Width="76" Height="32"
+                CornerRadius="10" FontSize="16" Background="#F5F8FC" Foreground="#23435D" />
+        <Button Text="Shrani" Image="icons/action-save.png" Click="ShraniBelezko" Width="76" Height="32" FontSize="16" CornerRadius="10"
+                Background="#216753" Foreground="#FFFFFF" />
+        <Button Text="Shrani kot" Image="icons/action-save-as-dark.png" FileDialog="SaveAs" Width="76" Height="32" FontSize="16" CornerRadius="10"
+                Background="#F5F8FC" Foreground="#23435D" />
+    </StackPanel>
+    <TextBox Name="path" Label="Datoteka" DocumentPath="true" Placeholder="Brez imena"
+             FontSize="16" Height="36" CornerRadius="8" Background="#F5F8FC" InputForeground="#000000" />
+    <TextBox Name="input" Label="Besedilo" Placeholder="Vpiši beležko ..." Multiline="true" FontSize="16"
+             Height="350" CornerRadius="8" Background="#FFFFFF" InputForeground="#000000" />
+    <TextBlock Text="UTF-8   {result}" FontSize="16" Height="28" CornerRadius="8" Background="#E4EFF7" Foreground="#1F495D" />
+</Form>

@@ -1,0 +1,7 @@
+export func parse(text) {
+    return __stdlib("csv.parse", [text]);
+}
+
+export func stringify(rows) {
+    return __stdlib("csv.stringify", [rows]);
+}

@@ -6,19 +6,28 @@ namespace ArcticC.Projects;
 
 internal sealed class ProjectManifest
 {
-    private const string ManifestFileName = "arcticc.json";
+    internal const string ManifestFileName = "arcticc.json";
 
     private ProjectManifest(
         string directoryPath,
-        IReadOnlyDictionary<string, string> dependencies)
+        IReadOnlyDictionary<string, string> dependencies,
+        IReadOnlyDictionary<string, string> applications,
+        bool isFreestanding,
+        string? storageImagePath)
     {
         DirectoryPath = directoryPath;
         Dependencies = dependencies;
+        Applications = applications;
+        IsFreestanding = isFreestanding;
+        StorageImagePath = storageImagePath;
     }
 
     internal string DirectoryPath { get; }
 
     internal IReadOnlyDictionary<string, string> Dependencies { get; }
+    internal IReadOnlyDictionary<string, string> Applications { get; }
+    internal bool IsFreestanding { get; }
+    internal string? StorageImagePath { get; }
 
     internal static string? FindNearest(string directory)
     {
@@ -92,11 +101,45 @@ internal sealed class ProjectManifest
 
             string directoryPath = Path.GetDirectoryName(fullPath)
                 ?? throw InvalidManifest(fullPath, "The manifest must have a parent directory.");
+            bool isFreestanding = document.RootElement.TryGetProperty("target", out JsonElement target) &&
+                target.ValueKind == JsonValueKind.String && target.ValueEquals("freestanding");
             var dependencies = new Dictionary<string, string>(StringComparer.Ordinal);
+            var applications = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             bool foundDependencies = false;
+            bool foundApplications = false;
+            string? storageImagePath = null;
 
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
+                if (string.Equals(property.Name, "applications", StringComparison.Ordinal))
+                {
+                    if (foundApplications)
+                        throw InvalidManifest(fullPath, "The 'applications' property may only appear once.");
+                    if (!isFreestanding)
+                        throw InvalidManifest(fullPath, "The 'applications' property requires a freestanding project.");
+                    foundApplications = true;
+                    ReadApplications(fullPath, directoryPath, property.Value, applications);
+                    continue;
+                }
+
+                if (string.Equals(property.Name, "storage", StringComparison.Ordinal))
+                {
+                    if (storageImagePath is not null)
+                        throw InvalidManifest(fullPath, "The 'storage' property may only appear once.");
+                    if (property.Value.ValueKind != JsonValueKind.String)
+                        throw InvalidManifest(fullPath, "The 'storage' property must be a relative file path.");
+
+                    try
+                    {
+                        storageImagePath = FreestandingDiskImage.ResolveProjectPath(directoryPath, property.Value.GetString()!);
+                    }
+                    catch (Exception exception) when (IsPathException(exception))
+                    {
+                        throw InvalidManifest(fullPath, exception.Message, exception);
+                    }
+                    continue;
+                }
+
                 if (!string.Equals(property.Name, "dependencies", StringComparison.Ordinal))
                     continue;
                 if (foundDependencies)
@@ -180,9 +223,11 @@ internal sealed class ProjectManifest
                 }
             }
 
-            return new ProjectManifest(
-                directoryPath,
-                new ReadOnlyDictionary<string, string>(dependencies));
+            if (storageImagePath is not null && !isFreestanding)
+                throw InvalidManifest(fullPath, "The 'storage' property requires a freestanding project.");
+
+            return new ProjectManifest(directoryPath, new ReadOnlyDictionary<string, string>(dependencies),
+                new ReadOnlyDictionary<string, string>(applications), isFreestanding, storageImagePath);
         }
         catch (ProjectManifestException)
         {
@@ -196,6 +241,64 @@ internal sealed class ProjectManifest
         {
             throw InvalidManifest(fullPath, exception.Message, exception);
         }
+    }
+
+    private static void ReadApplications(string manifestPath, string directoryPath, JsonElement value,
+        Dictionary<string, string> applications)
+    {
+        if (value.ValueKind != JsonValueKind.Object)
+            throw InvalidManifest(manifestPath, "The 'applications' property must be an object.");
+
+        foreach (JsonProperty application in value.EnumerateObject())
+        {
+            string name = application.Name;
+            if (applications.ContainsKey(name))
+                throw InvalidManifest(manifestPath, $"Application '{name}' is specified more than once.");
+            if (!IsProcessApplicationName(name))
+                throw InvalidManifest(manifestPath, $"Application '{name}' must start with a lowercase ASCII letter and use only lowercase letters, digits, '-' or '_'.");
+            if (name is "hello" or "isolation" or "fault" or "readonly" or "io" or "timeout")
+                throw InvalidManifest(manifestPath, $"Application name '{name}' is reserved for a built-in process.");
+            if (application.Value.ValueKind != JsonValueKind.String)
+                throw InvalidManifest(manifestPath, $"Application '{name}' must map to a source file path.");
+
+            string source = ResolveApplicationSource(manifestPath, directoryPath, name, application.Value.GetString()!);
+            applications.Add(name, source);
+        }
+    }
+
+    internal static bool IsProcessApplicationName(string name) =>
+        name.Length > 0 && name[0] is >= 'a' and <= 'z' &&
+        name.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_');
+
+    private static string ResolveApplicationSource(string manifestPath, string directoryPath, string name, string configuredPath)
+    {
+        string[] entries = configuredPath.Split('/', '\\');
+        if (!entries.All(ProjectEntries.IsValidName) ||
+            !string.Equals(Path.GetExtension(entries[^1]), ".arcticc", StringComparison.OrdinalIgnoreCase))
+            throw InvalidManifest(manifestPath, $"Application '{name}' must use a relative '.arcticc' path inside the project.");
+
+        const FileAttributes unsupported = FileAttributes.ReparsePoint | FileAttributes.Device;
+        string path = directoryPath;
+        try
+        {
+            if ((File.GetAttributes(path) & (FileAttributes.Directory | unsupported)) != FileAttributes.Directory)
+                throw InvalidManifest(manifestPath, $"Application '{name}' requires an ordinary project directory.");
+
+            for (int index = 0; index < entries.Length; index++)
+            {
+                path = Path.Combine(path, entries[index]);
+                FileAttributes attributes = File.GetAttributes(path);
+                bool isDirectory = (attributes & FileAttributes.Directory) != 0;
+                if ((attributes & unsupported) != 0 || isDirectory != (index < entries.Length - 1))
+                    throw InvalidManifest(manifestPath, $"Application '{name}' must use an ordinary source file inside the project.");
+            }
+        }
+        catch (Exception exception) when (IsReadException(exception))
+        {
+            throw InvalidManifest(manifestPath, $"Could not inspect application '{name}' source '{path}': {exception.Message}", exception);
+        }
+
+        return path;
     }
 
     private static ProjectManifestException InvalidManifest(

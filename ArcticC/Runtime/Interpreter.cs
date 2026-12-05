@@ -5,14 +5,16 @@ using ArcticC.Syntax;
 
 namespace ArcticC.Runtime;
 
-public sealed class Interpreter
+public sealed partial class Interpreter
 {
     private const int MaxCallDepth = 256;
     private const int MaxExecutionDepth = 768;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly TextWriter output;
     private readonly TextReader input;
+    private readonly TextWriter error;
     private readonly string[] programArguments;
+    private readonly CancellationToken executionCancellation;
 
     public Interpreter(TextWriter output)
         : this(output, Console.In, [])
@@ -28,13 +30,26 @@ public sealed class Interpreter
         TextWriter output,
         TextReader input,
         IReadOnlyList<string> programArguments)
+        : this(output, input, Console.Error, programArguments)
+    {
+    }
+
+    internal Interpreter(
+        TextWriter output,
+        TextReader input,
+        TextWriter error,
+        IReadOnlyList<string> programArguments,
+        CancellationToken executionCancellation = default)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(programArguments);
         this.output = output;
         this.input = input;
+        this.error = error;
         this.programArguments = programArguments.ToArray();
+        this.executionCancellation = executionCancellation;
     }
 
     public void Execute(IReadOnlyList<Statement> program) => Execute(program, entryPath: null);
@@ -141,7 +156,7 @@ public sealed class Interpreter
         if (!modules.TryGetValue(statement.Key, out ModuleValue? module))
         {
             var moduleScope = new Scope(importingScope.State);
-            module = new ModuleValue(moduleScope);
+            module = new ModuleValue(moduleScope, statement.HasExplicitExports);
             modules.Add(statement.Key, module);
 
             ControlFlow result = ExecuteStatements(statement.Statements, moduleScope, callDepth, depth);
@@ -244,6 +259,7 @@ public sealed class Interpreter
 
         while (loop.Condition is null || EvaluateCondition(loop.Condition, "for", scope, callDepth, depth))
         {
+            executionCancellation.ThrowIfCancellationRequested();
             ControlFlow result = ExecuteStatements(loop.Body.Statements, scope, callDepth, depth);
             if (result.Kind == FlowKind.Break)
                 return default;
@@ -369,8 +385,9 @@ public sealed class Interpreter
         }
     }
 
-    private static void CheckDepth(SourceSpan span, int depth)
+    private void CheckDepth(SourceSpan span, int depth)
     {
+        executionCancellation.ThrowIfCancellationRequested();
         if (depth >= MaxExecutionDepth)
             throw new LanguageException(span, "Execution is too deeply nested.");
     }
@@ -493,15 +510,7 @@ public sealed class Interpreter
 
     private object? Call(CallExpression call, Scope scope, int callDepth, int depth)
     {
-        if (call.Name == "izpisi")
-        {
-            CheckArity(call.Name, call.Arguments, call.Span, 1);
-            object? value = Evaluate(call.Arguments[0], scope, callDepth, depth);
-            output.Write(Format(value));
-            return null;
-        }
-
-        Callable? callable = scope.FindCallable(call.Name);
+        Callable? callable = call.Name == "izpisi" ? null : scope.FindCallable(call.Name);
         if (callable is null)
             return CallBuiltin(call, scope, callDepth, depth);
 
@@ -522,19 +531,11 @@ public sealed class Interpreter
         if (target is not ModuleValue module)
             throw new LanguageException(call.Target.Span, "Member calls require a module namespace.");
 
-        Callable? callable = module.Scope.FindCallable(call.Name);
-        if (callable is null)
-        {
-            throw new LanguageException(
-                call.Span,
-                $"Module has no function or type '{call.Name}'.");
-        }
-
         return CallCallable(
             call.Name,
             call.Arguments,
             call.Span,
-            callable,
+            module.GetCallable(call.Name, call.Span),
             scope,
             callDepth,
             depth);
@@ -581,21 +582,36 @@ public sealed class Interpreter
     {
         int arity = call.Name switch
         {
+            "print" or "izpisi" => 1,
             "abs" or "floor" or "sin" or "cos" or "sqrt" or "sleep" => 1,
             "pow" => 2,
             "len" or "pop" or "keys" or "assert" => 1,
             "push" or "has" or "remove" => 2,
-            "args" or "preberi" or "list" or "dict" => 0,
+            "args" or "readLine" or "preberi" or "list" or "dict" => 0,
             "__string_trim" or "__string_parseNumber" or "__fs_readText" => 1,
-            "__string_split" or "__fs_writeText" => 2,
+            "__string_split" or "__fs_writeText" or "__stdlib" => 2,
             _ => throw new LanguageException(call.Span, $"Unknown function '{call.Name}'."),
         };
         CheckArity(call.Name, call.Arguments, call.Span, arity);
 
+        if (call.Name is "print" or "izpisi")
+        {
+            output.Write(Format(Evaluate(call.Arguments[0], scope, callDepth, depth)));
+            return null;
+        }
+
+        if (call.Name == "__stdlib")
+        {
+            string operation = EvaluateStringArgument(call, 0, scope, callDepth, depth);
+            if (Evaluate(call.Arguments[1], scope, callDepth, depth) is not ArrayValue arguments)
+                throw new LanguageException(call.Span, "Standard library arguments must be an array.");
+            return CallStandardLibrary(operation, arguments.Values, call.Span);
+        }
+
         if (call.Name == "args")
             return CreateProgramArguments();
 
-        if (call.Name == "preberi")
+        if (call.Name is "readLine" or "preberi")
             return ReadInput(call.Span);
 
         if (call.Name == "list")
@@ -803,7 +819,12 @@ public sealed class Interpreter
             throw new LanguageException(span, "'sleep' requires a whole number of milliseconds from 0 to 60000.");
 
         output.Flush();
-        if (milliseconds != 0)
+        if (milliseconds != 0 && executionCancellation.CanBeCanceled)
+        {
+            executionCancellation.WaitHandle.WaitOne((int)milliseconds);
+            executionCancellation.ThrowIfCancellationRequested();
+        }
+        else if (milliseconds != 0)
             Thread.Sleep((int)milliseconds);
         return null;
     }
@@ -992,7 +1013,7 @@ public sealed class Interpreter
         }
 
         if (target is ModuleValue module)
-            return module.Scope.ReadExport(name, span);
+            return module.ReadValue(name, span);
 
         throw new LanguageException(span, "Member access requires a type instance or module namespace.");
     }
@@ -1066,6 +1087,7 @@ public sealed class Interpreter
     private sealed class ArrayValue(object?[] values)
     {
         public int Count => values.Length;
+        public object?[] Values => values;
 
         public object? this[int index]
         {
@@ -1079,6 +1101,7 @@ public sealed class Interpreter
         private readonly List<object?> _values = [];
 
         public int Count => _values.Count;
+        public IReadOnlyList<object?> Items => _values;
 
         public object? this[int index]
         {
@@ -1105,6 +1128,7 @@ public sealed class Interpreter
         private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
 
         public int Count => _values.Count;
+        public IEnumerable<KeyValuePair<string, object?>> Entries => _values;
 
         public object? this[string key]
         {
@@ -1149,9 +1173,28 @@ public sealed class Interpreter
         public void SetField(string name, object? value) => _fields[name] = value;
     }
 
-    private sealed class ModuleValue(Scope scope)
+    private sealed class ModuleValue(Scope scope, bool hasExplicitExports)
     {
-        public Scope Scope { get; } = scope;
+        public Callable GetCallable(string name, SourceSpan span)
+        {
+            Callable callable = scope.FindCallable(name)
+                ?? throw new LanguageException(span, $"Module has no function or type '{name}'.");
+            if (hasExplicitExports && callable is not (Function { Declaration.IsExported: true }
+                or UserType { Declaration.IsExported: true }))
+                throw new LanguageException(span, $"Module callable '{name}' is private.");
+
+            return callable;
+        }
+
+        public object? ReadValue(string name, SourceSpan span)
+        {
+            if (!scope.TryGetLocalValue(name, out object? value))
+                throw new LanguageException(span, $"Module has no exported value '{name}'.");
+            if (hasExplicitExports)
+                throw new LanguageException(span, $"Module value '{name}' is private.");
+
+            return value;
+        }
     }
 
     private sealed class ExecutionState
@@ -1202,13 +1245,6 @@ public sealed class Interpreter
             Scope owner = FindVariableScope(name.Name)
                 ?? throw new LanguageException(name.Span, $"Unknown variable '{name.Name}'.");
             return owner._variables[name.Name];
-        }
-
-        public object? ReadExport(string name, SourceSpan span)
-        {
-            if (_variables.TryGetValue(name, out object? value))
-                return value;
-            throw new LanguageException(span, $"Module has no exported value '{name}'.");
         }
 
         public bool TryGetLocalValue(string name, out object? value) =>

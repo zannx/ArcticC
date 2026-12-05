@@ -1,0 +1,42 @@
+import "std:system" as risanjeSistem;
+import "../../../src/poti-slik.arcticc" as potiRisanja;
+
+func RisanjeModra(vnos) {
+    return risanjeIzberiBarvo(2309463);
+}
+
+func RisanjeRdeca(vnos) {
+    return risanjeIzberiBarvo(13253961);
+}
+
+func RisanjeZelena(vnos) {
+    return risanjeIzberiBarvo(1545605);
+}
+
+func RisanjeBela(vnos) {
+    return risanjeIzberiBarvo(16777215);
+}
+
+func RisanjePocisti(vnos) {
+    risanjeSistem.canvasClear();
+    return "Platno je počiščeno.";
+}
+
+func RisanjeShrani(pot) {
+    if (risanjeSistem.canvasSave(potiRisanja.potRisbe(pot))) {
+        return "Risba je shranjena.";
+    }
+    return "Shranjevanje ni uspelo. Preveri pot in ArcticFS v2.";
+}
+
+func RisanjeOdpri(pot) {
+    if (risanjeSistem.canvasLoad(potiRisanja.potRisbe(pot))) {
+        return "Risba je odprta.";
+    }
+    return "Risbe PPM 40 × 28 ni mogoče odpreti.";
+}
+
+func risanjeIzberiBarvo(barva) {
+    risanjeSistem.canvasColor(barva);
+    return "Barva je izbrana.";
+}

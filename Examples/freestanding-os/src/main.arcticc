@@ -1,0 +1,19 @@
+import "./sistem.arcticc" as sistem;
+import "../ui/apps/diagnostika/diagnostika.arcticc";
+import "../ui/apps/belezka/belezka.arcticc";
+import "../ui/apps/datoteke/upravljanje-datotek.arcticc";
+import "../ui/apps/namizje-novo/namizje-novo.arcticc";
+import "../ui/apps/racunalo/racunalo.arcticc";
+import "../ui/apps/nastavitve/nastavitve.arcticc";
+import "../ui/apps/o-sistemu/o-sistemu.arcticc";
+import "../ui/apps/stoparica/stoparica.arcticc";
+import "../ui/apps/opravila/opravila.arcticc";
+import "../ui/apps/disk/disk.arcticc";
+import "../ui/apps/iskanje/iskanje.arcticc";
+import "../ui/apps/kos/kos.arcticc";
+import "../ui/apps/risanje/risanje.arcticc";
+import "../ui/apps/slike/slike.arcticc";
+
+func SistemPripravljen() {
+    sistem.zabeleziZagon();
+}

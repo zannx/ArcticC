@@ -1,0 +1,74 @@
+type Queue { items; head; }
+type TreeNode { value; children; }
+
+export func set() {
+    return dict();
+}
+
+export func setAdd(items, key) {
+    added = not has(items, key);
+    items[key] = true;
+    return added;
+}
+
+export func setHas(items, key) {
+    return has(items, key);
+}
+
+export func setRemove(items, key) {
+    return remove(items, key);
+}
+
+export func setValues(items) {
+    return keys(items);
+}
+
+export func queue() {
+    return Queue(list(), 0);
+}
+
+export func enqueue(queue, value) {
+    push(queue.items, value);
+    return len(queue.items) - queue.head;
+}
+
+export func queueLength(queue) {
+    return len(queue.items) - queue.head;
+}
+
+export func peek(queue) {
+    if (queue.head == len(queue.items)) {
+        return null;
+    }
+    return queue.items[queue.head];
+}
+
+export func dequeue(queue) {
+    if (queue.head == len(queue.items)) {
+        return null;
+    }
+    value = queue.items[queue.head];
+    queue.items[queue.head] = null;
+    queue.head = queue.head + 1;
+    if (queue.head == len(queue.items)) {
+        queue.items = list();
+        queue.head = 0;
+    } else if (queue.head >= 64 and queue.head * 2 >= len(queue.items)) {
+        remaining = list();
+        for (i = queue.head; i < len(queue.items); i = i + 1) {
+            push(remaining, queue.items[i]);
+        }
+        queue.items = remaining;
+        queue.head = 0;
+    }
+    return value;
+}
+
+export func tree(value) {
+    return TreeNode(value, list());
+}
+
+export func addChild(parent, child) {
+    push(parent.children, child);
+    return child;
+}

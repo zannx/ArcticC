@@ -1,0 +1,108 @@
+# ArcticC standard library
+
+Import a module with an alias, for example `import "std:json" as json;`.
+The modules below run in the interpreter and in hosted executables.
+
+| Module | Operations |
+| --- | --- |
+| `std:collections` | `set()`, `setAdd(set, key)`, `setHas(set, key)`, `setRemove(set, key)`, `setValues(set)`, `queue()`, `enqueue(queue, value)`, `queueLength(queue)`, `peek(queue)`, `dequeue(queue)`, `tree(value)`, `addChild(parent, child)` |
+| `std:io` | `readLine()`, `write(value)`, `writeLine(value)`, `writeError(value)`, `flush()` |
+| `std:fs` | `readText(path)`, `writeText(path, text)`, `isFile(path)`, `isDirectory(path)`, `makeDirectory(path)`, `entries(path)`, `currentDirectory()` |
+| `std:net` | `resolve(host)`, `exchange(host, port, request, timeoutMs)` |
+| `std:http` | `get(url, timeoutMs)`, `post(url, contentType, body, timeoutMs)`, `serveOnce(port, contentType, body, timeoutMs)` |
+| `std:json`, `std:csv`, `std:xml`, `std:yaml` | `parse(text)`, `stringify(value)` |
+| `std:async` | `after(milliseconds)`, `ready(timer)`, `wait(timer)`, `waitAny(timers)` |
+| `std:time` | `now()`, `formatIso(milliseconds)`, `parseIso(text)`, `formatOffset(milliseconds, offsetMinutes)`, `formatLocal(milliseconds)` |
+| `std:crypto` | `sha256(text)`, `randomHex(byteCount)`, `encrypt(keyHex, plaintext)`, `decrypt(keyHex, sealedHex)` |
+| `std:test` | `require(condition, message)`, `equal(actual, expected)` |
+| `std:log` | `info(message)`, `warn(message)`, `error(message)` |
+| `std:string`, `std:math` | See the [string](language-reference.md#bundled-string-library) and [math](language-reference.md#bundled-math-library) references. |
+
+## Collections, streams, and files
+
+Sets store strings, and `setAdd` reports whether a key was new. Queues are
+first in, first out. `enqueue` returns the new length, and `peek` and
+`dequeue` return `null` on an empty queue. Check `queueLength` if you
+also queue null values. Tree nodes have `value` and `children` fields.
+Arrays, lists, and dictionaries remain available as built-ins.
+
+`readLine` returns `null` at EOF. `writeLine` appends a newline and
+`writeError` writes to standard error. `flush` flushes both output streams.
+`entries` returns the names of files and subdirectories in unspecified order.
+`makeDirectory` creates one directory with an existing parent and returns
+`true` if the directory exists or was created. Relative paths start in the
+process's working directory.
+
+## Network and HTTP
+
+`resolve` returns numeric IP addresses. `exchange` sends a UTF-8 request over
+TCP, closes the send side, and reads a UTF-8 response until the peer closes.
+HTTP clients return a value with `status` and `body` fields, including for
+non-2xx responses. HTTPS verifies the server's certificate. Clients accept
+HTTP or HTTPS URLs without embedded credentials and return redirects as
+responses. Input and output bodies are limited to 4 MiB. Operations that take
+`timeoutMs` accept 1 through 60,000 milliseconds.
+Native TCP hostname lookup uses the operating system resolver and can
+outlast the socket deadline.
+
+`serveOnce` binds to `127.0.0.1`, serves one GET or HEAD with a 200 response,
+and returns the request's `method` and `target` fields. It is intended for
+local examples and tests.
+
+Hosted Windows builds use WinHTTP and Winsock. Hosted Linux builds that
+import `std:http` require the libcurl development files at compile time
+and link against the system libcurl at runtime. Linux builds that import
+`std:crypto` similarly use the system OpenSSL libcrypto.
+
+## Data formats
+
+- **JSON** objects become dictionaries and arrays become lists. The serializer
+  supports dictionaries, lists, fixed arrays, numbers, booleans, text, and null.
+- **CSV** uses comma-separated rows. The parser returns a list of rows, each
+  a list of strings. Quoted fields can contain commas, quotes, and line breaks.
+- **XML** elements become dictionaries with `name`, `attributes`, and
+  `children`. A child may be text or another element. External entities and
+  document type declarations are rejected.
+- **YAML** handles a subset with indentation-based mappings and sequences,
+  ordinary scalars, and JSON-style flow values. The serializer emits
+  JSON-style flow YAML. Advanced YAML syntax such as anchors, alias nodes,
+  tags, and multiline block scalars is outside this subset.
+
+## Timers and dates
+
+`after` creates a timer from a monotonic clock and accepts 0 through
+60,000 milliseconds. Multiple timers can be pending together. `ready`
+polls one timer. `wait` pauses until it expires. `waitAny` waits for the
+earliest timer, returning its zero-based index or `-1` for an empty list.
+This module provides timers and polling in a single ArcticC execution.
+
+`now` returns Unix milliseconds. `formatIso` emits UTC with millisecond
+precision. `parseIso` takes an ISO timestamp with seconds and a UTC designator
+or numeric offset. `formatOffset` uses an explicit offset in minutes
+from `-840` to `840`. `formatLocal` uses the operating system's configured
+time zone and daylight-saving rules for dates from 1601 onward.
+
+## Cryptography, tests, and logging
+
+`sha256` hashes UTF-8 text and returns lowercase hexadecimal.
+`randomHex` returns 0 through 65,536 random bytes encoded in hexadecimal.
+`encrypt` and `decrypt` use AES-256-GCM and a key of 64 hexadecimal digits.
+Hashing and encryption accept up to 1 MiB of UTF-8 text.
+The hexadecimal encrypted value consists of a randomly generated 12-byte
+nonce, the encrypted bytes, and a 16-byte authentication tag. Decryption
+reports an error if authentication fails.
+
+`test.require` reports a failed assertion with the supplied message.
+`test.equal` compares using ArcticC's `==`. Both work with `arcticc test`.
+The three log levels write to standard error.
+
+~~~arcticc
+import "std:json" as json;
+import "std:time" as time;
+import "std:io" as io;
+
+entry = dict();
+entry["message"] = "Živjo iz ArcticC";
+entry["time"] = time.formatIso(time.now());
+io.writeLine(json.stringify(entry));
+~~~

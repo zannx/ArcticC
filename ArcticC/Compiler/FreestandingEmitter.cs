@@ -6,99 +6,1449 @@ namespace ArcticC.Compiler;
 
 internal static class FreestandingEmitter
 {
-    private const uint LoadAddress = 0x00100000;
+    internal const string DisplayLibraryName = "std:display";
+    internal const string SystemLibraryName = "std:system";
+    internal const string FileSystemLibraryName = "std:fs";
+    internal const int UserProgramBase = 0x40000000;
+    private const string ProcessLibraryName = "std:process";
+    private const string UserUiLibraryName = "std:ui";
+    private const int UserStackBase = 0x403FE000;
+    private const int UserStackBytes = 4096;
+    private const int UserStackReserveBytes = 256;
+    private const int MinimumUserFrameBytes = 256;
+    private const string MemoryLibraryName = "std:memory";
     private const int BytesPerDirective = 16;
+    private const int MaximumAstDepth = 512;
+    private const int UndefinedTag = -1;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private readonly record struct RuntimeFunction(string Label, int Arity, bool ReservedAlias = false, bool AvailableToProcesses = false);
 
-    internal static string Emit(IReadOnlyList<Statement> program)
+    private static readonly Dictionary<string, RuntimeFunction> RuntimeFunctions = new(StringComparer.Ordinal)
+    {
+        ["print"] = new("boot_print", 1, AvailableToProcesses: true),
+        ["izpisi"] = new("boot_print", 1, ReservedAlias: true, AvailableToProcesses: true),
+        ["readChar"] = new("boot_read_char", 0),
+        ["preberiZnak"] = new("boot_read_char", 0, ReservedAlias: true),
+        ["printMemoryMap"] = new("boot_print_memory_map", 0),
+        ["izpisiPomnilnik"] = new("boot_print_memory_map", 0, ReservedAlias: true),
+        ["allocateMemory"] = new("boot_allocate", 1),
+        ["dodeliPomnilnik"] = new("boot_allocate", 1, ReservedAlias: true),
+        ["ticks"] = new("boot_get_ticks", 0),
+        ["utripi"] = new("boot_get_ticks", 0, ReservedAlias: true),
+    };
+    private static readonly Dictionary<string, (string Label, int Arity)> DisplayFunctions = new(StringComparer.Ordinal)
+    {
+        ["width"] = ("boot_display_width", 0),
+        ["height"] = ("boot_display_height", 0),
+        ["available"] = ("boot_display_available", 0),
+        ["isAutomatic"] = ("boot_display_is_automatic", 0),
+        ["setAutomatic"] = ("boot_display_set_automatic", 1),
+        ["setMode"] = ("boot_display_set_mode", 2),
+        ["setLimits"] = ("boot_display_set_limits", 2),
+    };
+    private static readonly Dictionary<string, (string Label, int Arity)> SystemFunctions = new(StringComparer.Ordinal)
+    {
+        ["uptimeTicks"] = ("boot_get_ticks", 0),
+        ["memoryAvailable"] = ("boot_memory_available", 0),
+        ["localDate"] = ("boot_system_local_date", 0),
+        ["localTime"] = ("boot_system_local_time", 0),
+        ["launchApp"] = ("boot_system_launch_app", 1),
+        ["installedAppCount"] = ("boot_system_installed_app_count", 0),
+        ["installedAppName"] = ("boot_system_installed_app_name", 1),
+        ["installedAppVersion"] = ("boot_system_installed_app_version", 1),
+        ["installedAppPath"] = ("boot_system_installed_app_path", 1),
+        ["installedAppIcon"] = ("boot_system_installed_app_icon", 1),
+        ["uninstallApp"] = ("boot_system_uninstall_app", 1),
+        ["canvasColor"] = ("boot_pixel_tools_color", 1),
+        ["canvasClear"] = ("boot_pixel_tools_clear", 0),
+        ["canvasSave"] = ("boot_pixel_tools_save", 1),
+        ["canvasLoad"] = ("boot_pixel_tools_load", 1),
+        ["imageView"] = ("boot_pixel_tools_view", 1),
+        ["backgroundTasks"] = ("boot_system_background_tasks", 0),
+        ["taskInfo"] = ("boot_system_task_info", 1),
+        ["stopTask"] = ("boot_system_stop_task", 1),
+        ["diskInfo"] = ("boot_system_disk_info", 0),
+        ["diskLabel"] = ("boot_system_disk_label", 0),
+        ["diskCheck"] = ("boot_system_disk_check", 0),
+    };
+    private static readonly Dictionary<string, (string Label, int Arity)> MemoryFunctions = new(StringComparer.Ordinal)
+    {
+        ["allocate"] = ("boot_buffer_allocate", 1),
+        ["available"] = ("boot_buffer_available", 0),
+        ["length"] = ("boot_buffer_length", 1),
+        ["readByte"] = ("boot_buffer_read_byte", 2),
+        ["writeByte"] = ("boot_buffer_write_byte", 3),
+        ["copy"] = ("boot_buffer_copy", 5),
+        ["release"] = ("boot_buffer_release", 1),
+    };
+    private static readonly Dictionary<string, (string Label, int Arity)> FileSystemFunctions = new(StringComparer.Ordinal)
+    {
+        ["available"] = ("boot_fs_available", 0),
+        ["exists"] = ("boot_fs_exists", 1),
+        ["isFile"] = ("boot_fs_is_file", 1),
+        ["isDirectory"] = ("boot_fs_is_directory", 1),
+        ["makeDirectory"] = ("boot_fs_create_directory", 1),
+        ["childPath"] = ("boot_fs_child_path", 2),
+        ["readText"] = ("boot_fs_read_text", 1),
+        ["writeText"] = ("boot_fs_write_text", 2),
+        ["move"] = ("boot_fs_move", 2),
+        ["entry"] = ("boot_fs_entry", 2),
+        ["remove"] = ("boot_fs_delete", 1),
+        ["findFile"] = ("boot_fs_find_file", 2),
+        ["findFileCount"] = ("boot_fs_find_file_count", 1),
+        ["trashFile"] = ("boot_fs_trash_file", 1),
+        ["restoreFile"] = ("boot_fs_restore_file", 1),
+        ["trashEntry"] = ("boot_fs_trash_entry", 1),
+        ["trashCount"] = ("boot_fs_trash_count", 0),
+    };
+    private static readonly Dictionary<string, (string Label, int Arity)> ProcessFunctions = new(StringComparer.Ordinal)
+    {
+        ["pid"] = ("boot_process_get_pid", 0),
+        ["ticks"] = ("boot_process_get_ticks", 0),
+        ["exit"] = ("boot_process_exit_value", 1),
+    };
+    private static readonly Dictionary<string, (string Label, int Arity)> UserUiFunctions = new(StringComparer.Ordinal)
+    {
+        ["open"] = ("boot_user_window_open", 0),
+        ["nextEvent"] = ("boot_user_window_next_event", 0),
+        ["setText"] = ("boot_user_window_set_text", 1),
+    };
+
+    internal static string Emit(IReadOnlyList<Statement> program, FreestandingVisualLayout? layout = null,
+        FreestandingVisualLayout? bootLayout = null, FreestandingVisualLayout? desktop = null)
     {
         ArgumentNullException.ThrowIfNull(program);
-
-        var outputBytes = new List<byte>();
-        foreach (Statement statement in program)
-            CollectOutput(statement, outputBytes);
-
-        var assembly = new StringBuilder();
-        Line(assembly, ".section .text");
-        Line(assembly, ".code32");
-        Line(assembly, ".globl entry");
-        Line(assembly, "multiboot_header:");
-        Line(assembly, "    .long 0x1badb002");
-        Line(assembly, "    .long 0x00010000");
-        Line(assembly, "    .long 0xe4514ffe");
-        Line(assembly, $"    .long 0x{LoadAddress:x8}");
-        Line(assembly, $"    .long 0x{LoadAddress:x8}");
-        Line(assembly, "    .long 0");
-        Line(assembly, "    .long 0");
-        Line(assembly, $"    .long 0x{LoadAddress:x8} + (entry - multiboot_header)");
-        Line(assembly, "entry:");
-        Line(assembly, "    cli");
-        Line(assembly, "    cld");
-        Line(
-            assembly,
-            $"    movl $(0x{LoadAddress:x8} + (output_bytes - multiboot_header)), %esi");
-        Line(assembly, $"    movl ${outputBytes.Count}, %ecx");
-        Line(assembly, "    testl %ecx, %ecx");
-        Line(assembly, "    jz output_done");
-        Line(assembly, "output_loop:");
-        Line(assembly, "    lodsb");
-        Line(assembly, "    outb %al, $0xe9");
-        Line(assembly, "    loop output_loop");
-        Line(assembly, "output_done:");
-        Line(assembly, "    movl $0x10, %eax");
-        Line(assembly, "    outl %eax, $0xf4");
-        Line(assembly, "halt_loop:");
-        Line(assembly, "    hlt");
-        Line(assembly, "    jmp halt_loop");
-        Line(assembly, "output_bytes:");
-        AppendBytes(assembly, outputBytes);
-        return assembly.ToString();
+        return new Emitter(program, layout, bootLayout, desktop).Emit();
     }
 
-    private static void CollectOutput(Statement statement, List<byte> output)
+    internal static string EmitUserProgram(IReadOnlyList<Statement> program, string? windowClickHandler = null)
     {
-        if (statement is not ExpressionStatement
-            {
-                Expression: CallExpression call
-            })
-        {
-            throw Unsupported(
-                statement.Span,
-                "Only top-level izpisi calls are supported by the freestanding profile.");
-        }
-
-        if (!string.Equals(call.Name, "izpisi", StringComparison.Ordinal))
-        {
-            throw Unsupported(
-                call.Span,
-                "Only top-level izpisi calls are supported by the freestanding profile.");
-        }
-
-        if (call.Arguments.Count != 1)
-        {
-            throw Unsupported(
-                call.Span,
-                "Freestanding izpisi requires exactly one argument.");
-        }
-
-        Expression argument = call.Arguments[0];
-        if (argument is not LiteralExpression literal)
-        {
-            throw Unsupported(
-                argument.Span,
-                "Freestanding izpisi only accepts a string or character literal.");
-        }
-
-        string text = literal.Value switch
-        {
-            string value => value,
-            char value => value.ToString(),
-            _ => throw Unsupported(
-                literal.Span,
-                "Freestanding izpisi only accepts a string or character literal."),
-        };
-
-        output.AddRange(Encoding.UTF8.GetBytes(text));
+        ArgumentNullException.ThrowIfNull(program);
+        return new Emitter(program, layout: null, bootLayout: null, desktop: null, isUserProgram: true,
+            windowClickHandler: windowClickHandler).Emit();
     }
+
+    internal static bool IsRuntimeFunction(string name) => RuntimeFunctions.ContainsKey(name);
+
+    internal static bool IsReservedRuntimeAlias(string name) =>
+        RuntimeFunctions.TryGetValue(name, out RuntimeFunction function) && function.ReservedAlias;
+
+    internal static bool IsTargetLibrary(string name) =>
+        name is DisplayLibraryName or SystemLibraryName or MemoryLibraryName or FileSystemLibraryName;
+
+    internal static string TargetLibraryAlias(ImportStatement import) =>
+        import.Alias ?? import.Path["std:".Length..];
+
+    internal static void CollectGlobalAssignments(IReadOnlyList<Statement> statements, Action<string> collect)
+    {
+        foreach (Statement statement in statements)
+        {
+            if (statement is not FunctionStatement)
+                Emitter.CollectAssignments(statement, collect, depth: 0);
+        }
+    }
+
+    private sealed class Emitter
+    {
+        private readonly IReadOnlyList<Statement> program;
+        private readonly FreestandingVisualLayout? layout;
+        private readonly FreestandingVisualLayout? bootLayout;
+        private readonly FreestandingVisualLayout? desktop;
+        private readonly bool isUserProgram;
+        private readonly string? windowClickHandler;
+        private readonly StringBuilder output = new();
+        private readonly Dictionary<string, FunctionInfo> functions = new(StringComparer.Ordinal);
+        private readonly List<FunctionInfo> functionOrder = [];
+        private readonly Dictionary<string, GlobalSlot> globals = new(StringComparer.Ordinal);
+        private readonly List<GlobalSlot> globalOrder = [];
+        private readonly Dictionary<string, string> targetNamespaces = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, TextLiteral> textLiterals = new(StringComparer.Ordinal);
+        private readonly List<TextLiteral> textLiteralOrder = [];
+        private readonly Stack<LoopTarget> loops = new();
+        private FunctionInfo? currentFunction;
+        private int nextControlLabel;
+
+        internal Emitter(IReadOnlyList<Statement> program, FreestandingVisualLayout? layout, FreestandingVisualLayout? bootLayout,
+            FreestandingVisualLayout? desktop, bool isUserProgram = false, string? windowClickHandler = null)
+        {
+            this.program = program;
+            this.layout = layout;
+            this.bootLayout = bootLayout;
+            this.desktop = desktop;
+            this.isUserProgram = isUserProgram;
+            this.windowClickHandler = windowClickHandler;
+        }
+
+        internal string Emit()
+        {
+            Analyze();
+
+            if (isUserProgram)
+                EmitUserEntry();
+            else
+                Line(".code32");
+            Line(".globl boot_program");
+            Line(".p2align 2");
+            Line("boot_program:");
+            EmitPrologue(frameBytes: 0);
+            if (targetNamespaces.ContainsValue(SystemLibraryName))
+                Line("    call boot_get_ticks");
+            foreach (Statement statement in program)
+            {
+                if (statement is not FunctionStatement)
+                    EmitStatement(statement, depth: 0);
+            }
+            EmitNull();
+            Line("    leave");
+            Line("    ret");
+
+            foreach (FunctionInfo function in functionOrder)
+                EmitFunction(function);
+
+            EmitStaticData();
+            if (layout is not null)
+                output.AppendLine(layout.Emit(ResolveVisualHandler, ResolveVisualAction, desktop));
+            if (bootLayout is not null)
+                output.AppendLine(bootLayout.EmitBootScreen(ResolveVisualAction));
+            if (!isUserProgram)
+            {
+                Line(".balign 16");
+                Line(".globl boot_image_end");
+                Line("boot_image_end:");
+            }
+            return output.ToString();
+        }
+
+        private void EmitUserEntry()
+        {
+            Line(".section .text");
+            Line(".code32");
+            Line(FormattableString.Invariant($".set BOOT_LOAD_ADDRESS, 0x{UserProgramBase:X8}"));
+            Line(".set BOOT_NULL, 0");
+            Line(".set BOOT_INT, 1");
+            Line(".set BOOT_BOOL, 2");
+            Line(".set BOOT_TEXT, 3");
+            Line(".set BOOT_CHAR, 4");
+            Line(".set BOOT_BUFFER, 5");
+            if (windowClickHandler is not null || targetNamespaces.ContainsValue(UserUiLibraryName))
+                Line(".set ARCTICC_USER_UI, 1");
+            Line(".globl multiboot_header");
+            Line(".globl entry");
+            Line("multiboot_header:");
+            Line("entry:");
+            Line("    cld");
+            if (globalOrder.Count != 0)
+            {
+                Line(FormattableString.Invariant($"    movl $0x{UserStackBase:X8}, %edi"));
+                Line(FormattableString.Invariant($"    movl ${globalOrder.Count}, %ecx"));
+                Line(".Lboot_user_initialize_globals:");
+                Line("    movl $0, (%edi)");
+                Line(FormattableString.Invariant($"    movl ${UndefinedTag}, 4(%edi)"));
+                Line("    addl $8, %edi");
+                Line("    decl %ecx");
+                Line("    jnz .Lboot_user_initialize_globals");
+            }
+            Line("    call boot_program");
+            if (windowClickHandler is null)
+            {
+                Line("    jmp boot_process_exit_zero");
+                return;
+            }
+
+            string clickHandler = ResolveVisualAction(windowClickHandler);
+            Line("    call boot_user_window_open");
+            Line("    testl %eax, %eax");
+            Line("    jz boot_user_window_unavailable");
+            Line(".Lboot_user_window_events:");
+            Line("    call boot_user_window_next_event");
+            Line("    cmpl $1, %eax");
+            Line("    jne .Lboot_user_window_events");
+            Line($"    call {clickHandler}");
+            Line("    jmp .Lboot_user_window_events");
+        }
+
+        private (string Label, int Arity) ResolveVisualHandler(string name, bool documentTabs)
+        {
+            if (!functions.TryGetValue(name, out FunctionInfo? function))
+                throw new NativeCompilationException($"Declare the freestanding Click handler '{name}' in the ArcticC source.");
+            int arity = function.Declaration.Parameters.Count;
+            if (arity != 1 && !(documentTabs && arity == 3))
+                throw Unsupported(function.Declaration.Span, documentTabs
+                    ? $"the Click handler '{name}' takes one argument (input) or three (input, path, tab)."
+                    : $"the Click handler '{name}' takes one argument.");
+            return (function.Label, arity);
+        }
+
+        private string ResolveVisualAction(string name)
+        {
+            if (!functions.TryGetValue(name, out FunctionInfo? function))
+                throw new NativeCompilationException($"Declare the freestanding UI event function '{name}' in the ArcticC source.");
+            if (function.Declaration.Parameters.Count != 0)
+                throw Unsupported(function.Declaration.Span, $"the UI event function '{name}' takes no arguments.");
+            return function.Label;
+        }
+
+        private void Analyze()
+        {
+            CollectFunctions();
+
+            CollectGlobalAssignments(program, AddGlobal);
+            if (isUserProgram && UserStackBytes - UserStackUsedByGlobals < MinimumUserFrameBytes)
+                throw Unsupported(program[0].Span, "the process has too many global variables for its user stack page.");
+            CollectTargetImports();
+
+            foreach (FunctionInfo function in functionOrder)
+                BuildFunctionLocals(function);
+
+            foreach (Statement statement in program)
+            {
+                if (statement is FunctionStatement declaration)
+                {
+                    FunctionInfo function = functions[declaration.Name];
+                    ValidateStatements(
+                        function.Declaration.Body.Statements,
+                        insideFunction: true,
+                        loopDepth: 0,
+                        depth: 0);
+                }
+                else
+                {
+                    ValidateStatement(
+                        statement,
+                        insideFunction: false,
+                        loopDepth: 0,
+                        depth: 0);
+                }
+            }
+        }
+
+        private void CollectTargetImports()
+        {
+            foreach (ImportStatement import in program.OfType<ImportStatement>())
+            {
+                if (!IsAvailableTargetLibrary(import.Path))
+                {
+                    if (isUserProgram)
+                        throw Unsupported(import.Span, $"import '{import.Path}' is unavailable to processes. Use 'std:process' or 'std:ui'.");
+                    continue;
+                }
+                if (import.Path == DisplayLibraryName && layout is null)
+                    throw Unsupported(import.Span, "importing 'std:display' requires a visual layout (--layout).");
+
+                string alias = TargetLibraryAlias(import);
+                if (functions.ContainsKey(alias) || globals.ContainsKey(alias) || IsReservedRuntimeAlias(alias) ||
+                    !targetNamespaces.TryAdd(alias, import.Path))
+                    throw Unsupported(import.Span, $"the library namespace '{alias}' is already in use.");
+            }
+        }
+
+        private bool IsAvailableTargetLibrary(string name) =>
+            isUserProgram ? name is ProcessLibraryName or UserUiLibraryName : IsTargetLibrary(name);
+
+        private void CollectFunctions()
+        {
+            foreach (Statement statement in program)
+            {
+                if (statement is not FunctionStatement declaration)
+                    continue;
+
+                if (declaration.Name == "izpisi")
+                {
+                    throw Unsupported(
+                        declaration.Span,
+                        "the function name 'izpisi' is reserved.");
+                }
+
+                if (functions.ContainsKey(declaration.Name))
+                {
+                    throw Unsupported(
+                        declaration.Span,
+                        $"function '{declaration.Name}' is declared more than once.");
+                }
+
+                var parameterNames = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string parameter in declaration.Parameters)
+                {
+                    if (!parameterNames.Add(parameter))
+                    {
+                        throw Unsupported(
+                            declaration.Span,
+                            $"function '{declaration.Name}' has duplicate parameter '{parameter}'.");
+                    }
+                }
+
+                var function = new FunctionInfo(
+                    declaration,
+                    $"boot_function_{functionOrder.Count.ToString(CultureInfo.InvariantCulture)}");
+                functions.Add(declaration.Name, function);
+                functionOrder.Add(function);
+            }
+        }
+
+        private void AddGlobal(string name)
+        {
+            if (globals.ContainsKey(name))
+                return;
+
+            var slot = new GlobalSlot(
+                name,
+                $"boot_global_{globalOrder.Count.ToString(CultureInfo.InvariantCulture)}",
+                globalOrder.Count * 8);
+            globals.Add(name, slot);
+            globalOrder.Add(slot);
+        }
+
+        private void BuildFunctionLocals(FunctionInfo function)
+        {
+            foreach (string parameter in function.Declaration.Parameters)
+            {
+                if (targetNamespaces.ContainsKey(parameter))
+                    throw Unsupported(function.Declaration.Span, $"parameter '{parameter}' conflicts with a library namespace.");
+            }
+
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var orderedNames = new List<string>();
+            CollectAssignments(
+                function.Declaration.Body,
+                name =>
+                {
+                    if (function.Parameters.ContainsKey(name) || globals.ContainsKey(name))
+                        return;
+                    if (names.Add(name))
+                        orderedNames.Add(name);
+                },
+                depth: 0);
+
+            if (orderedNames.Count > (int.MaxValue - 4) / 8)
+            {
+                throw Unsupported(
+                    function.Declaration.Span,
+                    $"function '{function.Declaration.Name}' has too many local variables.");
+            }
+
+            for (int index = 0; index < orderedNames.Count; index++)
+            {
+                int payloadOffset = checked(-8 * (index + 1));
+                function.Locals.Add(
+                    orderedNames[index],
+                    new FrameSlot(payloadOffset, payloadOffset + 4));
+            }
+            function.FrameBytes = orderedNames.Count * 8;
+            long minimumFrameBytes = function.FrameBytes + function.Declaration.Parameters.Count * 8L + 16;
+            if (isUserProgram && minimumFrameBytes > UserStackBytes - UserStackUsedByGlobals)
+                throw Unsupported(function.Declaration.Span, $"the frame for '{function.Declaration.Name}' does not fit in the user stack page.");
+        }
+
+        internal static void CollectAssignments(
+            Statement statement,
+            Action<string> collect,
+            int depth)
+        {
+            CheckDepth(statement.Span, depth);
+            int nextDepth = depth + 1;
+            switch (statement)
+            {
+                case AssignmentStatement assignment:
+                    collect(assignment.Name);
+                    break;
+
+                case BlockStatement block:
+                    foreach (Statement child in block.Statements)
+                        CollectAssignments(child, collect, nextDepth);
+                    break;
+
+                case IfStatement conditional:
+                    CollectAssignments(conditional.Then, collect, nextDepth);
+                    if (conditional.Else is not null)
+                        CollectAssignments(conditional.Else, collect, nextDepth);
+                    break;
+
+                case WhileStatement loop:
+                    CollectAssignments(loop.Body, collect, nextDepth);
+                    break;
+
+                case ForStatement loop:
+                    if (loop.Initializer is not null)
+                        CollectAssignments(loop.Initializer, collect, nextDepth);
+                    if (loop.Increment is not null)
+                        CollectAssignments(loop.Increment, collect, nextDepth);
+                    CollectAssignments(loop.Body, collect, nextDepth);
+                    break;
+
+                case ExpressionStatement:
+                case BreakStatement:
+                case ContinueStatement:
+                case ReturnStatement:
+                case FunctionStatement:
+                case ImportStatement:
+                case ModuleStatement:
+                case SwitchStatement:
+                case FallthroughStatement:
+                case TypeStatement:
+                case IndexAssignmentStatement:
+                case MemberAssignmentStatement:
+                    // Validation reports unsupported syntax after binding discovery.
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        private void ValidateStatements(
+            IReadOnlyList<Statement> statements,
+            bool insideFunction,
+            int loopDepth,
+            int depth)
+        {
+            foreach (Statement statement in statements)
+                ValidateStatement(statement, insideFunction, loopDepth, depth);
+        }
+
+        private void ValidateStatement(
+            Statement statement,
+            bool insideFunction,
+            int loopDepth,
+            int depth)
+        {
+            CheckDepth(statement.Span, depth);
+            int nextDepth = depth + 1;
+            switch (statement)
+            {
+                case AssignmentStatement assignment:
+                    if (targetNamespaces.ContainsKey(assignment.Name))
+                        throw Unsupported(assignment.Span, $"'{assignment.Name}' is an imported library namespace.");
+                    ValidateExpression(assignment.Value, nextDepth);
+                    break;
+
+                case BlockStatement block:
+                    ValidateStatements(
+                        block.Statements,
+                        insideFunction,
+                        loopDepth,
+                        nextDepth);
+                    break;
+
+                case IfStatement conditional:
+                    ValidateExpression(conditional.Condition, nextDepth);
+                    ValidateStatement(
+                        conditional.Then,
+                        insideFunction,
+                        loopDepth,
+                        nextDepth);
+                    if (conditional.Else is not null)
+                    {
+                        ValidateStatement(
+                            conditional.Else,
+                            insideFunction,
+                            loopDepth,
+                            nextDepth);
+                    }
+                    break;
+
+                case WhileStatement loop:
+                    ValidateExpression(loop.Condition, nextDepth);
+                    ValidateStatement(
+                        loop.Body,
+                        insideFunction,
+                        loopDepth + 1,
+                        nextDepth);
+                    break;
+
+                case ForStatement loop:
+                    if (loop.Initializer is not null)
+                    {
+                        ValidateStatement(
+                            loop.Initializer,
+                            insideFunction,
+                            loopDepth,
+                            nextDepth);
+                    }
+                    if (loop.Condition is not null)
+                        ValidateExpression(loop.Condition, nextDepth);
+                    if (loop.Increment is not null)
+                    {
+                        ValidateStatement(
+                            loop.Increment,
+                            insideFunction,
+                            loopDepth,
+                            nextDepth);
+                    }
+                    ValidateStatement(
+                        loop.Body,
+                        insideFunction,
+                        loopDepth + 1,
+                        nextDepth);
+                    break;
+
+                case BreakStatement jump:
+                    if (loopDepth == 0)
+                        throw Unsupported(jump.Span, "'break' requires a loop.");
+                    break;
+
+                case ContinueStatement jump:
+                    if (loopDepth == 0)
+                        throw Unsupported(jump.Span, "'continue' requires a loop.");
+                    break;
+
+                case ReturnStatement returnStatement:
+                    if (!insideFunction)
+                    {
+                        throw Unsupported(
+                            returnStatement.Span,
+                            "return statements are only valid inside functions.");
+                    }
+                    if (returnStatement.Value is not null)
+                        ValidateExpression(returnStatement.Value, nextDepth);
+                    break;
+
+                case ExpressionStatement expression:
+                    ValidateExpression(expression.Expression, nextDepth);
+                    break;
+
+                case FunctionStatement function:
+                    throw Unsupported(
+                        function.Span,
+                        "nested function declarations are not supported.");
+                case ImportStatement import when IsAvailableTargetLibrary(import.Path):
+                    if (depth != 0)
+                        throw Unsupported(import.Span, $"'{import.Path}' must be imported at the top level.");
+                    break;
+                case ImportStatement import:
+                    throw Unsupported(import.Span, isUserProgram
+                        ? $"import '{import.Path}' is unavailable to processes. Use 'std:process' or 'std:ui'."
+                        : "imports are only supported at the top level.");
+                case ModuleStatement module:
+                    throw Unsupported(module.Span, "module namespaces are not supported.");
+                case SwitchStatement selection:
+                    throw Unsupported(selection.Span, "switch statements are not supported.");
+                case FallthroughStatement fallthrough:
+                    throw Unsupported(fallthrough.Span, "fallthrough is not supported.");
+                case TypeStatement type:
+                    throw Unsupported(type.Span, "type declarations are not supported.");
+                case IndexAssignmentStatement assignment:
+                    throw Unsupported(assignment.Span, "indexed assignment is not supported.");
+                case MemberAssignmentStatement assignment:
+                    throw Unsupported(assignment.Span, "member assignment is not supported.");
+                default:
+                    throw Unsupported(
+                        statement.Span,
+                        $"statement '{statement.GetType().Name}' is not supported.");
+            }
+        }
+
+        private void ValidateExpression(Expression expression, int depth)
+        {
+            CheckDepth(expression.Span, depth);
+            int nextDepth = depth + 1;
+            switch (expression)
+            {
+                case LiteralExpression literal:
+                    ValidateLiteral(literal);
+                    break;
+
+                case NameExpression name:
+                    if (targetNamespaces.ContainsKey(name.Name))
+                        throw Unsupported(name.Span, $"'{name.Name}' is an imported library namespace. Call one of its members.");
+                    break;
+
+                case UnaryExpression unary:
+                    if (unary.Operator is not ("+" or "-" or "!" or "not"))
+                    {
+                        throw Unsupported(
+                            unary.Span,
+                            $"unary operator '{unary.Operator}' is not supported.");
+                    }
+                    if (unary.Operator == "-" && IsMinimumIntegerMagnitude(unary.Operand))
+                        break;
+                    ValidateExpression(unary.Operand, nextDepth);
+                    break;
+
+                case BinaryExpression binary:
+                    if (binary.Operator is not (
+                        "+" or "-" or "*" or "/" or "%" or
+                        "==" or "!=" or "<" or "<=" or ">" or ">=" or
+                        "&&" or "and" or "||" or "or" or "xor"))
+                    {
+                        throw Unsupported(
+                            binary.Span,
+                            $"binary operator '{binary.Operator}' is not supported.");
+                    }
+                    ValidateExpression(binary.Left, nextDepth);
+                    ValidateExpression(binary.Right, nextDepth);
+                    break;
+
+                case CallExpression call:
+                    ValidateCall(call, nextDepth);
+                    break;
+
+                case ArrayExpression array:
+                    throw Unsupported(array.Span, "array literals are not supported.");
+                case IndexExpression index:
+                    throw Unsupported(index.Span, "index expressions are not supported.");
+                case MemberExpression member:
+                    throw Unsupported(member.Span, "member access is not supported.");
+                case MemberCallExpression call:
+                    var (_, arity) = ResolveTargetFunction(call);
+                    ValidateArguments(call.Name, call.Arguments, arity, call.Span, nextDepth);
+                    break;
+                default:
+                    throw Unsupported(
+                        expression.Span,
+                        $"expression '{expression.GetType().Name}' is not supported.");
+            }
+        }
+
+        private void ValidateCall(CallExpression call, int depth)
+        {
+            int expected;
+            if (functions.TryGetValue(call.Name, out FunctionInfo? function))
+            {
+                expected = function.Declaration.Parameters.Count;
+            }
+            else if (RuntimeFunctions.TryGetValue(call.Name, out RuntimeFunction runtimeFunction) &&
+                (!isUserProgram || runtimeFunction.AvailableToProcesses))
+            {
+                expected = runtimeFunction.Arity;
+            }
+            else
+            {
+                throw Unsupported(call.Span, $"function '{call.Name}' is not available.");
+            }
+
+            ValidateArguments(call.Name, call.Arguments, expected, call.Span, depth);
+        }
+
+        private (string Label, int Arity) ResolveTargetFunction(MemberCallExpression call)
+        {
+            if (call.Target is not NameExpression target || !targetNamespaces.TryGetValue(target.Name, out string? library))
+                throw Unsupported(call.Span, "member calls require an imported module namespace.");
+            var functions = library switch
+            {
+                DisplayLibraryName => DisplayFunctions,
+                SystemLibraryName => SystemFunctions,
+                MemoryLibraryName => MemoryFunctions,
+                FileSystemLibraryName => FileSystemFunctions,
+                ProcessLibraryName => ProcessFunctions,
+                UserUiLibraryName => UserUiFunctions,
+                _ => throw new InvalidOperationException($"Unexpected freestanding library '{library}'."),
+            };
+            if (!functions.TryGetValue(call.Name, out var function))
+                throw Unsupported(call.Span, $"'{library}' has no function named '{call.Name}'.");
+            if (library == SystemLibraryName && layout?.HasTerminal != true && call.Name is
+                ("backgroundTasks" or "taskInfo" or "stopTask" or "diskInfo" or "diskLabel" or "diskCheck" or "launchApp" or
+                 "installedAppCount" or "installedAppName" or "installedAppVersion" or "installedAppPath" or "installedAppIcon" or "uninstallApp"))
+                throw Unsupported(call.Span, $"'{call.Name}' requires a freestanding terminal layout.");
+            if (library == SystemLibraryName && desktop?.HasPixelCanvas != true && call.Name is
+                ("canvasColor" or "canvasClear" or "canvasSave" or "canvasLoad" or "imageView"))
+                throw Unsupported(call.Span, $"'{call.Name}' requires a desktop application with a PixelCanvas.");
+            return function;
+        }
+
+        private void ValidateArguments(string name, IReadOnlyList<Expression> arguments, int expected, SourceSpan span, int depth)
+        {
+            if (arguments.Count != expected)
+            {
+                throw Unsupported(
+                    span,
+                    $"function '{name}' expects {expected} argument(s), got {arguments.Count}.");
+            }
+
+            foreach (Expression argument in arguments)
+                ValidateExpression(argument, depth);
+        }
+
+        private void ValidateLiteral(LiteralExpression literal)
+        {
+            switch (literal.Value)
+            {
+                case null:
+                case bool:
+                case char:
+                    return;
+
+                case string text:
+                    InternText(text, literal.Span);
+                    return;
+
+                case decimal number when number == decimal.Truncate(number) &&
+                                         number >= int.MinValue && number <= int.MaxValue:
+                    return;
+
+                case decimal:
+                    throw Unsupported(
+                        literal.Span,
+                        "numeric literals must be whole 32-bit signed integers.");
+
+                default:
+                    throw Unsupported(
+                        literal.Span,
+                        $"literal type '{literal.Value.GetType().Name}' is not supported.");
+            }
+        }
+
+        private TextLiteral InternText(string text, SourceSpan span)
+        {
+            if (textLiterals.TryGetValue(text, out TextLiteral? existing))
+                return existing;
+
+            byte[] bytes;
+            try
+            {
+                bytes = StrictUtf8.GetBytes(text);
+            }
+            catch (EncoderFallbackException exception)
+            {
+                throw Unsupported(
+                    span,
+                    $"text literal is not valid Unicode: {exception.Message}");
+            }
+
+            var literal = new TextLiteral(
+                $"boot_text_{textLiteralOrder.Count.ToString(CultureInfo.InvariantCulture)}",
+                bytes);
+            textLiterals.Add(text, literal);
+            textLiteralOrder.Add(literal);
+            return literal;
+        }
+
+        private void EmitFunction(FunctionInfo function)
+        {
+            Line(".p2align 2");
+            Line(function.Label + ":");
+            EmitPrologue(function.FrameBytes);
+            foreach (FrameSlot slot in function.Locals.Values)
+            {
+                Line($"    movl $0, {Memory(slot.PayloadOffset, "%ebp")}");
+                Line($"    movl ${UndefinedTag}, {Memory(slot.TagOffset, "%ebp")}");
+            }
+
+            FunctionInfo? previousFunction = currentFunction;
+            currentFunction = function;
+            function.EpilogueLabel = NewLabel("function_return");
+            try
+            {
+                EmitStatements(function.Declaration.Body.Statements, depth: 0);
+                EmitNull();
+                Line(function.EpilogueLabel + ":");
+                Line("    leave");
+                Line("    ret");
+            }
+            finally
+            {
+                currentFunction = previousFunction;
+            }
+        }
+
+        private void EmitPrologue(int frameBytes)
+        {
+            EmitStackCheck(checked(frameBytes + 4));
+            Line("    pushl %ebp");
+            Line("    movl %esp, %ebp");
+            if (frameBytes != 0)
+                Line($"    subl ${frameBytes}, %esp");
+        }
+
+        private void EmitStatements(IReadOnlyList<Statement> statements, int depth)
+        {
+            foreach (Statement statement in statements)
+                EmitStatement(statement, depth);
+        }
+
+        private void EmitStatement(Statement statement, int depth)
+        {
+            CheckDepth(statement.Span, depth);
+            int nextDepth = depth + 1;
+            switch (statement)
+            {
+                case AssignmentStatement assignment:
+                    EmitExpression(assignment.Value, nextDepth);
+                    EmitStore(ResolveAssignedVariable(assignment.Name));
+                    break;
+
+                case BlockStatement block:
+                    EmitStatements(block.Statements, nextDepth);
+                    break;
+
+                case IfStatement conditional:
+                    EmitIf(conditional, nextDepth);
+                    break;
+
+                case WhileStatement loop:
+                    EmitWhile(loop, nextDepth);
+                    break;
+
+                case ForStatement loop:
+                    EmitFor(loop, nextDepth);
+                    break;
+
+                case BreakStatement:
+                    Line($"    jmp {loops.Peek().BreakLabel}");
+                    break;
+
+                case ContinueStatement:
+                    Line($"    jmp {loops.Peek().ContinueLabel}");
+                    break;
+
+                case ReturnStatement returnStatement:
+                    if (returnStatement.Value is null)
+                        EmitNull();
+                    else
+                        EmitExpression(returnStatement.Value, nextDepth);
+                    Line($"    jmp {currentFunction!.EpilogueLabel}");
+                    break;
+
+                case ExpressionStatement expression:
+                    EmitExpression(expression.Expression, nextDepth);
+                    break;
+
+                case ImportStatement:
+                    break;
+
+                default:
+                    throw new InvalidOperationException(
+                        $"Unexpected validated freestanding statement {statement.GetType().Name}.");
+            }
+        }
+
+        private void EmitIf(IfStatement conditional, int depth)
+        {
+            string elseLabel = NewLabel("if_else");
+            string endLabel = NewLabel("if_end");
+            EmitConditionJumpFalse(conditional.Condition, elseLabel, depth);
+            EmitStatement(conditional.Then, depth);
+            if (conditional.Else is null)
+            {
+                Line(elseLabel + ":");
+                return;
+            }
+
+            Line($"    jmp {endLabel}");
+            Line(elseLabel + ":");
+            EmitStatement(conditional.Else, depth);
+            Line(endLabel + ":");
+        }
+
+        private void EmitWhile(WhileStatement loop, int depth)
+        {
+            string conditionLabel = NewLabel("while_condition");
+            string endLabel = NewLabel("while_end");
+            Line(conditionLabel + ":");
+            EmitConditionJumpFalse(loop.Condition, endLabel, depth);
+            loops.Push(new LoopTarget(endLabel, conditionLabel));
+            try
+            {
+                EmitStatement(loop.Body, depth);
+            }
+            finally
+            {
+                loops.Pop();
+            }
+            Line($"    jmp {conditionLabel}");
+            Line(endLabel + ":");
+        }
+
+        private void EmitFor(ForStatement loop, int depth)
+        {
+            string conditionLabel = NewLabel("for_condition");
+            string incrementLabel = NewLabel("for_increment");
+            string endLabel = NewLabel("for_end");
+            if (loop.Initializer is not null)
+                EmitStatement(loop.Initializer, depth);
+
+            Line(conditionLabel + ":");
+            if (loop.Condition is not null)
+                EmitConditionJumpFalse(loop.Condition, endLabel, depth);
+
+            loops.Push(new LoopTarget(endLabel, incrementLabel));
+            try
+            {
+                EmitStatement(loop.Body, depth);
+            }
+            finally
+            {
+                loops.Pop();
+            }
+
+            Line(incrementLabel + ":");
+            if (loop.Increment is not null)
+                EmitStatement(loop.Increment, depth);
+            Line($"    jmp {conditionLabel}");
+            Line(endLabel + ":");
+        }
+
+        private void EmitConditionJumpFalse(Expression condition, string target, int depth)
+        {
+            EmitExpression(condition, depth);
+            EmitRequireTag("%edx", "BOOT_BOOL");
+            Line("    testl %eax, %eax");
+            Line($"    jz {target}");
+        }
+
+        private void EmitExpression(Expression expression, int depth)
+        {
+            CheckDepth(expression.Span, depth);
+            int nextDepth = depth + 1;
+            switch (expression)
+            {
+                case LiteralExpression literal:
+                    EmitLiteral(literal);
+                    break;
+                case NameExpression name:
+                    EmitLoad(ResolveVariable(name.Name));
+                    break;
+                case UnaryExpression unary:
+                    EmitUnary(unary, nextDepth);
+                    break;
+                case BinaryExpression binary:
+                    EmitBinary(binary, nextDepth);
+                    break;
+                case CallExpression call:
+                    EmitCall(call, nextDepth);
+                    break;
+                case MemberCallExpression call:
+                    EmitStackCall(ResolveTargetFunction(call).Label, call.Arguments, nextDepth);
+                    break;
+                default:
+                    throw new InvalidOperationException(
+                        $"Unexpected validated freestanding expression {expression.GetType().Name}.");
+            }
+        }
+
+        private void EmitLiteral(LiteralExpression literal)
+        {
+            switch (literal.Value)
+            {
+                case null:
+                    EmitNull();
+                    break;
+                case bool boolean:
+                    Line($"    movl ${BoolInt(boolean)}, %eax");
+                    Line("    movl $BOOT_BOOL, %edx");
+                    break;
+                case decimal number:
+                    EmitInteger(decimal.ToInt32(number));
+                    break;
+                case char character:
+                    Line($"    movl ${((int)character).ToString(CultureInfo.InvariantCulture)}, %eax");
+                    Line("    movl $BOOT_CHAR, %edx");
+                    break;
+                case string text:
+                    TextLiteral data = textLiterals[text];
+                    Line($"    movl ${Absolute(data.Label)}, %eax");
+                    Line("    movl $BOOT_TEXT, %edx");
+                    break;
+                default:
+                    throw new InvalidOperationException("Unexpected validated literal.");
+            }
+        }
+
+        private void EmitUnary(UnaryExpression unary, int depth)
+        {
+            if (unary.Operator == "-" && IsMinimumIntegerMagnitude(unary.Operand))
+            {
+                EmitInteger(int.MinValue);
+                return;
+            }
+
+            EmitExpression(unary.Operand, depth);
+            switch (unary.Operator)
+            {
+                case "+":
+                    EmitRequireTag("%edx", "BOOT_INT");
+                    break;
+                case "-":
+                    EmitRequireTag("%edx", "BOOT_INT");
+                    Line("    negl %eax");
+                    break;
+                case "!":
+                case "not":
+                    EmitRequireTag("%edx", "BOOT_BOOL");
+                    Line("    xorl $1, %eax");
+                    break;
+                default:
+                    throw new InvalidOperationException("Unexpected validated unary operator.");
+            }
+        }
+
+        private void EmitBinary(BinaryExpression binary, int depth)
+        {
+            if (binary.Operator is "&&" or "and" or "||" or "or")
+            {
+                EmitShortCircuit(binary, depth);
+                return;
+            }
+
+            EmitExpression(binary.Left, depth);
+            EmitStackCheck(8);
+            Line("    pushl %eax");
+            Line("    pushl %edx");
+            EmitExpression(binary.Right, depth);
+
+            if (binary.Operator is "==" or "!=")
+            {
+                EmitEquality(binary.Operator == "!=");
+                return;
+            }
+
+            string requiredTag = binary.Operator == "xor" ? "BOOT_BOOL" : "BOOT_INT";
+            EmitRequireTag("%edx", requiredTag);
+            Line("    movl %eax, %ecx");
+            Line("    popl %edx");
+            EmitRequireTag("%edx", requiredTag);
+            Line("    popl %eax");
+
+            switch (binary.Operator)
+            {
+                case "+":
+                    Line("    addl %ecx, %eax");
+                    Line("    movl $BOOT_INT, %edx");
+                    break;
+                case "-":
+                    Line("    subl %ecx, %eax");
+                    Line("    movl $BOOT_INT, %edx");
+                    break;
+                case "*":
+                    Line("    imull %ecx, %eax");
+                    Line("    movl $BOOT_INT, %edx");
+                    break;
+                case "/":
+                    EmitDivision(remainder: false);
+                    break;
+                case "%":
+                    EmitDivision(remainder: true);
+                    break;
+                case "<":
+                    EmitComparison("setl");
+                    break;
+                case "<=":
+                    EmitComparison("setle");
+                    break;
+                case ">":
+                    EmitComparison("setg");
+                    break;
+                case ">=":
+                    EmitComparison("setge");
+                    break;
+                case "xor":
+                    Line("    xorl %ecx, %eax");
+                    Line("    movl $BOOT_BOOL, %edx");
+                    break;
+                default:
+                    throw new InvalidOperationException("Unexpected validated binary operator.");
+            }
+        }
+
+        private void EmitShortCircuit(BinaryExpression binary, int depth)
+        {
+            string endLabel = NewLabel("logical_end");
+            EmitExpression(binary.Left, depth);
+            EmitRequireTag("%edx", "BOOT_BOOL");
+            Line("    testl %eax, %eax");
+            Line(binary.Operator is "&&" or "and"
+                ? $"    jz {endLabel}"
+                : $"    jnz {endLabel}");
+            EmitExpression(binary.Right, depth);
+            EmitRequireTag("%edx", "BOOT_BOOL");
+            Line(endLabel + ":");
+        }
+
+        private void EmitEquality(bool negate)
+        {
+            // The left value is below the right value on the expression stack.
+            // Preserve EBX because the runtime ABI uses it for the right tag.
+            EmitStackCheck(8);
+            Line("    pushl %ebx");
+            Line("    movl %eax, %ecx");
+            Line("    movl %edx, %ebx");
+            Line("    movl 4(%esp), %edx");
+            Line("    movl 8(%esp), %eax");
+            Line("    call boot_equal");
+            Line("    popl %ebx");
+            Line("    addl $8, %esp");
+            if (negate)
+                Line("    xorl $1, %eax");
+        }
+
+        private void EmitDivision(bool remainder)
+        {
+            string divideLabel = NewLabel("divide");
+            Line("    testl %ecx, %ecx");
+            Line("    jz boot_division_error");
+            Line("    cmpl $-2147483648, %eax");
+            Line($"    jne {divideLabel}");
+            Line("    cmpl $-1, %ecx");
+            Line("    je boot_division_error");
+            Line(divideLabel + ":");
+            Line("    cltd");
+            Line("    idivl %ecx");
+            if (remainder)
+                Line("    movl %edx, %eax");
+            Line("    movl $BOOT_INT, %edx");
+        }
+
+        private void EmitComparison(string instruction)
+        {
+            Line("    cmpl %ecx, %eax");
+            Line($"    {instruction} %al");
+            Line("    movzbl %al, %eax");
+            Line("    movl $BOOT_BOOL, %edx");
+        }
+
+        private void EmitCall(CallExpression call, int depth)
+        {
+            if (functions.TryGetValue(call.Name, out FunctionInfo? function))
+            {
+                EmitStackCall(function.Label, call.Arguments, depth);
+                return;
+            }
+
+            var runtimeFunction = RuntimeFunctions[call.Name];
+            if (runtimeFunction.Arity == 1)
+                EmitExpression(call.Arguments[0], depth);
+            EmitStackCheck(4);
+            Line($"    call {runtimeFunction.Label}");
+        }
+
+        private void EmitStackCall(string label, IReadOnlyList<Expression> arguments, int depth)
+        {
+            int argumentBytes = arguments.Count * 8;
+            EmitStackCheck(argumentBytes + 4);
+            if (argumentBytes != 0)
+                Line($"    subl ${argumentBytes}, %esp");
+
+            for (int index = 0; index < arguments.Count; index++)
+            {
+                EmitExpression(arguments[index], depth);
+                int tagOffset = index * 8;
+                int payloadOffset = tagOffset + 4;
+                Line($"    movl %edx, {Memory(tagOffset, "%esp")}");
+                Line($"    movl %eax, {Memory(payloadOffset, "%esp")}");
+            }
+
+            Line($"    call {label}");
+            if (argumentBytes != 0)
+                Line($"    addl ${argumentBytes}, %esp");
+        }
+
+        private VariableSlot? ResolveVariable(string name)
+        {
+            if (currentFunction is not null)
+            {
+                if (currentFunction.Parameters.TryGetValue(name, out FrameSlot parameter))
+                    return VariableSlot.ForFrame(parameter);
+                if (currentFunction.Locals.TryGetValue(name, out FrameSlot local))
+                    return VariableSlot.ForFrame(local);
+            }
+
+            return globals.TryGetValue(name, out GlobalSlot? global)
+                ? VariableSlot.ForGlobal(global)
+                : null;
+        }
+
+        private VariableSlot ResolveAssignedVariable(string name) =>
+            ResolveVariable(name)
+            ?? throw new InvalidOperationException($"Assignment target '{name}' was not collected.");
+
+        private void EmitLoad(VariableSlot? variable)
+        {
+            if (variable is null)
+            {
+                Line("    jmp boot_undefined_variable");
+                return;
+            }
+
+            if (variable.Global is not null)
+            {
+                Line($"    movl ${GlobalAddress(variable.Global)}, %ecx");
+                Line("    movl 4(%ecx), %edx");
+                Line($"    cmpl ${UndefinedTag}, %edx");
+                Line("    je boot_undefined_variable");
+                Line("    movl 0(%ecx), %eax");
+                return;
+            }
+
+            FrameSlot frame = variable.Frame!.Value;
+            Line($"    movl {Memory(frame.TagOffset, "%ebp")}, %edx");
+            Line($"    cmpl ${UndefinedTag}, %edx");
+            Line("    je boot_undefined_variable");
+            Line($"    movl {Memory(frame.PayloadOffset, "%ebp")}, %eax");
+        }
+
+        private void EmitStore(VariableSlot variable)
+        {
+            if (variable.Global is not null)
+            {
+                Line($"    movl ${GlobalAddress(variable.Global)}, %ecx");
+                Line("    movl %eax, 0(%ecx)");
+                Line("    movl %edx, 4(%ecx)");
+                return;
+            }
+
+            FrameSlot frame = variable.Frame!.Value;
+            Line($"    movl %eax, {Memory(frame.PayloadOffset, "%ebp")}");
+            Line($"    movl %edx, {Memory(frame.TagOffset, "%ebp")}");
+        }
+
+        private void EmitStaticData()
+        {
+            if (!isUserProgram)
+                EmitWritableData();
+
+            foreach (TextLiteral literal in textLiteralOrder)
+            {
+                Line(".p2align 2");
+                Line(literal.Label + ":");
+                Line($"    .long {literal.Bytes.Length.ToString(CultureInfo.InvariantCulture)}");
+                AppendBytes(output, literal.Bytes);
+            }
+        }
+
+        private void EmitWritableData()
+        {
+            bool hasTextInput = layout is { UsesTextInput: true } || desktop is { HasApplicationTextBox: true };
+            if (hasTextInput)
+            {
+                Line(".p2align 2");
+                Line("boot_gui_edit_globals:");
+            }
+
+            foreach (GlobalSlot global in globalOrder)
+            {
+                Line(".p2align 2");
+                Line(global.Label + ":");
+                Line("    .long 0");
+                Line($"    .long {UndefinedTag}");
+            }
+
+            if (hasTextInput)
+            {
+                string slots = (globalOrder.Count + 2).ToString(CultureInfo.InvariantCulture);
+                Line("boot_gui_edit_globals_end:");
+                Line("boot_gui_edit_used:");
+                Line($"    .zero {slots}");
+                Line("boot_gui_edit_used_end:");
+                Line(".p2align 2");
+                Line("boot_gui_edit_snapshots:");
+                Line($"    .zero {slots} * GUI_EDIT_SLOT_SIZE");
+                Line("boot_gui_edit_snapshots_end:");
+            }
+        }
+
+        private void EmitStackCheck(int bytes)
+        {
+            Line("    movl %esp, %ecx");
+            Line($"    subl ${bytes.ToString(CultureInfo.InvariantCulture)}, %ecx");
+            Line("    jc boot_stack_error");
+            Line($"    cmpl ${StackFloor()}, %ecx");
+            Line("    jb boot_stack_error");
+        }
+
+        private void EmitRequireTag(string register, string tag)
+        {
+            Line($"    cmpl ${tag}, {register}");
+            Line("    jne boot_type_error");
+        }
+
+        private void EmitNull()
+        {
+            Line("    xorl %eax, %eax");
+            Line("    movl $BOOT_NULL, %edx");
+        }
+
+        private void EmitInteger(int value)
+        {
+            Line($"    movl ${value.ToString(CultureInfo.InvariantCulture)}, %eax");
+            Line("    movl $BOOT_INT, %edx");
+        }
+
+        private string NewLabel(string purpose) =>
+            $".Lboot_{purpose}_{(nextControlLabel++).ToString(CultureInfo.InvariantCulture)}";
+
+        private static string Absolute(string label) =>
+            $"(BOOT_LOAD_ADDRESS + ({label} - multiboot_header))";
+
+        private string GlobalAddress(GlobalSlot global) => isUserProgram
+            ? FormattableString.Invariant($"0x{UserStackBase + global.Offset:X8}")
+            : Absolute(global.Label);
+
+        private int UserStackUsedByGlobals => globalOrder.Count * 8 + UserStackReserveBytes;
+
+        private string StackFloor() => isUserProgram
+            ? FormattableString.Invariant($"0x{UserStackBase + UserStackUsedByGlobals:X8}")
+            : "(BOOT_LOAD_ADDRESS + (boot_stack_bottom - multiboot_header) + 256)";
+
+        private static string Memory(int offset, string register) =>
+            offset == 0 ? $"({register})" : $"{offset.ToString(CultureInfo.InvariantCulture)}({register})";
+
+        private static int BoolInt(bool value) => value ? 1 : 0;
+
+        private void Line(string line) => FreestandingEmitter.Line(output, line);
+    }
+
+    private sealed class FunctionInfo
+    {
+        internal FunctionInfo(FunctionStatement declaration, string label)
+        {
+            Declaration = declaration;
+            Label = label;
+            for (int index = 0; index < declaration.Parameters.Count; index++)
+            {
+                if (index > (int.MaxValue - 12) / 8)
+                {
+                    throw Unsupported(
+                        declaration.Span,
+                        $"function '{declaration.Name}' has too many parameters.");
+                }
+
+                int tagOffset = 8 + index * 8;
+                Parameters.Add(
+                    declaration.Parameters[index],
+                    new FrameSlot(tagOffset + 4, tagOffset));
+            }
+        }
+
+        internal FunctionStatement Declaration { get; }
+        internal string Label { get; }
+        internal Dictionary<string, FrameSlot> Parameters { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, FrameSlot> Locals { get; } = new(StringComparer.Ordinal);
+        internal int FrameBytes { get; set; }
+        internal string EpilogueLabel { get; set; } = string.Empty;
+    }
+
+    private sealed record GlobalSlot(string Name, string Label, int Offset);
+
+    private sealed record TextLiteral(string Label, byte[] Bytes);
+
+    private readonly record struct FrameSlot(int PayloadOffset, int TagOffset);
+
+    private sealed class VariableSlot
+    {
+        private VariableSlot(GlobalSlot? global, FrameSlot? frame)
+        {
+            Global = global;
+            Frame = frame;
+        }
+
+        internal GlobalSlot? Global { get; }
+        internal FrameSlot? Frame { get; }
+
+        internal static VariableSlot ForGlobal(GlobalSlot global) => new(global, null);
+        internal static VariableSlot ForFrame(FrameSlot frame) => new(null, frame);
+    }
+
+    private readonly record struct LoopTarget(string BreakLabel, string ContinueLabel);
+
+    private static bool IsMinimumIntegerMagnitude(Expression expression) =>
+        expression is LiteralExpression { Value: decimal value } && value == 2147483648m;
+
+    internal static void CheckDepth(SourceSpan span, int depth)
+    {
+        if (depth >= MaximumAstDepth)
+            throw Unsupported(span, "source nesting is too deep.");
+    }
+
+    private static LanguageException Unsupported(SourceSpan span, string message) =>
+        new(span, $"Freestanding target: {message}");
 
     private static void AppendBytes(StringBuilder output, IReadOnlyList<byte> bytes)
     {
@@ -116,9 +1466,6 @@ internal static class FreestandingEmitter
             output.Append('\n');
         }
     }
-
-    private static LanguageException Unsupported(SourceSpan span, string message) =>
-        new(span, message);
 
     private static void Line(StringBuilder output, string line)
     {

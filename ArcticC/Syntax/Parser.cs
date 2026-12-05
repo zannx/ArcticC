@@ -49,6 +49,7 @@ namespace ArcticC.Syntax
             public IReadOnlyList<Statement> ParseProgram()
             {
                 var statements = new List<Statement>();
+                Match(TokenKind.LanguageDirective);
 
                 while (!Check(TokenKind.EndOfFile))
                 {
@@ -60,6 +61,21 @@ namespace ArcticC.Syntax
                     if (Match(TokenKind.Import))
                     {
                         statements.Add(ParseImport(Previous));
+                        continue;
+                    }
+
+                    if (Match(TokenKind.Export))
+                    {
+                        var exportToken = Previous;
+                        if (Match(TokenKind.Func))
+                        {
+                            statements.Add(ParseFunction(exportToken, isExported: true));
+                        }
+                        else
+                        {
+                            Expect(TokenKind.Type, "Expected 'func' or 'type' after 'export'.");
+                            statements.Add(ParseType(exportToken, isExported: true));
+                        }
                         continue;
                     }
 
@@ -76,6 +92,14 @@ namespace ArcticC.Syntax
                     throw new LanguageException(
                         Previous.Span,
                         "Import statements are only valid at the top level.");
+                }
+
+                if (Match(TokenKind.Export))
+                {
+                    string declaration = Check(TokenKind.Type) ? "types" : "functions";
+                    throw new LanguageException(
+                        Previous.Span,
+                        $"Exported {declaration} are only valid at the top level.");
                 }
 
                 if (Match(TokenKind.If))
@@ -208,11 +232,11 @@ namespace ArcticC.Syntax
                 return new ExpressionStatement(target, target.Span);
             }
 
-            private TypeStatement ParseType(Token typeToken)
+            private TypeStatement ParseType(Token declarationToken, bool isExported = false)
             {
                 var name = Expect(TokenKind.Identifier, "Expected a type name after 'type'.");
                 Expect(TokenKind.LeftBrace, "Expected '{' after the type name.");
-                EnterNesting(typeToken.Span);
+                EnterNesting(declarationToken.Span);
                 try
                 {
                     var fields = new List<string>();
@@ -235,7 +259,10 @@ namespace ArcticC.Syntax
                     return new TypeStatement(
                         name.Lexeme,
                         fields.AsReadOnly(),
-                        typeToken.Span);
+                        declarationToken.Span)
+                    {
+                        IsExported = isExported
+                    };
                 }
                 finally
                 {
@@ -499,7 +526,7 @@ namespace ArcticC.Syntax
                 return new FallthroughStatement(fallthroughToken.Span);
             }
 
-            private FunctionStatement ParseFunction(Token funcToken)
+            private FunctionStatement ParseFunction(Token declarationToken, bool isExported = false)
             {
                 var name = Expect(TokenKind.Identifier, "Expected a function name after 'func'.");
                 Expect(TokenKind.LeftParenthesis, "Expected '(' after the function name.");
@@ -546,7 +573,10 @@ namespace ArcticC.Syntax
                     name.Lexeme,
                     parameters.AsReadOnly(),
                     body,
-                    funcToken.Span);
+                    declarationToken.Span)
+                {
+                    IsExported = isExported
+                };
             }
 
             private ReturnStatement ParseReturn(Token returnToken)
@@ -612,7 +642,7 @@ namespace ArcticC.Syntax
                     var right = ParseLogicalXor();
                     expression = new BinaryExpression(
                         expression,
-                        operatorToken.Lexeme,
+                        OperatorName(operatorToken),
                         right,
                         operatorToken.Span);
                 }
@@ -648,7 +678,7 @@ namespace ArcticC.Syntax
                     var right = ParseEquality();
                     expression = new BinaryExpression(
                         expression,
-                        operatorToken.Lexeme,
+                        OperatorName(operatorToken),
                         right,
                         operatorToken.Span);
                 }
@@ -744,7 +774,7 @@ namespace ArcticC.Syntax
                 try
                 {
                     return new UnaryExpression(
-                        operatorToken.Lexeme,
+                        OperatorName(operatorToken),
                         ParseUnary(),
                         operatorToken.Span);
                 }
@@ -753,6 +783,14 @@ namespace ArcticC.Syntax
                     ExitNesting();
                 }
             }
+
+            private static string OperatorName(Token token) => token.Kind switch
+            {
+                TokenKind.OrOr when token.Lexeme != "||" => "or",
+                TokenKind.AndAnd when token.Lexeme != "&&" => "and",
+                TokenKind.Bang when token.Lexeme != "!" => "not",
+                _ => token.Lexeme
+            };
 
             private Expression ParsePostfix()
             {

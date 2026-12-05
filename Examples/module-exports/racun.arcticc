@@ -1,0 +1,16 @@
+stevec = 0;
+
+export type Cena { znesek; valuta; }
+
+func zabeleziKlic() {
+    stevec = stevec + 1;
+}
+
+export func sestej(a, b) {
+    zabeleziKlic();
+    return a + b;
+}
+
+export func steviloKlicev() {
+    return stevec;
+}

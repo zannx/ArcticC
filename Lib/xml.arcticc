@@ -1,0 +1,7 @@
+export func parse(text) {
+    return __stdlib("xml.parse", [text]);
+}
+
+export func stringify(element) {
+    return __stdlib("xml.stringify", [element]);
+}

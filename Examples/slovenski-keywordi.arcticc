@@ -1,0 +1,22 @@
+#jezik sl
+
+func vsotaDo(meja) {
+    vsota = 0;
+    števec = 1;
+
+    dokler (števec <= meja) {
+        vsota = vsota + števec;
+        števec = števec + 1;
+    }
+
+    vrni vsota;
+}
+
+rezultat = vsotaDo(6);
+če (rezultat == 21) {
+    izpisi("Vsota od 1 do 6 je ");
+    izpisi(rezultat);
+    izpisi(".\n");
+} sicer {
+    izpisi("Nepričakovan rezultat.\n");
+}

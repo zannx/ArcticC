@@ -1,0 +1,15 @@
+<Form Title="Pomoč" Width="760" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBlock Text="V meniju Start izberi Nadzorna plošča." FontSize="16" />
+        <TextBlock Text="Z X ali Esc se vrneš na prejšnje okno." FontSize="16" />
+        <TextBlock Text="Desni klik na namizju odpre pogled in razvrščanje." FontSize="16" />
+        <TextBlock Text="Klik na uro ali datum odpre koledar." FontSize="16" />
+        <TextBlock Text="V Beležki se po besedilu premikaš s puščicami." FontSize="16" />
+        <TextBlock Text="V Beležki uporabi Odpri ali Shrani kot za izbiro v mapi." FontSize="16" />
+        <TextBlock Text="Zavihki obdržijo osnutke med preklapljanjem." FontSize="16" />
+        <TextBlock Text="Beležka in Datoteke potrebujeta priklopljeno shrambo." FontSize="16" />
+        <TextBlock Text="Nastavitve zaslona veljajo do ponovnega zagona." FontSize="16" />
+        <TextBlock Text="V Terminalu vnesi help za seznam ukazov." FontSize="16" />
+        <TextBlock Text="V IDE pritisni F5 za zagon v QEMU." FontSize="16" />
+    </StackPanel>
+</Form>

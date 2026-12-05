@@ -1,0 +1,13 @@
+<Form Title="Novo na namizju" Width="760" FontSize="24" Background="#122437" Foreground="#E5F0F6" CornerRadius="14">
+    <StackPanel Background="#172C42" CornerRadius="10">
+        <TextBlock Text="Vpiši ime za novo mapo ali dokument." FontSize="16" />
+        <TextBox Name="input" Label="Ime" Placeholder="npr. zapiski.txt" FontSize="16" CornerRadius="8"
+                 Background="#FFFFFF" />
+        <StackPanel Orientation="Horizontal" Height="60" Background="#172C42">
+            <Button Text="Nova mapa" Image="icons/folder-add.png" Click="NovaNamiznaMapa" Width="76" Height="34" FontSize="16" Background="#775833" CornerRadius="8" />
+            <Button Text="Nov dokument" Image="icons/new.png" Click="NovNamizniDokument" Width="76" Height="34" FontSize="16" Background="#216753" CornerRadius="8" />
+            <Button Text="Naslednji vnos" Image="icons/action-next.png" Click="NamizniVnos" Width="76" Height="34" FontSize="16" Background="#315971" CornerRadius="8" />
+        </StackPanel>
+        <TextBlock Text="{result}" FontSize="16" Height="32" />
+    </StackPanel>
+</Form>

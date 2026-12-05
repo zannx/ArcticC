@@ -16,13 +16,84 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="../Lib/math.arcticc" LogicalName="ArcticC.Library.math.arcticc" />
-    <EmbeddedResource Include="../Lib/string.arcticc" LogicalName="ArcticC.Library.string.arcticc" />
-    <EmbeddedResource Include="../Lib/fs.arcticc" LogicalName="ArcticC.Library.fs.arcticc" />
+    <InternalsVisibleTo Include="ArcticC.Ide" />
+    <InternalsVisibleTo Include="ArcticC.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../Lib/*.arcticc" LogicalName="ArcticC.Library.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Examples/freestanding-os/src/*.arcticc;../Examples/freestanding-os/ui/*.arcticui;../Examples/freestanding-os/arcticc.json;../Examples/freestanding-os/ui/*.png"
+                      LogicalName="ArcticC.SystemTemplate.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Examples/freestanding-os/ui/icons/*.png" LogicalName="ArcticC.SystemTemplate.icons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Examples/freestanding-os/ui/wallpaper/*.svg" LogicalName="ArcticC.SystemTemplate.wallpaper.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Examples/freestanding-os/ui/apps/**/*.arcticui;../Examples/freestanding-os/ui/apps/**/*.arcticc;../Examples/freestanding-os/ui/apps/**/*.png;../Examples/freestanding-os/ui/apps/**/*.svg"
+                      LogicalName="ArcticC.SystemTemplate.apps/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Compiler/NativeRuntime.c" LogicalName="ArcticC.Compiler.NativeRuntime.c" />
     <EmbeddedResource Include="Compiler/NativeCollections.c" LogicalName="ArcticC.Compiler.NativeCollections.c" />
     <EmbeddedResource Include="Compiler/NativeFileSystem.c" LogicalName="ArcticC.Compiler.NativeFileSystem.c" />
     <EmbeddedResource Include="Compiler/NativeMemory.c" LogicalName="ArcticC.Compiler.NativeMemory.c" />
+    <EmbeddedResource Include="Compiler/NativeStandard.c" LogicalName="ArcticC.Compiler.NativeStandard.c" />
+    <EmbeddedResource Include="Compiler/NativeStandardData.c" LogicalName="ArcticC.Compiler.NativeStandardData.c" />
+    <EmbeddedResource Include="Compiler/NativeStandardNetwork.c" LogicalName="ArcticC.Compiler.NativeStandardNetwork.c" />
+    <EmbeddedResource Include="Compiler/NativeStandardTimeCrypto.c" LogicalName="ArcticC.Compiler.NativeStandardTimeCrypto.c" />
+    <EmbeddedResource Include="Compiler/FreestandingRuntime.s" LogicalName="ArcticC.Compiler.FreestandingRuntime.s" />
+    <EmbeddedResource Include="Compiler/FreestandingValues.s" LogicalName="ArcticC.Compiler.FreestandingValues.s" />
+    <EmbeddedResource Include="Compiler/FreestandingUserRuntime.s" LogicalName="ArcticC.Compiler.FreestandingUserRuntime.s" />
+    <EmbeddedResource Include="Compiler/FreestandingMemory.s" LogicalName="ArcticC.Compiler.FreestandingMemory.s" />
+    <EmbeddedResource Include="Compiler/FreestandingTimer.s" LogicalName="ArcticC.Compiler.FreestandingTimer.s" />
+    <EmbeddedResource Include="Compiler/FreestandingDriverRegistry.s" LogicalName="ArcticC.Compiler.FreestandingDriverRegistry.s" />
+    <EmbeddedResource Include="Compiler/FreestandingProcess.s" LogicalName="ArcticC.Compiler.FreestandingProcess.s" />
+    <EmbeddedResource Include="Compiler/FreestandingProcessAbi.s" LogicalName="ArcticC.Compiler.FreestandingProcessAbi.s" />
+    <EmbeddedResource Include="Compiler/FreestandingProcessCalls.s" LogicalName="ArcticC.Compiler.FreestandingProcessCalls.s" />
+    <EmbeddedResource Include="Compiler/FreestandingProcessWindows.s" LogicalName="ArcticC.Compiler.FreestandingProcessWindows.s" />
+    <EmbeddedResource Include="Compiler/FreestandingProcessWindowView.s" LogicalName="ArcticC.Compiler.FreestandingProcessWindowView.s" />
+    <EmbeddedResource Include="Compiler/FreestandingProcessPackages.s" LogicalName="ArcticC.Compiler.FreestandingProcessPackages.s" />
+    <EmbeddedResource Include="Compiler/FreestandingPackageSerial.s" LogicalName="ArcticC.Compiler.FreestandingPackageSerial.s" />
+    <EmbeddedResource Include="Compiler/FreestandingPackageInstall.s" LogicalName="ArcticC.Compiler.FreestandingPackageInstall.s" />
+    <EmbeddedResource Include="Compiler/FreestandingInstalledApps.s" LogicalName="ArcticC.Compiler.FreestandingInstalledApps.s" />
+    <EmbeddedResource Include="Compiler/FreestandingInstalledAppsView.s" LogicalName="ArcticC.Compiler.FreestandingInstalledAppsView.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandProcesses.s" LogicalName="ArcticC.Compiler.FreestandingCommandProcesses.s" />
+    <EmbeddedResource Include="Compiler/FreestandingClock.s" LogicalName="ArcticC.Compiler.FreestandingClock.s" />
+    <EmbeddedResource Include="Compiler/FreestandingGraphics.s" LogicalName="ArcticC.Compiler.FreestandingGraphics.s" />
+    <EmbeddedResource Include="Compiler/FreestandingFont.s" LogicalName="ArcticC.Compiler.FreestandingFont.s" />
+    <EmbeddedResource Include="Compiler/FreestandingTextInput.s" LogicalName="ArcticC.Compiler.FreestandingTextInput.s" />
+    <EmbeddedResource Include="Compiler/FreestandingTerminal.s" LogicalName="ArcticC.Compiler.FreestandingTerminal.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandShell.s" LogicalName="ArcticC.Compiler.FreestandingCommandShell.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandPipeline.s" LogicalName="ArcticC.Compiler.FreestandingCommandPipeline.s" />
+    <EmbeddedResource Include="Compiler/FreestandingBatch.s" LogicalName="ArcticC.Compiler.FreestandingBatch.s" />
+    <EmbeddedResource Include="Compiler/FreestandingBatchControl.s" LogicalName="ArcticC.Compiler.FreestandingBatchControl.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandEnvironment.s" LogicalName="ArcticC.Compiler.FreestandingCommandEnvironment.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandFiles.s" LogicalName="ArcticC.Compiler.FreestandingCommandFiles.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandSession.s" LogicalName="ArcticC.Compiler.FreestandingCommandSession.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandStorage.s" LogicalName="ArcticC.Compiler.FreestandingCommandStorage.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandSystem.s" LogicalName="ArcticC.Compiler.FreestandingCommandSystem.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandPresentation.s" LogicalName="ArcticC.Compiler.FreestandingCommandPresentation.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandInvocation.s" LogicalName="ArcticC.Compiler.FreestandingCommandInvocation.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandAssociations.s" LogicalName="ArcticC.Compiler.FreestandingCommandAssociations.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandAttributes.s" LogicalName="ArcticC.Compiler.FreestandingCommandAttributes.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandDevices.s" LogicalName="ArcticC.Compiler.FreestandingCommandDevices.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandVolumes.s" LogicalName="ArcticC.Compiler.FreestandingCommandVolumes.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandBootPolicy.s" LogicalName="ArcticC.Compiler.FreestandingCommandBootPolicy.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandJobs.s" LogicalName="ArcticC.Compiler.FreestandingCommandJobs.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandManagement.s" LogicalName="ArcticC.Compiler.FreestandingCommandManagement.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandOpenFiles.s" LogicalName="ArcticC.Compiler.FreestandingCommandOpenFiles.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandAcl.s" LogicalName="ArcticC.Compiler.FreestandingCommandAcl.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandCompact.s" LogicalName="ArcticC.Compiler.FreestandingCommandCompact.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandLinks.s" LogicalName="ArcticC.Compiler.FreestandingCommandLinks.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandServices.s" LogicalName="ArcticC.Compiler.FreestandingCommandServices.s" />
+    <EmbeddedResource Include="Compiler/FreestandingCommandPolicy.s" LogicalName="ArcticC.Compiler.FreestandingCommandPolicy.s" />
+    <EmbeddedResource Include="Compiler/FreestandingTerminalExtras.s" LogicalName="ArcticC.Compiler.FreestandingTerminalExtras.s" />
+    <EmbeddedResource Include="Compiler/FreestandingAta.s" LogicalName="ArcticC.Compiler.FreestandingAta.s" />
+    <EmbeddedResource Include="Compiler/FreestandingFileSystem.s" LogicalName="ArcticC.Compiler.FreestandingFileSystem.s" />
+    <EmbeddedResource Include="Compiler/FreestandingBinaryFiles.s" LogicalName="ArcticC.Compiler.FreestandingBinaryFiles.s" />
+    <EmbeddedResource Include="Compiler/FreestandingDesktopFileTools.s" LogicalName="ArcticC.Compiler.FreestandingDesktopFileTools.s" />
+    <EmbeddedResource Include="Compiler/FreestandingDesktopSystemTools.s" LogicalName="ArcticC.Compiler.FreestandingDesktopSystemTools.s" />
+    <EmbeddedResource Include="Compiler/FreestandingPixelTools.s" LogicalName="ArcticC.Compiler.FreestandingPixelTools.s" />
+    <EmbeddedResource Include="Compiler/FreestandingDesktopFiles.s" LogicalName="ArcticC.Compiler.FreestandingDesktopFiles.s" />
+    <EmbeddedResource Include="Compiler/FreestandingFilePicker.s" LogicalName="ArcticC.Compiler.FreestandingFilePicker.s" />
+    <EmbeddedResource Include="Compiler/FreestandingFileExplorer.s" LogicalName="ArcticC.Compiler.FreestandingFileExplorer.s" />
+    <None Update="Compiler/FreestandingFont.OFL.txt" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="licenses/" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 

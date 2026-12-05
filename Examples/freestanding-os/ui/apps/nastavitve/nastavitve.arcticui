@@ -1,0 +1,18 @@
+<Form Title="Nastavitve zaslona" Width="760" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBlock Text="Izberi samodejni ali fiksni način prikaza." FontSize="16" />
+        <StackPanel Orientation="Horizontal" Background="#172C42">
+            <Button Width="76" Text="Samodejno" Image="icons/action-refresh.png" Click="ZaslonSamodejno" FontSize="16" Background="#146459" />
+            <Button Width="204" Text="1024 x 768" Click="ZaslonOsnovni" FontSize="16" Background="#245267" />
+            <Button Width="204" Text="1280 x 960" Click="ZaslonVeliki" FontSize="16" Background="#245267" />
+        </StackPanel>
+        <TextBlock Text="Po nastavitvi se prikaže širina ali 0 ob neuspehu." FontSize="16" />
+        <StackPanel Orientation="Horizontal" Background="#172C42">
+            <Button Width="76" Text="Širina (px)" Image="icons/action-width.png" Click="ZaslonSirina" FontSize="16" Background="#245267" />
+            <Button Width="76" Text="Višina (px)" Image="icons/action-height.png" Click="ZaslonVisina" FontSize="16" Background="#245267" />
+            <Button Width="76" Text="Način (0/1)" Image="icons/display.png" Click="ZaslonNacin" FontSize="16" Background="#245267" />
+        </StackPanel>
+        <TextBlock Text="Način prikaza: 0 fiksni, 1 samodejni." FontSize="16" />
+        <TextBlock Text="Vrednost: {counter}" FontSize="24" Height="34" />
+    </StackPanel>
+</Form>

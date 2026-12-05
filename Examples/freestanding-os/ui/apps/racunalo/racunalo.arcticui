@@ -1,0 +1,33 @@
+<Form Title="Računalo" Width="520" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <TextBlock Text="{counter}" Width="460" Height="42" FontSize="32" Background="#172C42" />
+    <StackPanel Width="460" Orientation="Horizontal" Background="#172C42">
+        <Button Width="100" Text="C" Click="RacunPocisti" FontSize="16" Background="#775833" />
+        <Button Width="100" Text="Del" Click="RacunIzbrisi" FontSize="16" Background="#315971" />
+        <Button Width="100" Text="+/-" Click="RacunPredznak" FontSize="16" Background="#315971" />
+        <Button Width="100" Text="/" Click="RacunDeli" FontSize="16" Background="#534A80" />
+    </StackPanel>
+    <StackPanel Width="460" Orientation="Horizontal" Background="#172C42">
+        <Button Width="100" Text="7" Click="Racun7" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="8" Click="Racun8" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="9" Click="Racun9" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="*" Click="RacunZmnozi" FontSize="16" Background="#534A80" />
+    </StackPanel>
+    <StackPanel Width="460" Orientation="Horizontal" Background="#172C42">
+        <Button Width="100" Text="4" Click="Racun4" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="5" Click="Racun5" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="6" Click="Racun6" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="-" Click="RacunOdstej" FontSize="16" Background="#534A80" />
+    </StackPanel>
+    <StackPanel Width="460" Orientation="Horizontal" Background="#172C42">
+        <Button Width="100" Text="1" Click="Racun1" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="2" Click="Racun2" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="3" Click="Racun3" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="+" Click="RacunSestej" FontSize="16" Background="#534A80" />
+    </StackPanel>
+    <StackPanel Width="460" Orientation="Horizontal" Background="#172C42">
+        <Button Width="324" Text="0" Click="Racun0" FontSize="16" Background="#245267" />
+        <Button Width="100" Text="=" Click="RacunRezultat" FontSize="16" Background="#146459" />
+    </StackPanel>
+    <TextBlock Text="Celoštevilsko računanje." FontSize="16" />
+    <TextBlock Text="Napake so v izpisu jedra." FontSize="16" />
+</Form>

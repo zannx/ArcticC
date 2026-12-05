@@ -1,0 +1,33 @@
+import "std:fs" as fs;
+
+export func zabeleziZagon() {
+    if (fs.available()) {
+        if (pripraviMape()) {
+            izpisi("ArcticC OS: mape pripravljene\n");
+        } else {
+            izpisi("ArcticC OS: nekaterih map ni bilo mogoče pripraviti\n");
+        }
+    }
+    izpisi("ArcticC OS: pripravljeno\n");
+}
+
+func pripraviMape() {
+    uspeh = fs.makeDirectory("/sistem");
+    uspeh = fs.makeDirectory("/sistem/gonilniki") && uspeh;
+    uspeh = fs.makeDirectory("/sistem/nastavitve") && uspeh;
+    uspeh = fs.makeDirectory("/programi") && uspeh;
+    uspeh = fs.makeDirectory("/programski-podatki") && uspeh;
+
+    uspeh = fs.makeDirectory("/uporabniki") && uspeh;
+    uspeh = fs.makeDirectory("/uporabniki/javno") && uspeh;
+    uspeh = fs.makeDirectory("/uporabniki/uporabnik") && uspeh;
+    if (!fs.isDirectory("/namizje")) {
+        uspeh = fs.makeDirectory("/uporabniki/uporabnik/namizje") && uspeh;
+    }
+    uspeh = fs.makeDirectory("/uporabniki/uporabnik/dokumenti") && uspeh;
+    uspeh = fs.makeDirectory("/uporabniki/uporabnik/prenosi") && uspeh;
+    uspeh = fs.makeDirectory("/uporabniki/uporabnik/slike") && uspeh;
+    uspeh = fs.makeDirectory("/uporabniki/uporabnik/glasba") && uspeh;
+    uspeh = fs.makeDirectory("/uporabniki/uporabnik/videi") && uspeh;
+    return uspeh;
+}
