@@ -101,10 +101,14 @@ public sealed class FreestandingDiagnosticReportTests
     {
         using var root = new TestDirectory();
         FreestandingDebugPreview build = BuildProject(root.Path);
-        uint address = await SymbolAddressAsync(build.SymbolPath);
+        uint address = build.EntryAddress;
+        uint editedAddress = checked(address + 1);
+        Assert.Contains(BootImageInspector.Inspect(build.ImagePath).LoadSegments, segment =>
+            segment.Executable && editedAddress >= segment.VirtualAddress &&
+            (ulong)editedAddress < (ulong)segment.VirtualAddress + segment.FileSize);
         FreestandingDiagnosticReport saved = await FreestandingDiagnosticReports.SaveAsync(root.Path, build, FaultEvidence(address));
         JsonNode altered = JsonNode.Parse(await File.ReadAllTextAsync(saved.ReportPath))!;
-        altered["evidence"]!["fault"]!["instructionPointer"] = address + 1;
+        altered["evidence"]!["fault"]!["instructionPointer"] = editedAddress;
         await File.WriteAllTextAsync(saved.ReportPath, altered.ToJsonString());
 
         var mismatch = await Assert.ThrowsAsync<InvalidDataException>(() => FreestandingDiagnosticReports.OpenAsync(saved.ReportPath));
