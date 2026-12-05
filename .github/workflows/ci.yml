@@ -40,13 +40,48 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Install GCC and native libraries on Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc binutils libcurl4-openssl-dev libssl-dev
+
+      - name: Set up GCC on Windows
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Verify configured GCC
+        id: gcc
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $compiler = if ($IsWindows) {
+            Join-Path $env:MSYS2_LOCATION 'ucrt64/bin/gcc.exe'
+          } else {
+            '/usr/bin/gcc'
+          }
+          if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
+            throw "GCC was not found at $compiler."
+          }
+          & $compiler --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "compiler=$compiler" >> $env:GITHUB_OUTPUT
+
       - name: Restore
         run: dotnet restore ArcticC.sln
 
       - name: Build
         run: dotnet build ArcticC.sln --configuration Release --no-restore
 
-      - name: Test
+      - name: Test managed and GCC integration
+        env:
+          ARCTICC_TEST_GCC: ${{ steps.gcc.outputs.compiler }}
         run: dotnet test ArcticC.sln --configuration Release --no-build --verbosity normal
 
       - name: Build Windows IDE
@@ -79,11 +114,12 @@ jobs:
       - name: Pack
         run: dotnet pack ArcticC --configuration Release --no-restore --output artifacts
 
-      - name: Install local package
-        run: dotnet tool install --tool-path .tools ArcticC --source artifacts --version 0.1.0-alpha
-
-      - name: Verify installed tool
+      - name: Install and verify the packed version
         shell: bash
         run: |
-          test "$(./.tools/arcticc --version)" = "ArcticC 0.1.0-alpha"
-          test "$(./.tools/arcticc run Examples/hello.arcticc)" = "Hello, world!"
+          version="$(dotnet msbuild ArcticC/ArcticC.csproj -property:Configuration=Release -getProperty:Version -nologo)"
+          test -n "$version"
+          tool_dir="$RUNNER_TEMP/arcticc-tools"
+          dotnet tool install --tool-path "$tool_dir" ArcticC --source artifacts --version "$version"
+          test "$("$tool_dir/arcticc" --version)" = "ArcticC $version"
+          test "$("$tool_dir/arcticc" run Examples/hello.arcticc)" = "Hello, world!"

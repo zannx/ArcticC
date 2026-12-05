@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>arcticc</ToolCommandName>
-    <Version>0.1.0-alpha</Version>
+    <Version>0.5.0-beta.1</Version>
     <Description>An interpreter for the ArcticC programming language.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>

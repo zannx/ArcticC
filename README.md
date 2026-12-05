@@ -4,8 +4,9 @@
 [![CodeQL](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-ArcticC is a general-purpose programming language in alpha. Its interpreter
-and native compiler are written in C#. Source files use the `.arcticc` extension.
+ArcticC is a general-purpose programming language. Its current development
+version is a beta prerelease. The interpreter and native compiler are written
+in C#. Source files use the `.arcticc` extension.
 
 ## Features
 
@@ -580,12 +581,11 @@ dotnet run --project ArcticC -c Release -- compile Examples/tic-tac-toe.arcticc 
 if ($LASTEXITCODE -eq 0) { & $gameExe $scores }
 ~~~
 
-## Native compilation (development checkout)
+## Native compilation
 
 By default, the `compile` command translates a local `.arcticc` file and its
-imports into a hosted native executable. The existing `ArcticC 0.1.0-alpha`
-tool package predates this command, so use a development checkout that contains
-the native compiler.
+imports into a hosted native executable using GCC. Run `arcticc compile`
+from an installed tool or use `dotnet run --project ArcticC` from a checkout.
 
 This PowerShell example keeps the generated program in a new isolated temporary
 directory and runs the known output path explicitly after compilation:
@@ -761,12 +761,16 @@ dotnet run --project ArcticC -- repl
 ## Build a local tool package
 
 ArcticC is packaged as a .NET tool named `ArcticC` with the command `arcticc`.
-You can build and install the package locally without publishing it:
+Build and install the package into `.tools` with the version from the project.
 
-~~~console
+~~~powershell
+$version = dotnet msbuild ArcticC/ArcticC.csproj -getProperty:Version
 dotnet pack ArcticC --configuration Release --output artifacts
-dotnet tool install --tool-path .tools ArcticC --source artifacts --version 0.1.0-alpha
+dotnet tool install --tool-path .tools ArcticC --source artifacts --version $version
 ~~~
+
+In Bash, set `version=$(dotnet msbuild ArcticC/ArcticC.csproj -getProperty:Version)`
+and pass `--version "$version"` to the install command.
 
 Run the installed tool with `./.tools/arcticc` on macOS/Linux or
 `.\.tools\arcticc.exe` in PowerShell. Remove `.tools` when the local installation
