@@ -23,7 +23,6 @@ namespace ArcticC
         private const int LanguageError = 1;
         private const int UsageOrIoError = 2;
         private const int MaxAstDisplayDepth = 64;
-        private const string FallbackVersion = "0.1.0-alpha";
 
         public static int Main(string[] args)
         {
@@ -1177,7 +1176,7 @@ namespace ArcticC
 
         private static void WriteHelp(TextWriter output)
         {
-            output.WriteLine("ArcticC - a general-purpose programming language in alpha");
+            output.WriteLine("ArcticC - a general-purpose programming language");
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
@@ -1250,12 +1249,11 @@ namespace ArcticC
 
         private static string GetVersion()
         {
-            var attribute = typeof(Program).Assembly
-                .GetCustomAttribute<AssemblyInformationalVersionAttribute>();
-            string? version = attribute?.InformationalVersion;
+            Assembly assembly = typeof(Program).Assembly;
+            string? version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
             if (string.IsNullOrWhiteSpace(version))
             {
-                return FallbackVersion;
+                return assembly.GetName().Version?.ToString(3) ?? "unknown";
             }
 
             int metadataSeparator = version.IndexOf('+');
