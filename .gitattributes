@@ -59,6 +59,9 @@ app/* linguist-vendored
 #*.dot   diff=astextplain
 #*.DOT   diff=astextplain
 #*.pdf   diff=astextplain
+
+# The kernel embeds this license byte for byte.
+ArcticC/Compiler/ThirdParty/BearSSL/LICENSE.txt text eol=lf
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
