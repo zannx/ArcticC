@@ -242,6 +242,77 @@ try {
     Wait-ForSelectedText $process $module $moduleOpen $searchText
     Write-Output 'PASS Project search used the unsaved buffer, skipped the duplicate in obj and selected the exact match.'
 
+    $secondLine = [char]0x00B0 + ' SMOKE_ONLY_IN_OPEN_LOB ' + [char]0x00B0
+    $moduleEditor = Wait-For 'the unsaved module editor' { Find-TextControl $process $module $moduleOpen }
+    $native::ReplaceEditor($process.Id, $moduleEditor.Current.NativeWindowHandle, ($moduleOpen + "`n" + $secondLine))
+    [IO.File]::WriteAllText((Join-Path $project 'excluded.arcticc'), ('print("' + $searchText + '");'), $utf8)
+    Invoke-Button $process $module 'Iskanje po projektu'
+    $search = Wait-For 'the regex search dialog' { Find-Window $process 'Iskanje po projektu' }
+    foreach ($option in @('Regex', 'Predogled zamenjav')) {
+        $check = Wait-For $option { Find-Control $search $option ($controlType::CheckBox) }
+        $check.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    }
+    $regexFields = @{
+        'Iskani niz' = 'SMOKE_ONLY_IN_OPEN_(L.B)'
+        ('Vklju' + [char]0x010D + 'i datoteke') = '*.arcticc'
+        ('Izklju' + [char]0x010D + 'i datoteke') = 'excluded.arcticc'
+        'Zamenjaj z' = 'PREVIEWED_$1'
+    }
+    foreach ($field in $regexFields.GetEnumerator()) {
+        $fieldInput = Wait-For $field.Key { Find-Control $search $field.Key ($controlType::Edit) }
+        $native::SetEdit($process.Id, $fieldInput.Current.NativeWindowHandle, $field.Value)
+    }
+    Invoke-Button $process $search 'Pripravi predogled'
+    $moduleRow = [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'lib.arcticc')
+    $excludedRow = [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'excluded.arcticc')
+    $resultListName = [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Zadetki iskanja')
+    $resultList = Wait-For 'the list of replacement changes' { $search.FindFirst($scope::Descendants, $resultListName) }
+    try {
+        $row = Wait-For 'two separate line changes in the module' {
+            $foundRows = $resultList.FindAll($scope::Children, $moduleRow)
+            if ($foundRows.Count -eq 2) { $foundRows[0] }
+        }
+    }
+    catch {
+        $controls = $search.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($control in $controls) {
+            $name = $control.Current.Name
+            if ($name.StartsWith('Spremembe:') -or $name.EndsWith('.arcticc') -or $name.StartsWith('Iskanja')) {
+                Write-Warning ($control.Current.ControlType.ProgrammaticName + ' ' + $name)
+            }
+        }
+        throw
+    }
+    if ($null -ne $search.FindFirst($scope::Descendants, $excludedRow)) { throw 'The exclude filter was ignored.' }
+    if ([IO.File]::ReadAllText($modulePath) -cne $moduleDisk) { throw 'Replacement preview changed the file.' }
+    $row.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $updated = $moduleOpen.Replace($searchText, 'PREVIEWED_LIB')
+    try {
+        Wait-For 'full removed and added lines in the read-only diff' {
+            $details = Find-TextControl $process $search $moduleOpen
+            if ($null -ne $details) {
+                $diffText = $native::Read($process.Id, $details.Current.NativeWindowHandle)
+                $diffText.Contains(([char]0x2212 + '  ' + $moduleOpen)) -and $diffText.Contains('+  ' + $updated)
+            }
+        } | Out-Null
+    }
+    catch {
+        foreach ($control in $search.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+            $state = $control.Current
+            if ($state.ClassName -match 'RichEdit' -and $state.NativeWindowHandle -ne 0) {
+                Write-Warning ('Diff pane offscreen=' + $state.IsOffscreen + ': ' + $native::Read($process.Id, $state.NativeWindowHandle))
+            }
+        }
+        throw
+    }
+    Invoke-Button $process $search 'Uporabi izbrane'
+    $module = Wait-For 'the updated unsaved lib.arcticc tab' { Find-EditorWindow $process 'lib.arcticc' -Dirty }
+    Wait-For 'selected replacement and unchanged second line' {
+        (Find-TextControl $process $module $updated) -and (Find-TextControl $process $module $secondLine)
+    } | Out-Null
+    if ([IO.File]::ReadAllText($modulePath) -cne $moduleDisk) { throw 'Applying the replacement saved it to disk.' }
+    Write-Output 'PASS Regex preview showed full removed and added lines, honored the glob filter and changed only the selected unsaved line.'
+
     [IO.File]::WriteAllText($layoutPath, $layoutSource, $utf8)
     Open-File $process $module $layoutPath
     $layout = Wait-For 'the Designer layout tab' { Find-EditorWindow $process 'layout.arcticui' }

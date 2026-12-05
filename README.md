@@ -21,7 +21,7 @@ in C#. Source files use the `.arcticc` extension.
 - hosted console input with `readLine()` or `preberi()`, output with
   `print(value)` or `izpisi(value)`, and command-line arguments with `args()`;
 - top-level source imports with optional namespaces and bundled libraries
-  for math, strings, and text files;
+  for math, strings with regular expressions, and text files;
 - project dependencies, a test runner, and a source formatter;
 - native executable compilation through a trusted GCC toolchain;
 - a REPL plus commands for running and inspecting source files.
@@ -139,7 +139,18 @@ Use the arrow keys to select a result, **Enter** to open or run it, and
 
 Press **Ctrl+Shift+F** to search for text in project source, layout, and manifest
 files. Search uses the unsaved contents of open tabs and shows each match with
-its file, line, column, and preview. Enable case matching when needed.
+its file, line, column, and preview. Enable **Regex** for .NET regular
+expressions. Use **Vključi datoteke** and **Izključi datoteke** to filter
+project-relative paths with globs such as `src/**/*.arcticc`. Separate multiple
+patterns with semicolons.
+
+Enable **Predogled zamenjav**, enter the replacement, then click **Pripravi
+predogled** to see a list of changed lines and a line-by-line diff for the
+selected row. Multiple replacements on the same line are applied together.
+Replacements that span lines stay together as a block. In regex mode, `$0`
+inserts the whole match, `$1` inserts the first capture group, and `$$` inserts
+a dollar sign. Select the lines or blocks to use and click **Uporabi izbrane**.
+Changes go into unsaved tabs. Use the regular save command to write them to disk.
 
 Press **F12** on a function or constructor call to select its declaration, or
 on a file import to open its module. Navigation uses unsaved source buffers

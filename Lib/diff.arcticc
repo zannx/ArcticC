@@ -1,0 +1,11 @@
+export type LineChange { kind; oldLine; newLine; text; }
+
+export func lines(before, after) {
+    rows = __stdlib("diff.lines", [before, after]);
+    changes = list();
+    for (i = 0; i < len(rows); i = i + 1) {
+        row = rows[i];
+        push(changes, LineChange(row[0], row[1], row[2], row[3]));
+    }
+    return changes;
+}

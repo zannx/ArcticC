@@ -1,3 +1,5 @@
+import "std:regex-engine" as __stringRegex;
+
 func trim(text) {
     return __string_trim(text);
 }
@@ -8,4 +10,28 @@ func split(text, delimiter) {
 
 func parseNumber(text) {
     return __string_parseNumber(text);
+}
+
+func regexIsMatch(text, pattern) {
+    return __stringRegex.isMatch(text, pattern);
+}
+
+func regexMatch(text, pattern) {
+    return __stringRegex.match(text, pattern);
+}
+
+func regexGroups(text, pattern) {
+    return __stringRegex.groups(text, pattern);
+}
+
+func regexMatches(text, pattern) {
+    return __stringRegex.matches(text, pattern);
+}
+
+func regexReplace(text, pattern, replacement) {
+    return __stringRegex.replace(text, pattern, replacement);
+}
+
+func regexSplit(text, pattern) {
+    return __stringRegex.split(text, pattern);
 }

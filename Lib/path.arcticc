@@ -1,0 +1,27 @@
+export func join(basePath, part) {
+    return __stdlib("path.join", [basePath, part]);
+}
+
+export func normalize(path) {
+    return __stdlib("path.normalize", [path]);
+}
+
+export func relative(basePath, path) {
+    return __stdlib("path.relative", [basePath, path]);
+}
+
+export func directoryName(path) {
+    return __stdlib("path.directoryName", [path]);
+}
+
+export func fileName(path) {
+    return __stdlib("path.fileName", [path]);
+}
+
+export func extension(path) {
+    return __stdlib("path.extension", [path]);
+}
+
+export func isAbsolute(path) {
+    return __stdlib("path.isAbsolute", [path]);
+}

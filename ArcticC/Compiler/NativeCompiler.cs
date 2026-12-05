@@ -32,6 +32,9 @@ internal static class NativeCompiler
     private const string FileSystemResource = "ArcticC.Compiler.NativeFileSystem.c";
     private const string MemoryResource = "ArcticC.Compiler.NativeMemory.c";
     private const string StandardResource = "ArcticC.Compiler.NativeStandard.c";
+    private const string StandardDiffResource = "ArcticC.Compiler.NativeStandardDiff.c";
+    private const string StandardPathResource = "ArcticC.Compiler.NativeStandardPath.c";
+    private const string StandardGlobResource = "ArcticC.Compiler.NativeStandardGlob.c";
     private const string StandardDataResource = "ArcticC.Compiler.NativeStandardData.c";
     private const string StandardNetworkResource = "ArcticC.Compiler.NativeStandardNetwork.c";
     private const string StandardTimeCryptoResource = "ArcticC.Compiler.NativeStandardTimeCrypto.c";
@@ -497,6 +500,9 @@ internal static class NativeCompiler
             WriteBundledSource(output, FileSystemResource, "native filesystem runtime");
             WriteBundledSource(output, MemoryResource, "native memory runtime");
             WriteBundledSource(output, StandardResource, "native standard library");
+            WriteBundledSource(output, StandardDiffResource, "native line comparison");
+            WriteBundledSource(output, StandardPathResource, "native path operations");
+            WriteBundledSource(output, StandardGlobResource, "native file globbing");
             if (features.HasFlag(StandardFeatures.Data))
                 WriteBundledSource(output, StandardDataResource, "native data formats");
             if (features.HasFlag(StandardFeatures.Network))

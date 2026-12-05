@@ -30,6 +30,10 @@ func entries(path) {
     return __stdlib("fs.entries", [path]);
 }
 
+func glob(root, pattern) {
+    return __stdlib("fs.glob", [root, pattern]);
+}
+
 func currentDirectory() {
     return __stdlib("fs.currentDirectory", []);
 }

@@ -1,0 +1,418 @@
+type PatternReader {
+    points;
+    position;
+    groupCount;
+}
+export func compile(pattern) {
+    points = __stdlib("string.regexCodePoints", [pattern]);
+    if (len(points) > 1024) {
+        return __stdlib("string.regexError", ["Regex pattern is longer than 1024 characters."]);
+    }
+    reader = PatternReader(points, 0, 0);
+    tree = parseAlternatives(reader, 0);
+    if (peek(reader, 0) != -1) {
+        return patternError(reader, "unexpected closing parenthesis");
+    }
+    code = list();
+    finish = emit(code, "accept", null, null, null);
+    start = emitNode(code, tree, finish);
+    return [code, start, reader.groupCount];
+}
+func patternError(reader, message) {
+    return __stdlib("string.regexError", ["Invalid regex pattern at character " + (reader.position + 1) + ": " + message + "."]);
+}
+func peek(reader, offset) {
+    position = reader.position + offset;
+    if (position >= len(reader.points)) {
+        return -1;
+    }
+    return reader.points[position];
+}
+func advance(reader) {
+    point = peek(reader, 0);
+    reader.position = reader.position + 1;
+    return point;
+}
+func take(reader, point) {
+    if (peek(reader, 0) != point) {
+        return false;
+    }
+    advance(reader);
+    return true;
+}
+func parseAlternatives(reader, depth) {
+    first = parseSequence(reader, depth);
+    if (not take(reader, 124)) {
+        ° | °
+        return first;
+    }
+    branches = list();
+    push(branches, first);
+    push(branches, parseSequence(reader, depth));
+    while (take(reader, 124)) {
+        push(branches, parseSequence(reader, depth));
+    }
+    return ["alternate", branches];
+}
+func parseSequence(reader, depth) {
+    nodes = list();
+    point = peek(reader, 0);
+    while (point != -1 and point != 41 and point != 124) {
+        ° ) | °
+        node = parsePiece(reader, depth);
+        if (node[0] != "empty") {
+            push(nodes, node);
+        }
+        point = peek(reader, 0);
+    }
+    if (len(nodes) == 0) {
+        return ["empty", null];
+    }
+    if (len(nodes) == 1) {
+        return nodes[0];
+    }
+    return ["sequence", nodes];
+}
+func parsePiece(reader, depth) {
+    atom = parseAtom(reader, depth);
+    point = peek(reader, 0);
+    minimum = 0;
+    maximum = -1;
+    if (point == 42) {
+        ° * °
+        advance(reader);
+    } else if (point == 43) {
+        ° + °
+        advance(reader);
+        minimum = 1;
+    } else if (point == 63) {
+        ° ? °
+        advance(reader);
+        maximum = 1;
+    } else if (point == 123) {
+        ° {m,n} °
+        advance(reader);
+        minimum = readCount(reader);
+        maximum = minimum;
+        if (take(reader, 44)) {
+            ° , °
+            maximum = -1;
+            if (isDigit(peek(reader, 0))) {
+                maximum = readCount(reader);
+            }
+        }
+        if (not take(reader, 125)) {
+            ° } °
+            return patternError(reader, "expected a closing brace after the repetition count");
+        }
+        if (maximum != -1 and maximum < minimum) {
+            return patternError(reader, "the maximum repetition must be at least the minimum");
+        }
+    } else {
+        return atom;
+    }
+    if (atom[0] == "start" or atom[0] == "end" or atom[0] == "boundary" or atom[0] == "notBoundary") {
+        return patternError(reader, "an assertion cannot be quantified");
+    }
+    lazy = take(reader, 63);
+    if (atom[0] == "empty" or maximum == 0) {
+        return ["empty", null];
+    }
+    return ["repeat", atom, minimum, maximum, lazy];
+}
+func readCount(reader) {
+    point = peek(reader, 0);
+    if (not isDigit(point)) {
+        return patternError(reader, "expected a decimal repetition count");
+    }
+    count = 0;
+    while (isDigit(point)) {
+        count = count * 10 + advance(reader) - 48;
+        if (count > 1024) {
+            return patternError(reader, "repetition counts cannot exceed 1024");
+        }
+        point = peek(reader, 0);
+    }
+    return count;
+}
+func isDigit(point) {
+    return point >= 48 and point <= 57;
+}
+func parseAtom(reader, depth) {
+    point = advance(reader);
+    switch (point) {
+        case 40:
+            ° ( °
+            return parseGroup(reader, depth);
+        case 46:
+            ° . °
+            return ["any", null];
+        case 91:
+            ° [ °
+            return ["class", parseClass(reader)];
+        case 92:
+            ° \ °
+            item = parseEscape(reader, false);
+            if (item[0] == "range") {
+                return ["char", item[1]];
+            }
+            if (item[0] == "boundary" or item[0] == "notBoundary") {
+                return [item[0], null];
+            }
+            return ["class", [false, [item]]];
+        case 94:
+            ° ^ °
+            return ["start", null];
+        case 36:
+            ° $ °
+            return ["end", null];
+        case 42:
+            ° * °
+            fallthrough;
+        case 43:
+            ° + °
+            fallthrough;
+        case 63:
+            ° ? °
+            fallthrough;
+        case 123:
+            ° { °
+            return patternError(reader, "a quantifier must follow an expression and cannot follow another quantifier");
+        case 125:
+            ° } °
+            return patternError(reader, "unexpected closing brace");
+        default:
+            return ["char", point];
+    }
+}
+func parseGroup(reader, depth) {
+    if (depth >= 24) {
+        return patternError(reader, "groups cannot be nested more than 24 levels");
+    }
+    group = 0;
+    if (take(reader, 63)) {
+        ° ? °
+        if (not take(reader, 58)) {
+            ° : °
+            return patternError(reader, "unsupported group extension");
+        }
+    } else {
+        reader.groupCount = reader.groupCount + 1;
+        group = reader.groupCount;
+    }
+    inner = parseAlternatives(reader, depth + 1);
+    if (not take(reader, 41)) {
+        ° ) °
+        return patternError(reader, "unterminated group");
+    }
+    if (group == 0) {
+        if (inner[0] == "empty") {
+            return inner;
+        }
+        return ["group", inner];
+    }
+    return ["capture", inner, group];
+}
+func parseClass(reader) {
+    negated = take(reader, 94);
+    ° ^ °
+    items = list();
+    while (peek(reader, 0) != 93 or len(items) == 0) {
+        ° ] °
+        if (peek(reader, 0) == -1) {
+            return patternError(reader, "unterminated character class");
+        }
+        item = readClassItem(reader);
+        if (peek(reader, 0) == 45 and peek(reader, 1) != 93 and peek(reader, 1) != -1) {
+            ° - ] °
+            advance(reader);
+            last = readClassItem(reader);
+            if (item[0] != "range" or last[0] != "range" or item[1] > last[1]) {
+                return patternError(reader, "invalid character range");
+            }
+            item = ["range", item[1], last[1]];
+        }
+        push(items, item);
+    }
+    advance(reader);
+    return [negated, items];
+}
+func readClassItem(reader) {
+    point = advance(reader);
+    if (point == 92) {
+        ° \ °
+        return parseEscape(reader, true);
+    }
+    return ["range", point, point];
+}
+func parseEscape(reader, inClass) {
+    point = peek(reader, 0);
+    if (point == -1) {
+        return patternError(reader, "trailing backslash");
+    }
+    advance(reader);
+    switch (point) {
+        case 100:
+            ° d °
+            return ["digit", null, null];
+        case 68:
+            ° D °
+            return ["notDigit", null, null];
+        case 119:
+            ° w °
+            return ["word", null, null];
+        case 87:
+            ° W °
+            return ["notWord", null, null];
+        case 115:
+            ° s °
+            return ["space", null, null];
+        case 83:
+            ° S °
+            return ["notSpace", null, null];
+        case 110:
+            ° n °
+            return ["range", 10, 10];
+        case 114:
+            ° r °
+            return ["range", 13, 13];
+        case 116:
+            ° t °
+            return ["range", 9, 9];
+        case 102:
+            ° f °
+            return ["range", 12, 12];
+        case 118:
+            ° v °
+            return ["range", 11, 11];
+        case 48:
+            ° 0 °
+            if (isDigit(peek(reader, 0))) {
+                return patternError(reader, "octal escapes are unavailable");
+            }
+            return ["range", 0, 0];
+        case 98:
+            ° b °
+            if (inClass) {
+                return ["range", 8, 8];
+            }
+            return ["boundary", null, null];
+        case 66:
+            ° B °
+            if (inClass) {
+                return patternError(reader, "a word boundary is invalid in a character class");
+            }
+            return ["notBoundary", null, null];
+        case 120:
+            ° x °
+            hex = readHexEscape(reader, 2);
+            return ["range", hex, hex];
+        case 117:
+            ° u °
+            unicode = readHexEscape(reader, 4);
+            if (unicode >= 55296 and unicode <= 57343) {
+                return patternError(reader, "Unicode escapes must denote a scalar value");
+            }
+            return ["range", unicode, unicode];
+        default:
+            if (isDigit(point)) {
+                return patternError(reader, "backreferences are unavailable");
+            }
+            if ((point >= 65 and point <= 90) or (point >= 97 and point <= 122)) {
+                return patternError(reader, "unknown escape sequence");
+            }
+            return ["range", point, point];
+    }
+}
+func readHexEscape(reader, digits) {
+    value = 0;
+    for (index = 0; index < digits; index = index + 1) {
+        point = peek(reader, 0);
+        digit = 0;
+        if (isDigit(point)) {
+            digit = point - 48;
+        } else if (point >= 65 and point <= 70) {
+            digit = point - 55;
+        } else if (point >= 97 and point <= 102) {
+            digit = point - 87;
+        } else {
+            return patternError(reader, "expected a hexadecimal escape with " + digits + " digits");
+        }
+        advance(reader);
+        value = value * 16 + digit;
+    }
+    return value;
+}
+func emit(code, op, next, alternate, operand) {
+    position = len(code);
+    if (position == 4096) {
+        return __stdlib("string.regexError", ["Regex pattern exceeds the limit of 4096 instructions."]);
+    }
+    push(code, [op, next, alternate, operand]);
+    return position;
+}
+° Build backwards from the continuation so each instruction receives its next address. °
+func emitNode(code, node, next) {
+    op = node[0];
+    if (op == "empty") {
+        return next;
+    }
+    if (op == "group") {
+        return emitNode(code, node[1], next);
+    }
+    if (op == "sequence") {
+        children = node[1];
+        for (index = len(children) - 1; index >= 0; index = index - 1) {
+            next = emitNode(code, children[index], next);
+        }
+        return next;
+    }
+    if (op == "alternate") {
+        branches = node[1];
+        branch = emitNode(code, branches[len(branches) - 1], next);
+        for (index = len(branches) - 2; index >= 0; index = index - 1) {
+            first = emitNode(code, branches[index], next);
+            branch = emit(code, "split", first, branch, null);
+        }
+        return branch;
+    }
+    if (op == "capture") {
+        slot = 2 * node[2];
+        close = emit(code, "save", next, null, slot + 1);
+        inside = emitNode(code, node[1], close);
+        return emit(code, "save", inside, null, slot);
+    }
+    if (op == "repeat") {
+        return emitRepeat(code, node, next);
+    }
+    return emit(code, op, next, null, node[1]);
+}
+func emitRepeat(code, node, next) {
+    atom = node[1];
+    minimum = node[2];
+    maximum = node[3];
+    lazy = node[4];
+    result = next;
+    if (maximum == -1) {
+        loop = emit(code, "split", null, null, null);
+        repeated = emitNode(code, atom, loop);
+        code[loop] = repetitionSplit(repeated, next, lazy);
+        result = loop;
+    } else {
+        for (index = minimum; index < maximum; index = index + 1) {
+            repeated = emitNode(code, atom, result);
+            arms = repetitionSplit(repeated, next, lazy);
+            result = emit(code, "split", arms[1], arms[2], null);
+        }
+    }
+    for (index = 0; index < minimum; index = index + 1) {
+        result = emitNode(code, atom, result);
+    }
+    return result;
+}
+func repetitionSplit(repeated, next, lazy) {
+    if (lazy) {
+        return ["split", next, repeated, null];
+    }
+    return ["split", repeated, next, null];
+}

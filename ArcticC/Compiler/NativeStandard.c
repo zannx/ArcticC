@@ -14,6 +14,10 @@ static AcValue ac_standard_network(const char *operation, AcArray *args, AcSpan 
 static AcValue ac_standard_time_crypto(const char *operation, AcArray *args, AcSpan span);
 #endif
 
+static AcValue ac_std_path(const char *operation, AcArray *args, AcSpan span);
+static AcValue ac_std_glob(AcArray *args, AcSpan span);
+static AcValue ac_std_diff(const char *operation, AcArray *args, AcSpan span);
+
 static void ac_std_arity(const char *operation, AcArray *args, size_t count, AcSpan span)
 {
     ac_check_arity(operation, count, args->count, span);
@@ -25,6 +29,169 @@ static int ac_std_integer(AcValue value, const char *operation, int min, int max
     if (!isfinite(number) || number < min || number > max || truncl(number) != number)
         ac_fail(span, "'%s' requires a whole number from %d to %d.", operation, min, max);
     return (int)number;
+}
+
+#define AC_REGEX_SCALAR_LIMIT 1000000
+#define AC_REGEX_OUTPUT_BYTES ((size_t)16 * 1024 * 1024)
+
+static AcText ac_std_regex_string(AcValue value, AcSpan span)
+{
+    if (value.kind != AC_VALUE_TEXT || value.as.text.is_char)
+        ac_fail(span, "'Regex' requires a string argument.");
+    return ac_require_string(value, "Regex", 1, span);
+}
+
+/* Decode the next scalar after the complete input has passed UTF-8 validation. */
+static uint32_t ac_std_regex_decode(const unsigned char **next)
+{
+    uint32_t first = *(*next)++;
+    uint32_t scalar;
+    unsigned int continuation;
+    if (first < 0x80)
+        return first;
+    if (first < 0xe0) {
+        scalar = first & 0x1f;
+        continuation = 1;
+    } else if (first < 0xf0) {
+        scalar = first & 0x0f;
+        continuation = 2;
+    } else {
+        scalar = first & 0x07;
+        continuation = 3;
+    }
+    for (unsigned int index = 0; index < continuation; index++)
+        scalar = (scalar << 6) | (*(*next)++ & 0x3f);
+    return scalar;
+}
+
+static AcValue ac_std_regex_points(AcText text, AcSpan span)
+{
+    const unsigned char *bytes = (const unsigned char *)text.bytes;
+    if (text.length > 4 * (size_t)AC_REGEX_SCALAR_LIMIT)
+        ac_fail(span, "Regex text exceeds 1,000,000 Unicode scalars.");
+    if (!ac_fs_utf8_valid(bytes, text.length))
+        ac_fail(span, "Regex text must be valid Unicode.");
+    size_t count = 0;
+    for (size_t index = 0; index < text.length; index++) {
+        if ((bytes[index] & 0xc0) != 0x80)
+            count++;
+    }
+    if (count > AC_REGEX_SCALAR_LIMIT)
+        ac_fail(span, "Regex text exceeds 1,000,000 Unicode scalars.");
+
+    AcArray *points = ac_heap_allocate(sizeof(*points) + count * sizeof(*points->values), AC_HEAP_ARRAY, span);
+    points->count = count;
+    for (size_t index = 0; index < count; index++)
+        points->values[index] = ac_int((int32_t)ac_std_regex_decode(&bytes));
+    return ac_array_value(points);
+}
+
+static size_t ac_std_regex_encode(char *bytes, uint32_t scalar)
+{
+    static const unsigned char prefix[] = { 0, 0xc0, 0xe0, 0xf0 };
+    size_t width = 1;
+    if (scalar >= 0x10000)
+        width = 4;
+    else if (scalar >= 0x800)
+        width = 3;
+    else if (scalar >= 0x80)
+        width = 2;
+
+    if (bytes != NULL) {
+        for (size_t index = width - 1; index > 0; index--) {
+            bytes[index] = (char)(0x80 | (scalar & 0x3f));
+            scalar >>= 6;
+        }
+        bytes[0] = (char)(prefix[width - 1] | scalar);
+    }
+    return width;
+}
+
+static AcValue ac_std_regex_text(AcArray *args, AcSpan span)
+{
+    AcValue value = args->values[0];
+    if (value.kind != AC_VALUE_ARRAY || value.as.array == NULL)
+        ac_fail(span, "Regex text requires an array of Unicode scalars.");
+    AcArray *points = value.as.array;
+    int capacity = points->count > INT_MAX ? INT_MAX : (int)points->count;
+    int start = ac_std_integer(args->values[1], "string.regexText", 0, capacity, span);
+    int end = ac_std_integer(args->values[2], "string.regexText", start, capacity, span);
+    if (end - start > AC_REGEX_SCALAR_LIMIT)
+        ac_fail(span, "Regex text exceeds 1,000,000 Unicode scalars.");
+
+    size_t length = 0;
+    for (int index = start; index < end; index++) {
+        AcValue point = points->values[index];
+        long double scalar = point.kind == AC_VALUE_NUMBER ? ac_number_value(&point) : NAN;
+        if (!isfinite(scalar) || scalar < 0 || scalar > 0x10ffff || truncl(scalar) != scalar ||
+            (scalar >= 0xd800 && scalar <= 0xdfff))
+            ac_fail(span, "Invalid Unicode scalar in regex text.");
+        length += ac_std_regex_encode(NULL, (uint32_t)scalar);
+    }
+    if (length == 0)
+        return ac_text("", 0, 0);
+
+    char *bytes = ac_heap_allocate(length + 1, AC_HEAP_TEXT, span);
+    size_t offset = 0;
+    for (int index = start; index < end; index++)
+        offset += ac_std_regex_encode(bytes + offset, (uint32_t)ac_number_value(&points->values[index]));
+    bytes[length] = '\0';
+    return ac_owned_text(bytes, length);
+}
+
+static AcValue ac_std_regex_join(AcValue value, AcSpan span)
+{
+    if (value.kind != AC_VALUE_LIST || value.as.list == NULL)
+        ac_fail(span, "Regex join requires a list of strings.");
+    AcList *parts = value.as.list;
+    size_t length = 0;
+    for (size_t index = 0; index < parts->count; index++) {
+        AcText part = ac_std_regex_string(parts->values[index], span);
+        if (part.length > AC_REGEX_OUTPUT_BYTES - length)
+            ac_fail(span, "Regex output exceeds 16 MiB.");
+        if (!ac_fs_utf8_valid((const unsigned char *)part.bytes, part.length))
+            ac_fail(span, "Regex text must be valid Unicode.");
+        length += part.length;
+    }
+    if (length == 0)
+        return ac_text("", 0, 0);
+
+    char *bytes = ac_heap_allocate(length + 1, AC_HEAP_TEXT, span);
+    size_t offset = 0;
+    for (size_t index = 0; index < parts->count; index++) {
+        AcText part = parts->values[index].as.text;
+        if (part.length != 0) {
+            memcpy(bytes + offset, part.bytes, part.length);
+            offset += part.length;
+        }
+    }
+    bytes[length] = '\0';
+    return ac_owned_text(bytes, length);
+}
+
+static AcValue ac_std_string(const char *operation, AcArray *args, AcSpan span)
+{
+    if (strcmp(operation, "string.regexCodePoints") == 0) {
+        ac_std_arity(operation, args, 1, span);
+        return ac_std_regex_points(ac_std_regex_string(args->values[0], span), span);
+    }
+    if (strcmp(operation, "string.regexText") == 0) {
+        ac_std_arity(operation, args, 3, span);
+        return ac_std_regex_text(args, span);
+    }
+    if (strcmp(operation, "string.regexJoin") == 0) {
+        ac_std_arity(operation, args, 1, span);
+        return ac_std_regex_join(args->values[0], span);
+    }
+    if (strcmp(operation, "string.regexError") == 0) {
+        ac_std_arity(operation, args, 1, span);
+        AcText message = ac_std_regex_string(args->values[0], span);
+        if (message.length != 0 && memchr(message.bytes, '\0', message.length) != NULL)
+            ac_fail(span, "Invalid regex diagnostic.");
+        int length = message.length > INT_MAX ? INT_MAX : (int)message.length;
+        ac_fail(span, "%.*s", length, message.bytes == NULL ? "" : message.bytes);
+    }
+    ac_fail(span, "Unknown standard library operation '%s'.", operation);
 }
 
 static long double ac_std_monotonic(AcSpan span)
@@ -232,8 +399,16 @@ static AcValue ac_stdlib(AcValue operation, AcValue arguments, AcSpan span)
     if (strncmp(name, "time.", 5) == 0 || strncmp(name, "crypto.", 7) == 0)
         return ac_standard_time_crypto(name, args, span);
 #endif
+    if (strcmp(name, "fs.glob") == 0)
+        return ac_std_glob(args, span);
     if (strncmp(name, "fs.", 3) == 0)
         return ac_std_filesystem(name, args, span);
+    if (strncmp(name, "path.", 5) == 0)
+        return ac_std_path(name, args, span);
+    if (strncmp(name, "string.", 7) == 0)
+        return ac_std_string(name, args, span);
+    if (strncmp(name, "diff.", 5) == 0)
+        return ac_std_diff(name, args, span);
     if (strcmp(name, "io.writeError") == 0) {
         ac_std_arity(name, args, 1, span);
         AcText message = ac_require_string(args->values[0], name, 1, span);
