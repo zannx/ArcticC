@@ -516,11 +516,13 @@ public sealed class VisualDesignerLayoutTests
         Assert.Throws<VisualMarkupException>(() => layout.Insert(clock.Id, 1, VisualWidgetKind.Calendar));
     }
 
-    [Fact]
-    public void EditingBootWidgetsPreservesTheMotionPath()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void EditingBootWidgetsPreservesTheMotionPath(string newline)
     {
         const string bootPath = "boot.arcticui";
-        const string source = """
+        const string template = """
             <Window AnimationImage="assets/star.png">
               <MotionPath>
                 <Point X="100" Y="350" />
@@ -529,13 +531,14 @@ public sealed class VisualDesignerLayoutTests
               <TextBlock Text="Loading" />
             </Window>
             """;
+        string source = template.ReplaceLineEndings(newline);
         VisualDesignerLayout layout = VisualDesignerLayout.Parse(source, bootPath);
         int captionId = Assert.Single(layout.Root.Children).Id;
 
         string updated = layout.UpdateProperty(captionId, VisualWidgetProperty.Text, "Starting");
         string inserted = VisualDesignerLayout.Parse(updated, bootPath).Insert(0, 0, VisualWidgetKind.TextBlock);
 
-        Assert.Equal(source.Replace("  <TextBlock Text=\"Loading\" />", "  <TextBlock Text=\"Besedilo\" />\n  <TextBlock Text=\"Starting\" />",
+        Assert.Equal(source.Replace("  <TextBlock Text=\"Loading\" />", $"  <TextBlock Text=\"Besedilo\" />{newline}  <TextBlock Text=\"Starting\" />",
             StringComparison.Ordinal), inserted);
         VisualDesignerLayout result = VisualDesignerLayout.Parse(inserted, bootPath);
         Assert.Equal(new VisualMotionPoint(460, 150, 800, VisualMotionEasing.EaseIn), result.Root.MotionPath[1]);
