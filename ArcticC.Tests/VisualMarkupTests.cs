@@ -231,7 +231,6 @@ public sealed class VisualMarkupTests : IDisposable
                 <Button Text="Odpri" FileDialog="Open" Click="ReadNote" />
                 <Button Text="Shrani kot" FileDialog="SaveAs" />
               </StackPanel>
-              <TextBox DocumentPath="true" />
               <TabStrip Labels="Prvi|Drugi" SaveDocument="SaveNote" />
               <TextBox Multiline="true" />
             </{element}>
@@ -246,7 +245,7 @@ public sealed class VisualMarkupTests : IDisposable
         Assert.Equal(VisualFileDialog.SaveAs, saveAs.FileDialog);
         Assert.Null(saveAs.Handler);
         Assert.False(saveAs.ResultTargetInput);
-        Assert.Equal(VisualFileDialog.None, markup.Root.Children[3].FileDialog);
+        Assert.Equal(VisualFileDialog.None, markup.Root.Children[2].FileDialog);
         Assert.Contains("<button type=\"button\" disabled>Odpri</button>", markup.Render(), StringComparison.Ordinal);
     }
 
@@ -269,9 +268,8 @@ public sealed class VisualMarkupTests : IDisposable
     }
 
     [Theory]
-    [InlineData("<Window><Button Text='Odpri' FileDialog='Open' /></Window>", "requires a TabStrip with SaveDocument and a DocumentPath TextBox")]
-    [InlineData("<Window Workspace='true'><TabStrip Labels='A|B' SaveDocument='Save'/><TextBox/><Button Text='Odpri' FileDialog='Open'/></Window>", "requires a TabStrip with SaveDocument and a DocumentPath TextBox")]
-    [InlineData("<Window Workspace='true'><TabStrip Labels='A|B'/><TextBox/><TextBox DocumentPath='true'/><Button Text='Odpri' FileDialog='Open'/></Window>", "requires a TabStrip with SaveDocument and a DocumentPath TextBox")]
+    [InlineData("<Window><Button Text='Odpri' FileDialog='Open' /></Window>", "requires a TabStrip with SaveDocument")]
+    [InlineData("<Window Workspace='true'><TabStrip Labels='A|B'/><TextBox/><TextBox DocumentPath='true'/><Button Text='Odpri' FileDialog='Open'/></Window>", "requires a TabStrip with SaveDocument")]
     [InlineData("<Window><Button Text='Odpri' FileDialog='open' /></Window>", "must be 'Open' or 'SaveAs'")]
     [InlineData("<Window><Button Text='Odpri' FileDialog='Open' ResultTarget='Result' /></Window>", "only supports ResultTarget='Input'")]
     [InlineData("<Window><Button Text='Shrani' FileDialog='SaveAs' Click='Save' /></Window>", "cannot have Click or ResultTarget")]
