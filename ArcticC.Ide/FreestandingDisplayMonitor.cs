@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using ArcticC.Compiler;
+using ArcticC.Projects;
 
 namespace ArcticC.Ide;
 
@@ -30,12 +31,11 @@ internal static class FreestandingDisplayMonitor
             : Size.Empty;
     }
 
-    internal static async Task TrackAsync(Process process, Size initialMode, Task guiReady, CancellationToken token)
+    internal static async Task TrackAsync(Process process, Stream serial, Size initialMode, Task guiReady, CancellationToken token)
     {
         try
         {
             await guiReady.WaitAsync(token).ConfigureAwait(false);
-            Stream serial = process.StandardInput.BaseStream;
             using var timer = new PeriodicTimer(PollInterval);
             Size lastRequested = initialMode;
             Size candidate = Size.Empty;
@@ -65,7 +65,7 @@ internal static class FreestandingDisplayMonitor
                     continue;
 
                 // ASCII hex survives the Windows QEMU serial frontend's CR filtering.
-                byte[] command = Encoding.ASCII.GetBytes(FormattableString.Invariant($"\u001eV{candidate.Width:X4}{candidate.Height:X4}"));
+                byte[] command = Encoding.ASCII.GetBytes(FreestandingWindowSerial.EncodeDisplayCommand(candidate.Width, candidate.Height));
                 await serial.WriteAsync(command, token).ConfigureAwait(false);
                 await serial.FlushAsync(token).ConfigureAwait(false);
                 lastRequested = candidate;

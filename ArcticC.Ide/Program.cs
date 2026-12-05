@@ -7,10 +7,20 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--kernel-gdb-bridge")
+            return args.Length == 3 ? FreestandingKernelDebugTransport.RunGdbWorkerAsync(args[1], args[2]).GetAwaiter().GetResult() : 2;
         if (args.Length > 0 && args[0] == "--editor-worker")
-            return args.Length <= 2 ? EditorRun.RunWorker(args.ElementAtOrDefault(1)) : 2;
+        {
+            int separator = Array.IndexOf(args, "--", 1);
+            int optionCount = separator < 0 ? args.Length : separator;
+            return optionCount <= 2
+                ? EditorRun.RunWorker(optionCount == 2 ? args[1] : null, separator < 0 ? [] : args[(separator + 1)..])
+                : 2;
+        }
         if (args.Length > 0 && args[0] == "--visual-worker")
             return EditorRun.RunVisualWorker(args);
+        if (args.Length > 0 && args[0] == "--test-worker")
+            return args.Length == 2 ? IdeTestRunner.RunWorker(args[1]) : 2;
 
         ApplicationConfiguration.Initialize();
         if (args.Length > 1)

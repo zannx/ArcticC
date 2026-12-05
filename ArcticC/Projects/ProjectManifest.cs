@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Security;
+using System.Text;
 using System.Text.Json;
 
 namespace ArcticC.Projects;
@@ -29,7 +30,7 @@ internal sealed class ProjectManifest
     internal bool IsFreestanding { get; }
     internal string? StorageImagePath { get; }
 
-    internal static string? FindNearest(string directory)
+    internal static string? FindNearest(string directory, Func<string, bool>? manifestExists = null)
     {
         if (string.IsNullOrWhiteSpace(directory))
             throw new ProjectManifestException("The manifest search directory cannot be empty.");
@@ -40,7 +41,7 @@ internal sealed class ProjectManifest
             while (true)
             {
                 string candidate = Path.Combine(current, ManifestFileName);
-                if (File.Exists(candidate))
+                if (manifestExists?.Invoke(candidate) ?? File.Exists(candidate))
                     return candidate;
 
                 DirectoryInfo? parent = Directory.GetParent(current);
@@ -59,21 +60,7 @@ internal sealed class ProjectManifest
 
     internal static ProjectManifest Load(string path)
     {
-        if (string.IsNullOrWhiteSpace(path))
-            throw new ProjectManifestException("The project manifest path cannot be empty.");
-
-        string fullPath;
-        try
-        {
-            fullPath = Path.GetFullPath(path);
-        }
-        catch (Exception exception) when (IsPathException(exception))
-        {
-            throw new ProjectManifestException(
-                $"Invalid project manifest path '{path}': {exception.Message}",
-                innerException: exception);
-        }
-
+        string fullPath = GetManifestPath(path);
         byte[] bytes;
         try
         {
@@ -87,13 +74,38 @@ internal sealed class ProjectManifest
                 exception);
         }
 
+        return ParseCore(bytes, fullPath);
+    }
+
+    internal static ProjectManifest Parse(string source, string path) =>
+        Parse(Encoding.UTF8.GetBytes(source), path);
+
+    internal static ProjectManifest Parse(ReadOnlyMemory<byte> source, string path) =>
+        ParseCore(source, GetManifestPath(path));
+
+    private static string GetManifestPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            throw new ProjectManifestException("The project manifest path cannot be empty.");
+
         try
         {
-            int offset = bytes.Length >= 3 &&
-                bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf
-                ? 3
-                : 0;
-            using JsonDocument document = JsonDocument.Parse(bytes.AsMemory(offset));
+            return Path.GetFullPath(path);
+        }
+        catch (Exception exception) when (IsPathException(exception))
+        {
+            throw new ProjectManifestException(
+                $"Invalid project manifest path '{path}': {exception.Message}",
+                innerException: exception);
+        }
+    }
+
+    private static ProjectManifest ParseCore(ReadOnlyMemory<byte> source, string fullPath)
+    {
+        try
+        {
+            int offset = source.Span.StartsWith(new byte[] { 0xef, 0xbb, 0xbf }) ? 3 : 0;
+            using JsonDocument document = JsonDocument.Parse(source[offset..]);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
                 throw InvalidManifest(fullPath, "The root JSON value must be an object.");

@@ -125,6 +125,8 @@ internal sealed partial class FreestandingVisualLayout
             : IsWorkspace ? ScreenAnchor.TopCenter : ScreenAnchor.Center;
         internal List<ButtonTarget> Buttons { get; } = [];
         internal List<Bounds> BoundCaptions { get; } = [];
+        internal List<ConstraintCaption> ConstraintCaptions { get; } = [];
+        internal bool HasResponsiveContent => Screen.Window.Children is [{ Constraints: not null }];
         internal FieldPlacement? InputField { get; set; }
         internal (Bounds Bounds, bool ReadOnly)? PixelCanvas { get; set; }
         internal Bounds? InstalledAppsBounds { get; set; }
@@ -337,10 +339,10 @@ internal sealed partial class FreestandingVisualLayout
                 EmitInstalledAppsInput(view);
                 EmitFileExplorerInput(view);
                 EmitPixelCanvasHit(view);
-                foreach ((ButtonTarget button, int index) in view.Buttons.Select((button, index) => (button, index)))
+                foreach ((ButtonTarget button, int index) in ButtonHitOrder(view.Buttons).Select((button, index) => (button, index)))
                 {
                     string next = FormattableString.Invariant($"boot_application_next_button_{view.Id}_{index}");
-                    EmitHitTest(button.Bounds, next, view.Anchor);
+                    EmitButtonHitTest(button, next, view.Anchor);
                     EmitApplicationSubmit(view, button);
                     Format($"{next}:");
                 }
@@ -706,17 +708,18 @@ internal sealed partial class FreestandingVisualLayout
             }
             else
             {
-                if (view.BoundCaptions.Count != 0)
+                if (view.BoundCaptions.Count != 0 || view.ConstraintCaptions.Count != 0)
                     Format($"    cmpl %eax, {Address(view.CounterLabel)}");
                 Format($"    movl %eax, {Address(view.CounterLabel)}");
             }
-            if (view.BoundCaptions.Count != 0)
+            if (view.BoundCaptions.Count != 0 || view.ConstraintCaptions.Count != 0)
             {
                 Line($"    je {done}");
                 Format($"    cmpl $0, {Address("boot_gui_display_repaint")}");
                 Line($"    jne {done}");
                 foreach (Bounds bounds in view.BoundCaptions)
                     EmitRegionUpdate(bounds, anchor: view.Anchor);
+                EmitConstraintCaptionUpdates(view.ConstraintCaptions);
                 Line($"{done}:");
             }
             Line("    ret");

@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArcticC.Projects;
 using ArcticC.Runtime;
 using ArcticC.Syntax;
 
@@ -6,9 +7,13 @@ namespace ArcticC.Compiler;
 
 internal static class FreestandingModules
 {
-    internal static IReadOnlyList<Statement> Link(IReadOnlyList<Statement> program, string? sourcePath)
+    internal static IReadOnlyList<Statement> Link(IReadOnlyList<Statement> program, string? sourcePath,
+        Func<string, IReadOnlyList<Statement>>? readSourceModule = null, CancellationToken cancellationToken = default,
+        Func<string, ProjectManifest>? readManifest = null, Func<string, bool>? manifestExists = null)
     {
-        IReadOnlyList<Statement> expanded = Expand(program, sourcePath);
+        IReadOnlyList<Statement> expanded = Expand(program, sourcePath, readSourceModule: readSourceModule,
+            cancellationToken: cancellationToken, readManifest: readManifest, manifestExists: manifestExists);
+        cancellationToken.ThrowIfCancellationRequested();
         return expanded.Any(statement => statement is ModuleStatement) ? new Linker().Link(expanded) : expanded;
     }
 
@@ -20,11 +25,14 @@ internal static class FreestandingModules
     }
 
     internal static IReadOnlyList<Statement> Expand(IReadOnlyList<Statement> program, string? sourcePath,
-        Action<string>? observeFile = null)
+        Action<string>? observeFile = null, Func<string, IReadOnlyList<Statement>>? readSourceModule = null,
+        CancellationToken cancellationToken = default, Func<string, ProjectManifest>? readManifest = null,
+        Func<string, bool>? manifestExists = null)
     {
         try
         {
-            return ModuleLoader.Expand(program, sourcePath, KeepTargetImport, observeFile);
+            return ModuleLoader.Expand(program, sourcePath, KeepTargetImport, observeFile, readSourceModule, cancellationToken,
+                readManifest, manifestExists);
         }
         catch (LanguageException exception)
         {

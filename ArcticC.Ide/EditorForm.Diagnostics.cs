@@ -30,7 +30,12 @@ internal sealed partial class EditorForm
     {
         diagnosticsTimer.Tick += async (_, _) => await RefreshDiagnostics();
         diagnosticLink.LinkClicked += (_, _) => NavigateToDiagnostic();
-        Activated += (_, _) => ScheduleDiagnostics();
+        Activated += (_, _) =>
+        {
+            if (CanChangeWorkspace && workspaceProjectRoot is { } root)
+                SetWorkspaceProjectRoot(root, ReadFreestandingTarget(root));
+            ScheduleDiagnostics();
+        };
     }
 
     private void ScheduleDiagnostics()
@@ -44,30 +49,40 @@ internal sealed partial class EditorForm
             DisplayDiagnostic(null, string.Empty);
         else
             activeDocument?.Editor.SetDiagnosticRange(0, 0);
-        if (activeDocument is { IsVisualLayout: false })
+        if (activeDocument is { } document && HasArcticSource(document))
             diagnosticsTimer.Start();
     }
 
     private async Task RefreshDiagnostics()
     {
         diagnosticsTimer.Stop();
-        if (activeDocument is not { } document)
+        if (activeDocument is not { } document || !HasArcticSource(document))
             return;
 
         string source = document.Editor.Text;
         string? path = document.FilePath;
-        bool freestanding = workspaceIsFreestanding;
         using var work = new CancellationTokenSource();
         diagnosticWork?.Cancel();
         diagnosticWork = work;
         try
         {
-            SourceDiagnostic? diagnostic = await Task.Run(() => SourceCheck.FindError(source, path, freestanding), work.Token);
-            if (!work.IsCancellationRequested && !Disposing && !IsDisposed &&
-                ReferenceEquals(activeDocument, document) && document.FilePath == path && document.Editor.Text == source)
+            (SourceDiagnostic? Diagnostic, bool ContextMatches) checkedSource = await Task.Run(() =>
             {
-                DisplayDiagnostic(diagnostic, source);
-            }
+                DiagnosticProject context = ReadDiagnosticProject(path);
+                work.Token.ThrowIfCancellationRequested();
+                SourceDiagnostic? diagnostic = SourceCheck.FindError(source, path, context.Freestanding);
+                work.Token.ThrowIfCancellationRequested();
+                return (diagnostic, ReadDiagnosticProject(path) == context);
+            }, work.Token);
+
+            if (work.IsCancellationRequested || Disposing || IsDisposed || !ReferenceEquals(diagnosticWork, work) ||
+                !ReferenceEquals(activeDocument, document) || document.FilePath != path || document.Editor.Text != source)
+                return;
+
+            if (checkedSource.ContextMatches)
+                DisplayDiagnostic(checkedSource.Diagnostic, source);
+            else
+                ScheduleDiagnostics();
         }
         catch (OperationCanceledException) when (work.IsCancellationRequested)
         {
@@ -79,11 +94,23 @@ internal sealed partial class EditorForm
         }
     }
 
+    private static bool HasArcticSource(EditorDocument document) => !document.IsVisualLayout &&
+        (document.FilePath is not { } path || string.Equals(Path.GetExtension(path), ".arcticc", StringComparison.OrdinalIgnoreCase));
+
+    private static DiagnosticProject ReadDiagnosticProject(string? path)
+    {
+        string? root = FindDocumentProjectRoot(path);
+        return new DiagnosticProject(root, ReadFreestandingTarget(root));
+    }
+
+    private readonly record struct DiagnosticProject(string? Root, bool Freestanding);
+
     private void DisplayDiagnostic(SourceDiagnostic? diagnostic, string source)
     {
         displayedDiagnostic = diagnostic;
         if (diagnostic is null)
         {
+            SetEditorProblem(null);
             if (diagnosticLink.Visible)
                 shortcuts.Hide(diagnosticLink);
             shortcuts.SetToolTip(diagnosticLink, null);
@@ -94,6 +121,7 @@ internal sealed partial class EditorForm
         }
 
         SourceSpan span = diagnostic.Span;
+        SetEditorProblem(new IdeProblem("Urejevalnik", diagnostic.Message, span with { FilePath = span.FilePath ?? documentPath }));
         string? path = span.FilePath ?? documentPath;
         string file = path is null ? "Brez naslova" : Path.GetFileName(path);
         string location = $"{file}:{span.Line}:{span.Column}";
@@ -116,20 +144,8 @@ internal sealed partial class EditorForm
 
     private void NavigateToDiagnostic()
     {
-        if (displayedDiagnostic is not { Span: var span })
-            return;
-
-        if (!IsCurrentDiagnosticFile(span.FilePath))
-        {
-            if (IsDocumentLocked || span.FilePath is not { } targetPath ||
-                !Path.IsPathFullyQualified(targetPath) || !OpenPath(targetPath))
-                return;
-        }
-
-        HideModuleHints();
-        editor.Focus();
-        editor.Select(PositionFromSpan(editor.Text, span), 0);
-        editor.ScrollToCaret();
+        if (displayedDiagnostic is { Span: var span })
+            NavigateToSourceLocation(span, 0, activeDocument);
     }
 
     private bool IsCurrentDiagnosticFile(string? path) =>

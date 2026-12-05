@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Text;
 using ArcticC.Compiler;
 using ArcticC.Projects;
 using ArcticC.Syntax;
@@ -11,8 +12,9 @@ internal sealed partial class EditorForm
 {
     private CancellationTokenSource? pixelPreviewCancellation;
     private bool IsPixelPreviewing => pixelPreviewCancellation is not null;
+    private static readonly TimeSpan GuestReadyDeadline = TimeSpan.FromSeconds(20);
 
-    private async Task RunFreestandingPreviewAsync(string root, VisualPreview? browser = null)
+    private async Task RunFreestandingPreviewAsync(string root, PreviewSession session, VisualPreview? browser = null)
     {
         string source = ProjectWorkspace.SourceFilePath(root);
         using var cancellation = new CancellationTokenSource();
@@ -21,9 +23,10 @@ internal sealed partial class EditorForm
             buildCancellation = cancellation;
         else
             pixelPreviewCancellation = cancellation;
-        ClearProgramOutput();
+        activePreviewCancellation = cancellation;
+        FreestandingBootTimeline? timeline = browser is null ? previewBootTimeline : null;
+        UpdatePreview(session, PreviewPhase.Preparing, "Gradim začasno zagonsko sliko …");
         SetRunControls();
-        status.Text = "Gradnja zagonske slike …";
         outputTimer.Start();
 
         DirectoryInfo? scratch = null;
@@ -31,22 +34,33 @@ internal sealed partial class EditorForm
         {
             if (browser is not null)
             {
-                await FreestandingBootPreview.RunBrowserAsync(root, browser.Address, browser.Port, TextWriter.Null,
-                    token, url => BeginInvoke(() =>
+                UpdatePreview(session, PreviewPhase.Starting, "Pripravljam zagonsko sliko in spletni strežnik …");
+                using var output = new PreviewOutputWriter(line => QueueOutput(OutputChannel.Preview, line));
+                await FreestandingBootPreview.RunBrowserAsync(root, browser.Address, browser.Port, output,
+                    token, url => PostPreviewCallback(() =>
                     {
                         if (!token.IsCancellationRequested)
-                        {
-                            QueueOutput(url.AbsoluteUri + Environment.NewLine);
-                            LaunchVisualPreview(url);
-                        }
-                    }));
+                            PreviewReady(session, url, browser.OpenBrowser);
+                    }), update => PostPreviewCallback(() => ApplySystemBrowserStatus(session, update, token)));
+                token.ThrowIfCancellationRequested();
+                UpdatePreview(session, PreviewPhase.Stopped, "Strežnik predogleda je zaprt.");
                 return;
             }
 
+            if (timeline is null)
+                throw new InvalidOperationException("Časovnica za ta predogled ni pripravljena.");
             string qemu = FreestandingBootPreview.FindQemu();
             scratch = Directory.CreateTempSubdirectory("arcticc-ide-boot-");
-            string binary = await Task.Run(() => FreestandingProjectImage.BuildInstallPreview(root,
-                Path.Combine(scratch.FullName, "preview.bin"), token, acknowledgePreviewInput: false), token);
+            timeline.RecordBuildStarted();
+            RefreshBootTimeline(session);
+            var (binary, storagePath, hash) = await Task.Run(() =>
+            {
+                var (image, disk) = FreestandingProjectImage.BuildInstallPreview(root,
+                    Path.Combine(scratch.FullName, "preview.bin"), token, acknowledgePreviewInput: false);
+                return (image, disk, BootImageInspector.Inspect(image, token).Sha256);
+            }, token);
+            timeline.RecordBuildCompleted(Path.GetFileName(binary), hash);
+            RefreshBootTimeline(session);
             token.ThrowIfCancellationRequested();
 
             var startInfo = new ProcessStartInfo(qemu)
@@ -55,7 +69,7 @@ internal sealed partial class EditorForm
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardInput = true,
-                StandardInputEncoding = System.Text.Encoding.ASCII,
+                StandardInputEncoding = Encoding.ASCII,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
@@ -63,30 +77,14 @@ internal sealed partial class EditorForm
             if (initialMode.IsEmpty)
                 initialMode = new Size(FreestandingVisualLayout.ScreenWidth, FreestandingVisualLayout.ScreenHeight);
             string vga = FormattableString.Invariant($"VGA,xres={initialMode.Width},yres={initialMode.Height}");
-            ProjectManifest manifest = ProjectManifest.Load(Path.Combine(root, ProjectManifest.ManifestFileName));
-            using FreestandingDiskImage? storage = FreestandingDiskImage.Prepare(manifest.StorageImagePath);
-            string? serialPipeName = storage is null ? null : $"arcticc-app-{Guid.NewGuid():N}";
-            string? installerPipeName = storage is null ? null : $"arcticc-install-{Guid.NewGuid():N}";
-            string[] arguments = ["-machine", "pc,accel=tcg", "-m", "32M", "-no-user-config", "-nodefaults",
+            using FreestandingDiskImage? storage = FreestandingDiskImage.Prepare(storagePath);
+            FreestandingWindowSerial serialPlan = FreestandingWindowSerial.Create(storage is not null, useQmp: true);
+            string[] arguments = ["-machine", "pc,accel=tcg", "-m", "32M", "-smp", "1", "-S", "-no-user-config", "-nodefaults",
                 "-device", vga, "-nic", "none", "-rtc", "base=localtime,clock=host",
-                "-monitor", "none", "-no-reboot", "-kernel", binary];
+                "-monitor", "none", "-qmp", "stdio", "-no-reboot", "-kernel", binary];
             foreach (string argument in arguments)
                 startInfo.ArgumentList.Add(argument);
-            if (serialPipeName is not null)
-            {
-                // The Windows stdio backend translates input. Use a private duplex pipe for binary COM1 transfers.
-                startInfo.ArgumentList.Add("-chardev");
-                startInfo.ArgumentList.Add($"pipe,id=arcticc-serial,path={serialPipeName}");
-            }
-            startInfo.ArgumentList.Add("-serial");
-            startInfo.ArgumentList.Add(serialPipeName is null ? "stdio" : "chardev:arcticc-serial");
-            if (installerPipeName is not null)
-            {
-                startInfo.ArgumentList.Add("-chardev");
-                startInfo.ArgumentList.Add($"pipe,id=arcticc-installer,path={installerPipeName}");
-                startInfo.ArgumentList.Add("-serial");
-                startInfo.ArgumentList.Add("chardev:arcticc-installer");
-            }
+            serialPlan.AppendArguments(startInfo.ArgumentList);
             await PreferScaledQemuDisplayAsync(startInfo, token);
             // QEMU resets display options when it parses -display.
             startInfo.ArgumentList.Add("-full-screen");
@@ -94,49 +92,45 @@ internal sealed partial class EditorForm
 
             storage?.AppendQemuArguments(startInfo.ArgumentList);
             token.ThrowIfCancellationRequested();
+            UpdatePreview(session, PreviewPhase.Starting, "Zaganjam QEMU …");
             using Process process = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("QEMU se ni zagnal.");
-            using var stopRegistration = token.Register(() => StopPreviewProcess(process));
-            using var serialPipe = serialPipeName is null ? null
-                : new NamedPipeClientStream(".", serialPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            using var installerPipe = installerPipeName is null ? null
-                : new NamedPipeClientStream(".", installerPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
             try
             {
-                if (serialPipe is not null && installerPipe is not null)
-                {
-                    await Task.WhenAll(serialPipe.ConnectAsync(5000, token), installerPipe.ConnectAsync(5000, token));
-                    qemuPackageTransfer = new QemuPackageTransfer(serialPipe, installerPipe);
-                }
-                using var serialReader = serialPipe is null ? null : new StreamReader(serialPipe, leaveOpen: true);
-                SetRunControls();
-                status.Text = "Predogled v QEMU · Ctrl+Alt+F za preklop";
-                await RunEmulatorDisplayAsync(process, initialMode, serialReader, token);
-                token.ThrowIfCancellationRequested();
-                status.Text = process.ExitCode == 0 ? "Predogled zaprt" : $"Napaka QEMU · koda {process.ExitCode}";
+                timeline.RecordProcessStarted(process.Id);
+                RefreshBootTimeline(session);
+                await using var observation = new ProcessRunMonitor(process, measurement =>
+                    PostPreviewCallback(() => RecordProcessMeasurement("QEMU · gostitelj", root, measurement)));
+                await RunOwnedQemuPreviewAsync(session, timeline, process, serialPlan, initialMode, storage?.ImagePath, token);
             }
             finally
             {
                 StopPreviewProcess(process);
                 await process.WaitForExitAsync();
+                timeline.RecordProcessExited(process.ExitCode);
             }
+            token.ThrowIfCancellationRequested();
+            if (process.ExitCode != 0)
+                throw new IOException($"QEMU se je končal s kodo {process.ExitCode}. Podrobnosti so v izpisu.");
+            UpdatePreview(session, PreviewPhase.Stopped, "Izhod procesa QEMU je potrjen.");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            status.Text = "Predogled ustavljen";
+            UpdatePreview(session, PreviewPhase.Stopped, "Predogled je zaprt.");
         }
         catch (LanguageException exception)
         {
-            SourceSpan span = exception.Span;
-            QueueOutput($"{span.FilePath ?? source}:{span.Line}:{span.Column} · {exception.Message}{Environment.NewLine}");
-            status.Text = "Predogled ni uspel";
+            timeline?.RecordFailure(exception.Message);
+            ReportLanguageProblem(PreviewProblemSource, OutputChannel.Preview, exception, source);
+            UpdatePreview(session, PreviewPhase.Failed, exception.Message);
         }
         catch (Exception exception) when (IsFileError(exception) ||
             exception is NativeCompilationException or Win32Exception or InvalidOperationException or TimeoutException or
                 System.Net.Sockets.SocketException or ProjectManifestException)
         {
-            QueueOutput($"{exception.Message}{Environment.NewLine}");
-            status.Text = "Predogled ni uspel";
+            timeline?.RecordFailure(exception.Message);
+            ReportToolProblem(PreviewProblemSource, OutputChannel.Preview, exception);
+            UpdatePreview(session, PreviewPhase.Failed, exception.Message);
         }
         finally
         {
@@ -148,7 +142,7 @@ internal sealed partial class EditorForm
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    QueueOutput($"Začasne zagonske slike ni bilo mogoče odstraniti. {exception.Message}{Environment.NewLine}");
+                    QueueOutput(OutputChannel.Preview, $"Začasne zagonske slike ni bilo mogoče odstraniti. {exception.Message}{Environment.NewLine}");
                 }
             }
 
@@ -161,34 +155,163 @@ internal sealed partial class EditorForm
             }
             else
                 pixelPreviewCancellation = null;
+            if (ReferenceEquals(activePreviewCancellation, cancellation))
+                activePreviewCancellation = null;
             SetRunControls();
             if (closeWhenStopped)
                 BeginInvoke(Close);
         }
     }
 
-    private async Task RunEmulatorDisplayAsync(Process process, Size initialMode, StreamReader? serial, CancellationToken token)
+    private static NamedPipeClientStream? CreatePreviewPipe(string? name) => name is null ? null :
+        new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+
+    private void ApplySystemBrowserStatus(PreviewSession session, FreestandingPreviewStatus update, CancellationToken token)
     {
+        if (token.IsCancellationRequested || !ReferenceEquals(previewSession, session) || session.Phase != PreviewPhase.Running)
+            return;
+
+        string? detail = update.Phase switch
+        {
+            "building" => "Gradim posodobljeno zagonsko sliko …",
+            "restarting" => "Zaganjam posodobljeni sistem …",
+            "ready" => $"Sistem je pripravljen · različica predogleda {update.Generation}",
+            "error" => $"Osvežitev predogleda ni uspela. {update.Message}",
+            _ => null,
+        };
+        if (detail is not null && UpdatePreview(session, PreviewPhase.Running, detail) && update.Phase == "error")
+            ReportOperationProblem(PreviewProblemSource, detail);
+    }
+
+    private sealed class PreviewOutputWriter(Action<string> append) : TextWriter
+    {
+        public override Encoding Encoding => Encoding.UTF8;
+
+        public override void WriteLine(string? value) => append(value + Environment.NewLine);
+
+        public override Task WriteLineAsync(string? value)
+        {
+            WriteLine(value);
+            return Task.CompletedTask;
+        }
+    }
+
+    private async Task RunOwnedQemuPreviewAsync(PreviewSession session, FreestandingBootTimeline timeline, Process process,
+        FreestandingWindowSerial serialPlan, Size initialMode, string? storagePath, CancellationToken token)
+    {
+        var control = new FreestandingQemuControl(process.StandardOutput, process.StandardInput, process.StartInfo.WorkingDirectory);
+        using var serial = CreatePreviewPipe(serialPlan.ConsolePipe)!;
+        using var installer = CreatePreviewPipe(serialPlan.InstallerPipe);
+        using var display = CreatePreviewPipe(serialPlan.DisplayPipe);
+        using var serialReader = new StreamReader(serial, leaveOpen: true);
+        using var ioLifetime = new CancellationTokenSource();
         var guiReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var displayLifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
-        Task emulation = Task.WhenAll(process.WaitForExitAsync(),
-            ReadEmulatorOutputAsync(serial ?? process.StandardOutput, guiReady, qemuPackageTransfer, token),
-            serial is null ? Task.CompletedTask : ReadEmulatorOutputAsync(process.StandardOutput),
-            ReadEmulatorOutputAsync(process.StandardError));
-        Task monitor = FreestandingDisplayMonitor.TrackAsync(process, initialMode, guiReady.Task, displayLifetime.Token);
+        Task exited = process.WaitForExitAsync();
+        Task diagnostics = ReadEmulatorOutputAsync(process.StandardError);
+        Task<FreestandingQemuState> qmp = control.InitializeAsync(ioLifetime.Token, storagePath);
+        Task connections = Task.WhenAll(serial.ConnectAsync(5000, ioLifetime.Token),
+            installer?.ConnectAsync(5000, ioLifetime.Token) ?? Task.CompletedTask,
+            display?.ConnectAsync(5000, ioLifetime.Token) ?? Task.CompletedTask);
+        Task startup = Task.WhenAll(qmp, connections);
+        Task? output = null, startGuest = null, monitor = null, statusUpdates = null;
         try
         {
-            if (await Task.WhenAny(emulation, monitor) == monitor)
-                await monitor;
-            await emulation;
+            Task first = await Task.WhenAny(startup, exited).WaitAsync(token);
+            token.ThrowIfCancellationRequested();
+            if (first == exited && !startup.IsCompletedSuccessfully)
+                throw ExitBeforeGuestReady(process, timeline);
+            await startup;
+            if (await qmp != FreestandingQemuState.Paused)
+                throw new IOException("QMP ni potrdil mirovanja gosta pred zagonom.");
+            if (installer is not null)
+                qemuPackageTransfer = new QemuPackageTransfer(serial, installer);
+
+            output = ReadEmulatorOutputAsync(serialReader, qemuPackageTransfer, ioLifetime.Token, line =>
+            {
+                if (!timeline.ObserveSerialLine(line))
+                    return;
+                PostPreviewCallback(() => RefreshBootTimeline(session));
+                if (line == "GUI ready")
+                    guiReady.TrySetResult();
+                if (line == "GUI unavailable")
+                    guiReady.TrySetException(new IOException("Gostujoči sistem ni mogel zagnati grafičnega prikaza."));
+            });
+            startGuest = control.ResumeAsync(ioLifetime.Token);
+            await startGuest.WaitAsync(token);
+            timeline.RecordQmpRunning();
+            UpdatePreview(session, PreviewPhase.Starting, "QMP je potrdil zagon. Čakam na serijsko potrditev grafike …");
+            await WaitForGuestGraphicsAsync(process, timeline, guiReady.Task, exited, output, token);
+            token.ThrowIfCancellationRequested();
+
+            var owner = new OwnedQemuPreview(session, control, token, ioLifetime.Token);
+            ownedQemuPreview = owner;
+            SetRunControls();
+            UpdatePreview(session, PreviewPhase.Running, "Grafični vmesnik je pripravljen. Ctrl+Alt+F preklopi prikaz.");
+            monitor = FreestandingDisplayMonitor.TrackAsync(process, display ?? serial, initialMode, guiReady.Task, ioLifetime.Token);
+            statusUpdates = TrackQemuStateAsync(owner, ioLifetime.Token);
+            Task finished = await Task.WhenAny(exited, output, monitor, statusUpdates).WaitAsync(token);
+            if (!exited.IsCompleted)
+            {
+                await finished;
+                // QMP shutdown and stream closure can precede the process's exit.
+                await exited.WaitAsync(TimeSpan.FromSeconds(2), token);
+            }
         }
         finally
         {
-            displayLifetime.Cancel();
-            StopPreviewProcess(process);
-            await process.WaitForExitAsync();
-            await monitor;
+            ownedQemuPreview = null;
+            RefreshQemuPreviewControls();
+            await StopOwnedQemuAsync(process, control);
+            await ioLifetime.CancelAsync();
+            foreach (Task? work in new[] { startup, startGuest, output, monitor, statusUpdates, diagnostics })
+            {
+                if (work is null)
+                    continue;
+                try { await work; }
+                catch (Exception exception) when (IsFileError(exception) ||
+                    exception is InvalidOperationException or TimeoutException or OperationCanceledException) { }
+            }
+            if (guiReady.Task.IsFaulted)
+                _ = guiReady.Task.Exception;
         }
+    }
+
+    private static async Task WaitForGuestGraphicsAsync(Process process, FreestandingBootTimeline timeline, Task ready,
+        Task exited, Task serialOutput, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task timeout = Task.Delay(GuestReadyDeadline, deadline.Token);
+        try
+        {
+            await Task.WhenAny(ready, exited, serialOutput, timeout);
+            token.ThrowIfCancellationRequested();
+            if (ready.IsCompleted)
+            {
+                await ready;
+                return;
+            }
+            if (exited.IsCompleted)
+                throw ExitBeforeGuestReady(process, timeline);
+            if (serialOutput.IsCompleted)
+            {
+                await serialOutput;
+                throw new IOException("Serijska povezava se je zaprla pred sporočilom 'GUI ready'.");
+            }
+            if (timeline.RecordReadyTimeout(GuestReadyDeadline))
+                throw new TimeoutException($"QEMU v {GuestReadyDeadline.TotalSeconds:0} sekundah ni poslal sporočila 'GUI ready'.");
+            // The serial reader recorded the marker while the deadline was being observed.
+            await ready.WaitAsync(token);
+        }
+        finally
+        {
+            await deadline.CancelAsync();
+        }
+    }
+
+    private static IOException ExitBeforeGuestReady(Process process, FreestandingBootTimeline timeline)
+    {
+        timeline.RecordExitBeforeReady(process.ExitCode);
+        return new IOException($"QEMU se je končal s kodo {process.ExitCode} pred sporočilom 'GUI ready'.");
     }
 
     private static async Task PreferScaledQemuDisplayAsync(ProcessStartInfo launch, CancellationToken token)
@@ -206,11 +329,26 @@ internal sealed partial class EditorForm
         if (probe is null)
             return;
 
-        using var stopRegistration = token.Register(() => StopPreviewProcess(probe));
-        Task<string> output = probe.StandardOutput.ReadToEndAsync(token);
-        Task<string> error = probe.StandardError.ReadToEndAsync(token);
-        string[] results = await Task.WhenAll(output, error).ConfigureAwait(false);
-        await probe.WaitForExitAsync(token).ConfigureAwait(false);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(3));
+        using var stopRegistration = deadline.Token.Register(() => StopPreviewProcess(probe));
+        Task<string[]> streams = Task.WhenAll(probe.StandardOutput.ReadToEndAsync(), probe.StandardError.ReadToEndAsync());
+        string[] results;
+        try
+        {
+            await probe.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            results = await streams.WaitAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return;
+        }
+        finally
+        {
+            StopPreviewProcess(probe);
+            await probe.WaitForExitAsync().ConfigureAwait(false);
+            await streams.ConfigureAwait(false);
+        }
         if (probe.ExitCode != 0 || !results.Any(result =>
                 result.Split('\n').Any(line => string.Equals(line.Trim(), "sdl", StringComparison.Ordinal))))
             return;
@@ -233,14 +371,13 @@ internal sealed partial class EditorForm
         catch (Win32Exception) when (process.HasExited) { }
     }
 
-    private async Task ReadEmulatorOutputAsync(StreamReader reader, TaskCompletionSource? guiReady = null,
-        QemuPackageTransfer? transfer = null, CancellationToken token = default)
+    private async Task ReadEmulatorOutputAsync(StreamReader reader, QemuPackageTransfer? transfer = null,
+        CancellationToken token = default, Action<string>? onSerialLine = null)
     {
-        while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+        while (await reader.ReadLineAsync(token).ConfigureAwait(false) is { } line)
         {
-            QueueOutput(line + Environment.NewLine);
-            if (line == "GUI ready")
-                guiReady?.TrySetResult();
+            QueueOutput(OutputChannel.Preview, line + Environment.NewLine);
+            onSerialLine?.Invoke(line);
             if (line == "ACAPP install ready")
                 transfer?.EnableInstall();
             if (transfer is not null && line == "Waiting for application package on COM1.")
@@ -248,12 +385,12 @@ internal sealed partial class EditorForm
                 try
                 {
                     if (!await transfer.SendPendingAsync(token).ConfigureAwait(false))
-                        QueueOutput("V IDE izberi paket .acapp, nato ponovi ukaz PROC RECEIVE." + Environment.NewLine);
+                        QueueOutput(OutputChannel.Preview, "V IDE izberi paket .acapp, nato ponovi ukaz PROC RECEIVE." + Environment.NewLine);
                 }
                 catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
                 {
                     if (!token.IsCancellationRequested)
-                        QueueOutput("Paketa ni bilo mogoče poslati. " + exception.Message + Environment.NewLine);
+                        QueueOutput(OutputChannel.Preview, "Paketa ni bilo mogoče poslati. " + exception.Message + Environment.NewLine);
                 }
             }
         }

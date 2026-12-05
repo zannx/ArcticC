@@ -49,6 +49,15 @@ jobs:
       - name: Test
         run: dotnet test ArcticC.sln --configuration Release --no-build --verbosity normal
 
+      - name: Build Windows IDE
+        if: runner.os == 'Windows'
+        run: dotnet build ArcticC.Ide/ArcticC.Ide.csproj --configuration Release
+
+      - name: Smoke-test Windows IDE workers
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\scripts\Test-IdeWorkflow.ps1 -IdePath .\ArcticC.Ide\bin\Release\net10.0-windows\ArcticC.Ide.exe
+
   pack:
     name: Verify .NET tool package
     needs: build-and-test

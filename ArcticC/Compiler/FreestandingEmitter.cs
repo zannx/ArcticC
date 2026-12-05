@@ -17,6 +17,8 @@ internal static class FreestandingEmitter
     private const int UserStackReserveBytes = 256;
     private const int MinimumUserFrameBytes = 256;
     private const string MemoryLibraryName = "std:memory";
+    private const string LogLibraryName = "std:log";
+    private const string LogPanicTarget = "boot_log_panic_message";
     private const int BytesPerDirective = 16;
     private const int MaximumAstDepth = 512;
     private const int UndefinedTag = -1;
@@ -101,6 +103,13 @@ internal static class FreestandingEmitter
         ["trashEntry"] = ("boot_fs_trash_entry", 1),
         ["trashCount"] = ("boot_fs_trash_count", 0),
     };
+    private static readonly Dictionary<string, (string Label, int Arity)> LogFunctions = new(StringComparer.Ordinal)
+    {
+        ["info"] = ("boot_log_info", 2),
+        ["warn"] = ("boot_log_warn", 2),
+        ["error"] = ("boot_log_error", 2),
+        ["panic"] = (LogPanicTarget, 2),
+    };
     private static readonly Dictionary<string, (string Label, int Arity)> ProcessFunctions = new(StringComparer.Ordinal)
     {
         ["pid"] = ("boot_process_get_pid", 0),
@@ -115,10 +124,11 @@ internal static class FreestandingEmitter
     };
 
     internal static string Emit(IReadOnlyList<Statement> program, FreestandingVisualLayout? layout = null,
-        FreestandingVisualLayout? bootLayout = null, FreestandingVisualLayout? desktop = null)
+        FreestandingVisualLayout? bootLayout = null, FreestandingVisualLayout? desktop = null,
+        IReadOnlyList<string>? debugFiles = null)
     {
         ArgumentNullException.ThrowIfNull(program);
-        return new Emitter(program, layout, bootLayout, desktop).Emit();
+        return new Emitter(program, layout, bootLayout, desktop, debugFiles: debugFiles).Emit();
     }
 
     internal static string EmitUserProgram(IReadOnlyList<Statement> program, string? windowClickHandler = null)
@@ -134,7 +144,7 @@ internal static class FreestandingEmitter
         RuntimeFunctions.TryGetValue(name, out RuntimeFunction function) && function.ReservedAlias;
 
     internal static bool IsTargetLibrary(string name) =>
-        name is DisplayLibraryName or SystemLibraryName or MemoryLibraryName or FileSystemLibraryName;
+        name is DisplayLibraryName or SystemLibraryName or MemoryLibraryName or FileSystemLibraryName or LogLibraryName;
 
     internal static string TargetLibraryAlias(ImportStatement import) =>
         import.Alias ?? import.Path["std:".Length..];
@@ -156,6 +166,8 @@ internal static class FreestandingEmitter
         private readonly FreestandingVisualLayout? desktop;
         private readonly bool isUserProgram;
         private readonly string? windowClickHandler;
+        private readonly IReadOnlyList<string>? debugFiles;
+        private readonly Dictionary<string, int>? debugFileNumbers;
         private readonly StringBuilder output = new();
         private readonly Dictionary<string, FunctionInfo> functions = new(StringComparer.Ordinal);
         private readonly List<FunctionInfo> functionOrder = [];
@@ -169,7 +181,8 @@ internal static class FreestandingEmitter
         private int nextControlLabel;
 
         internal Emitter(IReadOnlyList<Statement> program, FreestandingVisualLayout? layout, FreestandingVisualLayout? bootLayout,
-            FreestandingVisualLayout? desktop, bool isUserProgram = false, string? windowClickHandler = null)
+            FreestandingVisualLayout? desktop, bool isUserProgram = false, string? windowClickHandler = null,
+            IReadOnlyList<string>? debugFiles = null)
         {
             this.program = program;
             this.layout = layout;
@@ -177,6 +190,9 @@ internal static class FreestandingEmitter
             this.desktop = desktop;
             this.isUserProgram = isUserProgram;
             this.windowClickHandler = windowClickHandler;
+            this.debugFiles = debugFiles;
+            if (debugFiles is not null)
+                debugFileNumbers = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         }
 
         internal string Emit()
@@ -187,9 +203,27 @@ internal static class FreestandingEmitter
                 EmitUserEntry();
             else
                 Line(".code32");
+            if (debugFiles is not null && debugFileNumbers is not null)
+            {
+                Line(".cfi_sections .debug_frame");
+                foreach (string file in debugFiles)
+                {
+                    debugFileNumbers.Add(file, debugFileNumbers.Count + 1);
+                    Line(FormattableString.Invariant($".file {debugFileNumbers[file]} {QuoteAssemblerPath(file)}"));
+                }
+            }
             Line(".globl boot_program");
             Line(".p2align 2");
+            EmitDebugFunctionType("boot_program");
             Line("boot_program:");
+            BeginDebugFunction();
+            if (debugFiles is { Count: > 0 })
+            {
+                string source = debugFiles[0];
+                Statement? first = program.FirstOrDefault(statement => statement is not (FunctionStatement or ImportStatement) &&
+                    statement.Span.FilePath == source);
+                EmitDebugLocation(first?.Span ?? new SourceSpan(1, 1) { FilePath = source });
+            }
             EmitPrologue(frameBytes: 0);
             if (targetNamespaces.ContainsValue(SystemLibraryName))
                 Line("    call boot_get_ticks");
@@ -199,8 +233,8 @@ internal static class FreestandingEmitter
                     EmitStatement(statement, depth: 0);
             }
             EmitNull();
-            Line("    leave");
-            Line("    ret");
+            EmitFunctionReturn();
+            EndDebugFunction("boot_program");
 
             foreach (FunctionInfo function in functionOrder)
                 EmitFunction(function);
@@ -377,9 +411,11 @@ internal static class FreestandingEmitter
                     }
                 }
 
-                var function = new FunctionInfo(
-                    declaration,
-                    $"boot_function_{functionOrder.Count.ToString(CultureInfo.InvariantCulture)}");
+                int index = functionOrder.Count;
+                string label = debugFiles is null
+                    ? FormattableString.Invariant($"boot_function_{index}")
+                    : FormattableString.Invariant($"arcticc_{index}_{DebugIdentifier(declaration.Name)}");
+                var function = new FunctionInfo(declaration, label);
                 functions.Add(declaration.Name, function);
                 functionOrder.Add(function);
             }
@@ -728,6 +764,7 @@ internal static class FreestandingEmitter
                 SystemLibraryName => SystemFunctions,
                 MemoryLibraryName => MemoryFunctions,
                 FileSystemLibraryName => FileSystemFunctions,
+                LogLibraryName => LogFunctions,
                 ProcessLibraryName => ProcessFunctions,
                 UserUiLibraryName => UserUiFunctions,
                 _ => throw new InvalidOperationException($"Unexpected freestanding library '{library}'."),
@@ -814,7 +851,12 @@ internal static class FreestandingEmitter
         private void EmitFunction(FunctionInfo function)
         {
             Line(".p2align 2");
+            if (debugFiles is not null)
+                Line($".globl {function.Label}");
+            EmitDebugFunctionType(function.Label);
             Line(function.Label + ":");
+            BeginDebugFunction();
+            EmitDebugLocation(function.Declaration.Span);
             EmitPrologue(function.FrameBytes);
             foreach (FrameSlot slot in function.Locals.Values)
             {
@@ -830,8 +872,8 @@ internal static class FreestandingEmitter
                 EmitStatements(function.Declaration.Body.Statements, depth: 0);
                 EmitNull();
                 Line(function.EpilogueLabel + ":");
-                Line("    leave");
-                Line("    ret");
+                EmitFunctionReturn();
+                EndDebugFunction(function.Label);
             }
             finally
             {
@@ -843,9 +885,73 @@ internal static class FreestandingEmitter
         {
             EmitStackCheck(checked(frameBytes + 4));
             Line("    pushl %ebp");
+            if (debugFiles is not null)
+            {
+                Line("    .cfi_def_cfa_offset 8");
+                Line("    .cfi_offset 5, -8");
+            }
             Line("    movl %esp, %ebp");
+            if (debugFiles is not null)
+                Line("    .cfi_def_cfa_register 5");
             if (frameBytes != 0)
                 Line($"    subl ${frameBytes}, %esp");
+        }
+
+        private void EmitFunctionReturn()
+        {
+            Line("    leave");
+            if (debugFiles is not null)
+            {
+                Line("    .cfi_def_cfa 4, 4");
+                Line("    .cfi_restore 5");
+            }
+            Line("    ret");
+        }
+
+        private void EmitDebugFunctionType(string label)
+        {
+            if (debugFiles is not null)
+                Line(OperatingSystem.IsWindows() ? $".def {label}; .scl 2; .type 32; .endef" : $".type {label}, @function");
+        }
+
+        private void BeginDebugFunction()
+        {
+            if (debugFiles is not null)
+                Line("    .cfi_startproc");
+        }
+
+        private void EndDebugFunction(string label)
+        {
+            if (debugFiles is null)
+                return;
+            Line("    .cfi_endproc");
+            if (!OperatingSystem.IsWindows())
+                Line($".size {label}, . - {label}");
+        }
+
+        private void EmitDebugLocation(SourceSpan span)
+        {
+            if (span.FilePath is { } path && debugFileNumbers?.TryGetValue(path, out int file) == true)
+                Line(FormattableString.Invariant($"    .loc {file} {span.Line} {span.Column}"));
+        }
+
+        private static string DebugIdentifier(string name) =>
+            new(name.Select(value => char.IsAsciiLetterOrDigit(value) ? value : '_').ToArray());
+
+        private static string QuoteAssemblerPath(string path)
+        {
+            // GAS strings take octal-escaped bytes. This keeps spaces, quotes, and UTF-8 filenames lossless.
+            if (OperatingSystem.IsWindows())
+                path = path.Replace('\\', '/');
+            var escaped = new StringBuilder("\"");
+            foreach (byte value in Encoding.UTF8.GetBytes(path))
+            {
+                if (value is >= 32 and <= 126 and not ((byte)'\\' or (byte)'"'))
+                    escaped.Append((char)value);
+                else
+                    escaped.Append('\\').Append(Convert.ToString(value, 8).PadLeft(3, '0'));
+            }
+            return escaped.Append('"').ToString();
         }
 
         private void EmitStatements(IReadOnlyList<Statement> statements, int depth)
@@ -857,6 +963,8 @@ internal static class FreestandingEmitter
         private void EmitStatement(Statement statement, int depth)
         {
             CheckDepth(statement.Span, depth);
+            if (statement is not (BlockStatement or ImportStatement))
+                EmitDebugLocation(statement.Span);
             int nextDepth = depth + 1;
             switch (statement)
             {
@@ -1006,7 +1114,13 @@ internal static class FreestandingEmitter
                     EmitCall(call, nextDepth);
                     break;
                 case MemberCallExpression call:
-                    EmitStackCall(ResolveTargetFunction(call).Label, call.Arguments, nextDepth);
+                    string target = ResolveTargetFunction(call).Label;
+                    EmitStackCall(target, call.Arguments, nextDepth);
+                    if (target == LogPanicTarget)
+                    {
+                        EmitDebugLocation(call.Span);
+                        Line("    ud2");
+                    }
                     break;
                 default:
                     throw new InvalidOperationException(

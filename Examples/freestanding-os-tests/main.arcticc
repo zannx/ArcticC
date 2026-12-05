@@ -1,0 +1,25 @@
+import "std:fs";
+
+if (fs.available()) {
+    saved = fs.readText("/arcticc-os-test.txt");
+    if (saved == null) {
+        print("OS TEST storage: empty\n");
+    } else {
+        print("OS TEST persisted: ");
+        print(saved);
+        print("\n");
+    }
+} else {
+    print("OS TEST storage: unavailable\n");
+}
+
+func Prikazi(input) {
+    if (fs.writeText("/arcticc-os-test.txt", input)) {
+        print("OS TEST submitted: ");
+        print(input);
+        print("\n");
+    } else {
+        print("OS TEST storage: write failed\n");
+    }
+    return input;
+}

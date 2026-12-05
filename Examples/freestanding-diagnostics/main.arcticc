@@ -1,0 +1,5 @@
+import "std:log";
+import "./fault.arcticc" as probe;
+
+log.info("boot", "Starting kernel diagnostics sample");
+probe.raiseTestFault();

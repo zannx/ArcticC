@@ -78,6 +78,63 @@ internal sealed class FreestandingDiskImage : IDisposable
         }
     }
 
+    internal static FreestandingDiskImage? PrepareDebugCopy(string? sourcePath, string destination)
+    {
+        if (sourcePath is null)
+            return null;
+
+        string source = ValidateLocation(sourcePath);
+        string copy = ValidateLocation(destination);
+        if (string.Equals(source, copy, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new IOException("The debug disk must use a separate path from the project storage.");
+
+        FileStream? original = null;
+        try { original = OpenDetachedReader(source); }
+        catch (FileNotFoundException) { }
+        if (original is null)
+            CreateFile(copy, ChecksummedVersion);
+        else
+        {
+            using (original)
+            {
+                using var output = new FileStream(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                original.CopyTo(output);
+            }
+        }
+        return Prepare(copy);
+    }
+
+    internal static byte[] ReadDetachedSnapshot(string path)
+    {
+        string image = ValidateLocation(path);
+        using FileStream stream = OpenDetachedReader(image);
+        var bytes = new byte[ImageSize];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
+    private static FileStream OpenDetachedReader(string image)
+    {
+        RequireRegularFile(image);
+        FileStream file;
+        try { file = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.Read); }
+        catch (IOException exception) when ((exception.HResult & 0xFFFF) is 32 or 33)
+        {
+            throw new IOException("The ArcticFS image is in use. Stop the virtual machine before making a snapshot.", exception);
+        }
+        try
+        {
+            ValidateFile(file, image);
+            file.Position = 0;
+            return file;
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+
     public void Dispose() => lease.Dispose();
 
     internal void AppendQemuArguments(ICollection<string> arguments)
@@ -100,6 +157,30 @@ internal sealed class FreestandingDiskImage : IDisposable
         arguments.Add("-device");
         arguments.Add($"ide-hd,drive={RawNode},bus=ide.0,unit=0");
     }
+
+    internal static bool MatchesQemuAttachment(JsonElement device, string imagePath)
+    {
+        // QMP describes attached media through BlockInfo.inserted, independent of the qdev path.
+        if (device.ValueKind != JsonValueKind.Object ||
+            !device.TryGetProperty("inserted", out JsonElement inserted) || inserted.ValueKind != JsonValueKind.Object ||
+            !MatchesString(inserted, "node-name", RawNode) || !MatchesString(inserted, "drv", "raw") ||
+            !inserted.TryGetProperty("file", out JsonElement file) || file.ValueKind != JsonValueKind.String ||
+            inserted.TryGetProperty("backing_file", out _) ||
+            !inserted.TryGetProperty("backing_file_depth", out JsonElement depth) || depth.ValueKind != JsonValueKind.Number ||
+            !depth.TryGetInt32(out int backingDepth) || backingDepth != 0 ||
+            !inserted.TryGetProperty("image", out JsonElement image) || image.ValueKind != JsonValueKind.Object ||
+            !image.TryGetProperty("virtual-size", out JsonElement size) || size.ValueKind != JsonValueKind.Number ||
+            !size.TryGetInt64(out long virtualSize) || virtualSize != ImageSize)
+            return false;
+
+        string? reportedPath = file.GetString();
+        if (OperatingSystem.IsWindows())
+            reportedPath = reportedPath?.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+        return string.Equals(reportedPath, imagePath, StringComparison.Ordinal);
+    }
+
+    private static bool MatchesString(JsonElement obj, string property, string expected) =>
+        obj.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String && value.ValueEquals(expected);
 
     private static string ValidateLocation(string path)
     {
@@ -214,6 +295,11 @@ internal sealed class FreestandingDiskImage : IDisposable
             throw new IOException($"The storage image must be exactly {ImageSize} bytes: '{image}'.");
 
         using FileStream file = new(image, FileMode.Open, FileAccess.Read, FileShare.Read);
+        ValidateFile(file, image);
+    }
+
+    private static void ValidateFile(FileStream file, string image)
+    {
         Span<byte> header = stackalloc byte[Magic.Length + sizeof(uint)];
         if (file.Length != ImageSize || file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) != header.Length ||
             !header[..Magic.Length].SequenceEqual(Magic) ||

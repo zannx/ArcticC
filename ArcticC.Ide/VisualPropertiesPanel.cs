@@ -14,6 +14,7 @@ internal sealed partial class VisualPropertiesPanel : UserControl
     private readonly List<PropertyField> inputs = [];
     private readonly List<PropertyField> pendingBlur = [];
     private readonly System.Windows.Forms.Timer blurTimer = new() { Interval = 200 };
+    private readonly ToolTip propertyHints = new() { InitialDelay = 700, ReshowDelay = 350 };
     private readonly TableLayoutPanel clockFormatRow = Rows();
     private readonly ComboBox clockFormat = MakePicker("Oblika zapisa ure");
     private readonly ComboBox clockDateFormat = MakePicker("Oblika zapisa datuma");
@@ -57,6 +58,8 @@ internal sealed partial class VisualPropertiesPanel : UserControl
         AddRow(layout, title);
         selection.Margin = new Padding(0, 0, 0, 8);
         AddRow(layout, selection);
+        AddRow(layout, constraintBounds);
+        AddRow(layout, constraintParent);
         error.Margin = new Padding(0, 0, 0, 8);
         error.AccessibleRole = AccessibleRole.Alert;
         error.Visible = false;
@@ -113,6 +116,8 @@ internal sealed partial class VisualPropertiesPanel : UserControl
         dimensions.Controls.Add(width, 0, 0);
         dimensions.Controls.Add(CreateField(VisualWidgetProperty.Height, "Višina (px)"), 1, 0);
         AddRow(fields, dimensions);
+        AddRow(fields, constraintNotice);
+        AddRow(fields, CreateConstraintFields());
 
         AddRow(fields, CreateField(VisualWidgetProperty.FontSize, "Velikost pisave (px)"));
         AddRow(fields, CreateField(VisualWidgetProperty.LetterSpacing, "Razmik med črkami (px)"));
@@ -168,7 +173,9 @@ internal sealed partial class VisualPropertiesPanel : UserControl
         {
             int width = Math.Max(1, ClientSize.Width - LogicalToDeviceUnits(24));
             selection.MaximumSize = error.MaximumSize = new Size(width, 0);
+            constraintBounds.MaximumSize = constraintParent.MaximumSize = selection.MaximumSize;
             motionHint.MaximumSize = new Size(Math.Max(1, width - LogicalToDeviceUnits(20)), 0);
+            constraintNotice.MaximumSize = motionHint.MaximumSize;
         };
         blurTimer.Tick += (_, _) =>
         {
@@ -202,7 +209,8 @@ internal sealed partial class VisualPropertiesPanel : UserControl
     }
 
     internal void ShowWidget(VisualDesignNode? node, bool isBootLayout = false, string? directory = null,
-        bool hasInput = false, bool hasDocumentPicker = false, bool supportsTerminal = false, int? inheritedLetterSpacing = null)
+        bool hasInput = false, bool hasDocumentPicker = false, bool supportsTerminal = false, int? inheritedLetterSpacing = null,
+        VisualDesignNode? constraintParent = null)
     {
         bool differentWidget = widget?.Id != node?.Id || widget?.Kind != node?.Kind || widget?.Role != node?.Role ||
             bootLayout != isBootLayout;
@@ -239,6 +247,7 @@ internal sealed partial class VisualPropertiesPanel : UserControl
                 },
             };
             fields.Visible = node is not null;
+            ShowConstraints(node, constraintParent);
             motionHint.Visible = node is not null && Supports(node, VisualWidgetProperty.AnimationImage);
             clockFormatRow.Visible = node?.Kind == VisualWidgetKind.Clock;
             if (node?.Kind == VisualWidgetKind.Clock)
@@ -495,16 +504,18 @@ internal sealed partial class VisualPropertiesPanel : UserControl
         if (pickerCaption is not null)
         {
             bool isDesktopWallpaper = property == VisualWidgetProperty.BackgroundImage;
+            bool isColor = IsColor(property);
             var pickerRow = Rows();
             pickerRow.ColumnCount = isDesktopWallpaper ? 3 : 2;
             pickerRow.ColumnStyles.Clear();
             pickerRow.ColumnStyles.Add(new(SizeType.Percent, 100));
             pickerRow.ColumnStyles.Add(new(SizeType.Absolute, 31));
             pickerRow.RowStyles.Add(new(SizeType.AutoSize));
-            picker = ProjectDialogStyle.Button("…", width: 27);
+            picker = ProjectDialogStyle.Button("", width: 27, icon: isColor ? IdeIcon.ColorPicker : IdeIcon.OpenFile);
             picker.AccessibleName = pickerCaption;
             picker.AccessibleDescription = isDesktopWallpaper ? "Izbere sliko v projektu ali uvozi lokalno sliko." :
-                IsColor(property) ? "Odpre izbirnik barv." : "Odpre izbirnik v projektu.";
+                isColor ? "Odpre izbirnik barv." : "Odpre izbirnik v projektu.";
+            propertyHints.SetToolTip(picker, pickerCaption);
             picker.Margin = new Padding(4, 0, 0, 0);
             picker.Height = input.PreferredHeight;
             pickerRow.Controls.Add(input, 0, 0);
@@ -512,9 +523,10 @@ internal sealed partial class VisualPropertiesPanel : UserControl
             if (isDesktopWallpaper)
             {
                 pickerRow.ColumnStyles.Add(new(SizeType.Absolute, 31));
-                reset = ProjectDialogStyle.Button("×", width: 27);
+                reset = ProjectDialogStyle.Button("", width: 27, icon: IdeIcon.Close);
                 reset.AccessibleName = "Odstrani sliko ozadja";
                 reset.AccessibleDescription = "Namizje znova uporabi nastavljeno barvo ozadja.";
+                propertyHints.SetToolTip(reset, reset.AccessibleName);
                 reset.Margin = new Padding(4, 0, 0, 0);
                 reset.Height = input.PreferredHeight;
                 pickerRow.Controls.Add(reset, 2, 0);
@@ -645,7 +657,10 @@ internal sealed partial class VisualPropertiesPanel : UserControl
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             blurTimer.Dispose();
+            propertyHints.Dispose();
+        }
         base.Dispose(disposing);
     }
 
@@ -775,10 +790,19 @@ internal sealed partial class VisualPropertiesPanel : UserControl
 
     private bool Supports(VisualDesignNode node, VisualWidgetProperty property) => property switch
     {
+        _ when node.Kind == VisualWidgetKind.Guideline => property is VisualWidgetProperty.LayoutId or
+            VisualWidgetProperty.GuideOrientation or VisualWidgetProperty.GuidePosition,
+        _ when node.Kind == VisualWidgetKind.Barrier => property is VisualWidgetProperty.LayoutId or
+            VisualWidgetProperty.BarrierEdge or VisualWidgetProperty.BarrierReferences or VisualWidgetProperty.BarrierMargin,
+        _ when node.Kind == VisualWidgetKind.Chain => property is VisualWidgetProperty.ChainStyle or
+            VisualWidgetProperty.ChainReferences or VisualWidgetProperty.ChainGap or VisualWidgetProperty.ChainBias,
+        _ when VisualDesignerLayout.ConstraintPropertyAttribute(property) is not null => node.Constraints is not null,
+        VisualWidgetProperty.Width or VisualWidgetProperty.Height when node.Constraints is not null => false,
         _ when node.Kind == VisualWidgetKind.PixelCanvas => property is VisualWidgetProperty.Width or VisualWidgetProperty.Height,
         _ when node.Kind is VisualWidgetKind.InstalledApps or VisualWidgetKind.FileExplorer => property is VisualWidgetProperty.Width or VisualWidgetProperty.Height
             or VisualWidgetProperty.Foreground or VisualWidgetProperty.Background or VisualWidgetProperty.LetterSpacing,
-        VisualWidgetProperty.Text => node.Kind is not (VisualWidgetKind.StackPanel or VisualWidgetKind.Clock or VisualWidgetKind.Calendar or VisualWidgetKind.TabStrip),
+        VisualWidgetProperty.Text => node.Kind is not (VisualWidgetKind.StackPanel or VisualWidgetKind.ConstraintLayout or
+            VisualWidgetKind.Clock or VisualWidgetKind.Calendar or VisualWidgetKind.TabStrip),
         VisualWidgetProperty.Placeholder => node.Kind == VisualWidgetKind.TextBox,
         VisualWidgetProperty.TabLabels or VisualWidgetProperty.SaveDocument => node.Kind == VisualWidgetKind.TabStrip,
         VisualWidgetProperty.CornerRadius => VisualMarkup.SupportsCornerRadius(node.Kind),
@@ -845,6 +869,7 @@ internal sealed partial class VisualPropertiesPanel : UserControl
         VisualWidgetProperty.OnClose => node.OnClose,
         VisualWidgetProperty.OnShown => node.OnShown,
         VisualWidgetProperty.OnReady => node.OnReady,
+        _ when VisualDesignerLayout.ConstraintPropertyAttribute(property) is not null => ReadConstraintValue(node, property),
         _ => null,
     }) ?? string.Empty;
 
@@ -853,6 +878,15 @@ internal sealed partial class VisualPropertiesPanel : UserControl
     {
         value = input;
         message = null;
+        if (VisualDesignerLayout.ConstraintPropertyAttribute(property) is not null)
+        {
+            value = input.Trim();
+            if (value.Length == 0)
+                value = null;
+            try { if (value is not null) XmlConvert.VerifyXmlChars(value); }
+            catch (XmlException) { message = "Vrednost vsebuje znak, ki ga XML ne podpira."; }
+            return message is null;
+        }
         if (property == VisualWidgetProperty.TabLabels)
         {
             if (!VisualMarkup.TryParseTabLabels(input, out string[] labels))

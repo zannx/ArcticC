@@ -15,10 +15,12 @@ internal static class VisualHttp
 
     internal sealed record Request(string Method, string Route, string Host, string? ContentType, byte[] Body);
 
-    internal sealed record Response(HttpStatusCode Status, string ContentType, ReadOnlyMemory<byte> Body, bool PixelPreview = false)
+    internal sealed record Response(HttpStatusCode Status, string ContentType, ReadOnlyMemory<byte> Body, bool PixelPreview = false,
+        bool HostedScript = false, bool Inspector = false)
     {
-        internal static Response Text(HttpStatusCode status, string content, string mediaType = "text/plain", bool pixelPreview = false) =>
-            new(status, mediaType + "; charset=utf-8", Encoding.UTF8.GetBytes(content), pixelPreview);
+        internal static Response Text(HttpStatusCode status, string content, string mediaType = "text/plain", bool pixelPreview = false,
+            bool hostedScript = false, bool inspector = false) =>
+            new(status, mediaType + "; charset=utf-8", Encoding.UTF8.GetBytes(content), pixelPreview, hostedScript, inspector);
     }
 
     internal sealed class RequestException(HttpStatusCode status, string message, string? allowedMethods = null) : Exception(message)
@@ -246,12 +248,14 @@ internal static class VisualHttp
         const string csp = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
         const string viewerCsp = "; script-src 'self'; img-src 'self' blob:; connect-src 'self'";
         const string hostedCsp = "; img-src data:";
+        string scriptPolicy = response.Inspector ? "; script-src 'self'; connect-src 'self'"
+            : response.HostedScript ? "; script-src 'self'" : "";
         string resourcePolicy = response.PixelPreview ? "Cross-Origin-Resource-Policy: same-origin\r\n" : "";
         string header = FormattableString.Invariant(
             $"HTTP/1.1 {(int)response.Status} {reason}\r\n{content}{allowed}") +
             "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n" +
             "Referrer-Policy: no-referrer\r\n" + resourcePolicy +
-            "Content-Security-Policy: " + csp + (response.PixelPreview ? viewerCsp : hostedCsp) + "\r\n\r\n";
+            "Content-Security-Policy: " + csp + (response.PixelPreview ? viewerCsp : hostedCsp + scriptPolicy) + "\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(header), token).ConfigureAwait(false);
         if (!headersOnly && !response.Body.IsEmpty)
             await stream.WriteAsync(response.Body, token).ConfigureAwait(false);
@@ -289,10 +293,13 @@ internal static class VisualHttp
 
     internal static void RequireFormToken(Dictionary<string, string> fields, string token)
     {
-        if (!fields.TryGetValue("token", out string? submittedToken) || submittedToken.Length != token.Length ||
-            !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(submittedToken), Encoding.ASCII.GetBytes(token)))
+        if (!MatchesFormToken(fields.GetValueOrDefault("token"), token))
             throw new RequestException(HttpStatusCode.Forbidden, "Reload the visual project before using the form.");
     }
+
+    internal static bool MatchesFormToken(string? submittedToken, string token) =>
+        submittedToken?.Length == token.Length &&
+        CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(submittedToken), Encoding.ASCII.GetBytes(token));
 
     private static bool IsToken(ReadOnlySpan<char> value)
     {

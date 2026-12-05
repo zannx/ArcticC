@@ -1,0 +1,7 @@
+<Window Title="ArcticC OS" Width="500" Background="#FFFFFF" Foreground="#182B3D">
+    <StackPanel Width="450" Background="#E9F4F2">
+        <TextBox Name="input" Label="Vnesi besedilo" Placeholder="Klikni sem in pisi" Width="380" Height="42" FontSize="16" Background="#FFFFFF" />
+        <Button Text="Prikazi" Click="Prikazi" Width="160" Height="44" Background="#14554E" Foreground="#FFFFFF" />
+        <TextBlock Text="{result}" FontSize="16" Foreground="#14554E" />
+    </StackPanel>
+</Window>

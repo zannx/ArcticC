@@ -30,15 +30,18 @@ internal sealed partial class EditorForm
         DisplayMember = nameof(BuildPlatform.Label),
     };
 
-    private readonly Button buildButton = MakeButton("Prevedi .exe");
+    private readonly IdeIconButton buildButton = MakeCommandButton(IdeIcon.Build);
     private readonly Label buildConfigurationLabel = MakeLabel("Konfiguracija");
     private readonly Label buildPlatformLabel = MakeLabel("Platforma");
     private readonly Label systemBuildPlatform = MakeLabel("x86 · Multiboot");
     private string? buildPreferencesProjectRoot;
+    private ProjectBuildPreferences standaloneBuildPreferences;
     private bool restoringBuildPreferences;
 
     private bool IsDebugBuildSelected => buildConfiguration.SelectedItem is BuildProfile.Debug;
     private BuildPlatform SelectedBuildPlatform => (BuildPlatform)buildPlatform.SelectedItem!;
+    private BuildPlatform ResolveBuildPlatform(NativeArchitecture? architecture) => architecture is { } target
+        ? buildPlatform.Items.Cast<BuildPlatform>().First(platform => platform.Architecture == target) : SelectedBuildPlatform;
 
     private Control CreateBuildToolbar()
     {
@@ -78,16 +81,24 @@ internal sealed partial class EditorForm
         systemBuildPlatform.Visible = false;
         toolbar.Controls.Add(systemBuildPlatform);
 
-        buildButton.Width = 128;
         buildButton.Margin = new Padding(0, 2, 0, 0);
-        AddToolbarButton(toolbar, buildButton, "Zgradi projekt (Ctrl+Shift+B)", () => _ = BuildWorkspaceAsync());
+        AddToolbarButton(toolbar, buildButton, "Prevedi .exe", "Prevedi v samostojni .exe (Ctrl+Shift+B)", () => _ = BuildWorkspaceAsync());
+        bootImageInspectorButton.Margin = new Padding(6, 2, 0, 0);
+        AddToolbarButton(toolbar, bootImageInspectorButton, BootImageInspectorName, BootImageInspectorHint, ShowBootImageInspector);
+        arcticFsBrowserButton.Margin = new Padding(6, 2, 0, 0);
+        AddToolbarButton(toolbar, arcticFsBrowserButton, ArcticFsBrowserName, ArcticFsBrowserHint, ShowArcticFsBrowser);
+        kernelDiagnosticsButton.Margin = new Padding(6, 2, 0, 0);
+        AddToolbarButton(toolbar, kernelDiagnosticsButton, KernelDiagnosticsName, KernelDiagnosticsHint, ShowKernelDiagnostics);
+        osScenarioButton.Margin = new Padding(6, 2, 0, 0);
+        AddToolbarButton(toolbar, osScenarioButton, OsScenarioCommand, OsScenarioHint, () => _ = RunOsScenarioTestsAsync());
+        runProfilesButton.Margin = new Padding(6, 2, 0, 0);
+        AddToolbarButton(toolbar, runProfilesButton, "Profili zagona", "Izberi ali uredi profil zagona", ShowRunProfiles);
         applicationPackageButton.Margin = new Padding(6, 2, 0, 0);
-        AddToolbarButton(toolbar, applicationPackageButton, "Ustvari ali pošlji aplikacijo ArcticC", ShowApplicationPackageMenu);
-        explorerButton.Width = 108;
+        AddToolbarButton(toolbar, applicationPackageButton, "Paket aplikacije", "Ustvari ali namesti paket aplikacije ArcticC", ShowApplicationPackageMenu);
         explorerButton.Margin = new Padding(9, 2, 0, 0);
-        AddToolbarButton(toolbar, explorerButton, "Pokaži ali skrij raziskovalec (Ctrl+Shift+E)", ToggleExplorer);
+        AddToolbarButton(toolbar, explorerButton, "Raziskovalec", "Pokaži ali skrij raziskovalec (Ctrl+Shift+E)", ToggleExplorer);
         projectButton.Margin = new Padding(6, 2, 0, 0);
-        AddToolbarButton(toolbar, projectButton, "Odpri ali ustvari projekt", SelectProject);
+        AddToolbarButton(toolbar, projectButton, "Projekt", "Odpri ali ustvari projekt", SelectProject);
         return toolbar;
     }
 
@@ -97,7 +108,7 @@ internal sealed partial class EditorForm
             return;
 
         buildPreferencesProjectRoot = rootPath;
-        ProjectBuildPreferences settings = rootPath is null ? default : ProjectBuildPreferences.Read(rootPath);
+        ProjectBuildPreferences settings = rootPath is null ? standaloneBuildPreferences : ProjectBuildPreferences.Read(rootPath);
         restoringBuildPreferences = true;
         try
         {
@@ -113,28 +124,43 @@ internal sealed partial class EditorForm
 
     private void SaveProjectBuildPreferences()
     {
-        if (restoringBuildPreferences || buildPreferencesProjectRoot is not { } rootPath ||
+        if (restoringBuildPreferences ||
             buildPlatform.SelectedItem is not BuildPlatform platform || buildConfiguration.SelectedItem is not BuildProfile profile)
             return;
 
         var settings = new ProjectBuildPreferences(platform.Architecture, profile == BuildProfile.Debug);
-        if (!settings.TrySave(rootPath))
+        if (buildPreferencesProjectRoot is not { } rootPath)
+            standaloneBuildPreferences = settings;
+        else if (!settings.TrySave(rootPath))
             status.Text = "Nastavitev gradnje ni bilo mogoče shraniti.";
     }
 
     private void UpdateBuildControls()
     {
         bool available = CanStartProgram;
-        buildButton.Text = workspaceIsFreestanding ? "Zgradi sliko OS" : "Prevedi .exe";
-        buildButton.Enabled = available && (workspaceIsFreestanding || activeDocument is { IsVisualLayout: false });
+        buildButton.Icon = workspaceIsFreestanding ? IdeIcon.SystemImage : IdeIcon.Build;
+        if (workspaceIsFreestanding)
+            SetCommandHint(buildButton, "Zgradi sliko OS", "Zgradi zagonsko sliko OS (Ctrl+Shift+B)");
+        else
+            SetCommandHint(buildButton, "Prevedi .exe", "Prevedi v samostojni .exe (Ctrl+Shift+B)");
+        buildButton.Enabled = available && CanRunProject;
+        SetCommandVisible(bootImageInspectorButton, workspaceIsFreestanding);
+        bootImageInspectorButton.Enabled = !IsDocumentLocked;
+        SetCommandVisible(arcticFsBrowserButton, workspaceIsFreestanding);
+        arcticFsBrowserButton.Enabled = !IsDocumentLocked;
+        SetCommandVisible(kernelDiagnosticsButton, workspaceIsFreestanding);
+        kernelDiagnosticsButton.Enabled = !IsDocumentLocked;
+        SetCommandVisible(osScenarioButton, workspaceIsFreestanding);
+        osScenarioButton.Enabled = available && workspaceIsFreestanding;
         buildConfigurationLabel.Visible = buildConfiguration.Visible = !workspaceIsFreestanding;
         buildPlatformLabel.Visible = buildPlatform.Visible = !workspaceIsFreestanding;
         systemBuildPlatform.Visible = workspaceIsFreestanding;
-        applicationPackageButton.Visible = workspaceIsFreestanding;
+        SetCommandVisible(applicationPackageButton, workspaceIsFreestanding);
         applicationPackageButton.Enabled = CanBuildApplicationPackage || IsOsPreviewRunning;
         buildConfiguration.Enabled = available;
         buildPlatform.Enabled = available;
-        projectButton.Enabled = !IsDocumentLocked && !IsOsPreviewRunning;
+        projectButton.Enabled = CanChangeWorkspace;
         explorer.EntryActionsEnabled = !IsDocumentLocked;
+        UpdateRunProfileControls();
     }
 }

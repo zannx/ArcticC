@@ -8,6 +8,10 @@ internal enum BootImageFormat
     Elf,
 }
 
+internal sealed record FreestandingDebugPreview(string ImagePath, string SymbolPath, string ImageSha256,
+    string SymbolSha256, uint EntryAddress, string SourcePath, string? StorageImagePath,
+    IReadOnlyList<FreestandingDebugSource> Sources);
+
 internal static class FreestandingProjectImage
 {
     internal static string DefaultOutputPath(string projectPath, BootImageFormat format = BootImageFormat.Multiboot,
@@ -31,11 +35,31 @@ internal static class FreestandingProjectImage
             slovenianKeyboard: !acknowledgePreviewInput, requireLayout: true, acknowledgePreviewInput,
             BootImageFormat.Multiboot, enablePackageInstall: false);
 
-    internal static string BuildInstallPreview(string root, string outputPath, CancellationToken cancellationToken,
-        bool acknowledgePreviewInput) =>
-        BuildFiles(root, outputPath, gccPath: null, cancellationToken, overwriteExistingFile: false,
+    internal static (string ImagePath, string? StorageImagePath) BuildInstallPreview(string root, string outputPath,
+        CancellationToken cancellationToken, bool acknowledgePreviewInput)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ProjectManifest manifest = ReadManifest(root);
+        string image = BuildFiles(root, outputPath, gccPath: null, cancellationToken, overwriteExistingFile: false,
             slovenianKeyboard: !acknowledgePreviewInput, requireLayout: true, acknowledgePreviewInput,
-            BootImageFormat.Multiboot, enablePackageInstall: true);
+            BootImageFormat.Multiboot, enablePackageInstall: true, manifest: manifest);
+        return (image, manifest.StorageImagePath);
+    }
+
+    internal static FreestandingDebugPreview BuildDebugPreview(string root, string workspace, CancellationToken token,
+        string? gccPath = null)
+    {
+        token.ThrowIfCancellationRequested();
+        ProjectManifest manifest = ReadManifest(root);
+        workspace = Path.GetFullPath(workspace);
+        var symbols = new FreestandingDebugBuild(Path.Combine(workspace, "preview.symbols.elf"));
+        string image = BuildFiles(root, Path.Combine(workspace, "preview.bin"), gccPath, token,
+            overwriteExistingFile: false, slovenianKeyboard: null, requireLayout: false, acknowledgePreviewInput: false,
+            BootImageFormat.Multiboot, enablePackageInstall: false, manifest: manifest, debugBuild: symbols);
+        IReadOnlyList<FreestandingDebugSource> sources = symbols.Sources;
+        return new(image, symbols.SymbolPath, symbols.ImageSha256, symbols.SymbolSha256, symbols.EntryAddress,
+            sources[0].Path, manifest.StorageImagePath, sources);
+    }
 
     private static ProjectWorkspace OpenProject(string projectPath)
     {
@@ -58,14 +82,19 @@ internal static class FreestandingProjectImage
 
     private static string BuildFiles(string root, string outputPath, string? gccPath, CancellationToken cancellationToken,
         bool overwriteExistingFile, bool? slovenianKeyboard, bool requireLayout, bool acknowledgePreviewInput, BootImageFormat format,
-        bool enablePackageInstall, bool hardwarePreview = false)
+        bool enablePackageInstall, bool hardwarePreview = false, ProjectManifest? manifest = null,
+        FreestandingDebugBuild? debugBuild = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string manifestPath = Path.GetFullPath(Path.Combine(root, ProjectManifest.ManifestFileName));
-        ProjectManifest manifest = ProjectManifest.Load(manifestPath);
-        if (!manifest.IsFreestanding)
-            throw new ProjectManifestException("The image command requires a freestanding project.", manifestPath);
+        manifest ??= ReadManifest(root);
         root = manifest.DirectoryPath;
+        StringComparison pathComparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (string.Equals(manifest.StorageImagePath, Path.GetFullPath(outputPath), pathComparison) ||
+            debugBuild is not null && string.Equals(manifest.StorageImagePath, debugBuild.SymbolPath, pathComparison))
+            throw new NativeCompilationException("The output must be different from the project's ArcticFS disk image.");
+
         string source = GetSourcePath(root);
         string? layout = ProjectWorkspace.FindVisualFile(root, ProjectWorkspace.LayoutFileName);
         string? boot = ProjectWorkspace.FindVisualFile(root, ProjectWorkspace.BootLayoutFileName);
@@ -76,8 +105,6 @@ internal static class FreestandingProjectImage
 
         if (overwriteExistingFile)
         {
-            StringComparison pathComparison = OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             string?[] projectInputs =
             [
                 manifestPath, source, layout, boot, desktop,
@@ -102,7 +129,17 @@ internal static class FreestandingProjectImage
             elfBootImage: format == BootImageFormat.Elf,
             processApplications: manifest.Applications,
             enablePackageInstall: enablePackageInstall && manifest.StorageImagePath is not null,
-            hardwarePreview: hardwarePreview);
+            hardwarePreview: hardwarePreview,
+            debugBuild: debugBuild);
+    }
+
+    private static ProjectManifest ReadManifest(string root)
+    {
+        string path = Path.GetFullPath(Path.Combine(root, ProjectManifest.ManifestFileName));
+        ProjectManifest manifest = ProjectManifest.Load(path);
+        if (!manifest.IsFreestanding)
+            throw new ProjectManifestException("The image command requires a freestanding project.", path);
+        return manifest;
     }
 
     internal static string GetSourcePath(string root) => ProjectWorkspace.FindSourcePath(root) ??

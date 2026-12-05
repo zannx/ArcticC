@@ -13,6 +13,8 @@ internal sealed class EditorRun : IDisposable
     private static readonly UTF8Encoding Utf8 = new(false);
     private readonly string _source;
     private readonly string? _sourcePath;
+    private readonly string? _workingDirectory;
+    private readonly IReadOnlyList<string> _arguments;
     private readonly VisualPreview? _preview;
     private readonly object _lifetimeGate = new();
     private readonly CancellationTokenSource _lifetime = new();
@@ -22,15 +24,18 @@ internal sealed class EditorRun : IDisposable
     private bool _started;
     private bool _disposed;
 
-    internal EditorRun(string source, string? sourcePath)
+    internal EditorRun(string source, string? sourcePath, string? workingDirectory = null, IReadOnlyList<string>? arguments = null)
     {
         _source = source;
         _sourcePath = sourcePath is null ? null : Path.GetFullPath(sourcePath);
+        _workingDirectory = workingDirectory;
+        _arguments = arguments?.ToArray() ?? [];
     }
 
     internal EditorRun(VisualPreview preview) : this(string.Empty, null) => _preview = preview;
 
     internal bool IsVisualPreview => _preview is not null;
+    internal ProcessRunMeasurement? Measurement { get; private set; }
 
     internal async Task<int> RunAsync(Action<string> onOutput, CancellationToken cancellationToken, Action<Uri>? onPreviewReady = null)
     {
@@ -53,6 +58,7 @@ internal sealed class EditorRun : IDisposable
                 stopToken.ThrowIfCancellationRequested();
                 using Process worker = Process.Start(CreateStartInfo())
                     ?? throw new InvalidOperationException("Could not start ArcticC.");
+                await using var observation = new ProcessRunMonitor(worker, sample => Measurement = sample);
                 int stopRequested = 0;
                 void StopWorker()
                 {
@@ -118,7 +124,7 @@ internal sealed class EditorRun : IDisposable
         }
     }
 
-    internal static int RunWorker(string? sourcePath)
+    internal static int RunWorker(string? sourcePath, IReadOnlyList<string> arguments)
     {
         using var input = new StreamReader(Console.OpenStandardInput(), Utf8);
         using var output = new StreamWriter(Console.OpenStandardOutput(), Utf8) { AutoFlush = true };
@@ -135,7 +141,7 @@ internal sealed class EditorRun : IDisposable
                 throw new EndOfStreamException("The editor did not send the complete source.");
 
             IReadOnlyList<Statement> program = Parser.Parse(Lexer.Tokenize(new string(source), sourcePath));
-            new Interpreter(output, input, error, []).Execute(program, sourcePath);
+            new Interpreter(output, input, error, arguments).Execute(program, sourcePath);
             return 0;
         }
         catch (LanguageException exception)
@@ -193,7 +199,7 @@ internal sealed class EditorRun : IDisposable
             StandardInputEncoding = Utf8,
             StandardOutputEncoding = Utf8,
             StandardErrorEncoding = Utf8,
-            WorkingDirectory = _preview?.RootPath ?? Path.GetDirectoryName(_sourcePath) ?? Environment.CurrentDirectory,
+            WorkingDirectory = _preview?.RootPath ?? _workingDirectory ?? Path.GetDirectoryName(_sourcePath) ?? Environment.CurrentDirectory,
         };
 
         if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
@@ -211,6 +217,12 @@ internal sealed class EditorRun : IDisposable
             startInfo.ArgumentList.Add("--editor-worker");
             if (_sourcePath is not null)
                 startInfo.ArgumentList.Add(_sourcePath);
+            if (_arguments.Count > 0)
+            {
+                startInfo.ArgumentList.Add("--");
+                foreach (string argument in _arguments)
+                    startInfo.ArgumentList.Add(argument);
+            }
         }
 
         return startInfo;

@@ -15,6 +15,7 @@ internal sealed class FreestandingReloadingPreview : IAsyncDisposable
     private readonly string root;
     private readonly string qemu;
     private readonly TextWriter log;
+    private readonly Action<FreestandingPreviewStatus>? onStatus;
     private readonly FileSystemWatcher watcher;
     private readonly Dictionary<string, FileSystemWatcher> externalWatchers = new(PathComparer);
     private readonly Channel<bool> changes = Channel.CreateBounded<bool>(1);
@@ -24,11 +25,12 @@ internal sealed class FreestandingReloadingPreview : IAsyncDisposable
     private PreparedImage? activeImage;
     private SourceVersion? lastAttempt;
 
-    internal FreestandingReloadingPreview(string root, string qemu, TextWriter log)
+    internal FreestandingReloadingPreview(string root, string qemu, TextWriter log, Action<FreestandingPreviewStatus>? onStatus = null)
     {
         this.root = root;
         this.qemu = qemu;
         this.log = log;
+        this.onStatus = onStatus;
         watcher = new FileSystemWatcher(root)
         {
             IncludeSubdirectories = true,
@@ -54,13 +56,47 @@ internal sealed class FreestandingReloadingPreview : IAsyncDisposable
 
     internal async Task WatchAsync(CancellationToken token)
     {
-        while (true)
+        // Observe only the current guest. ReloadAsync owns and awaits any intentional replacement.
+        while (await WaitForChangeAsync(changes.Reader, guest?.Exit, token).ConfigureAwait(false))
         {
-            await changes.Reader.ReadAsync(token).ConfigureAwait(false);
             await Task.Delay(TimeSpan.FromMilliseconds(180), token).ConfigureAwait(false);
+            if (guest?.Exit is { IsCompleted: true } exited)
+            {
+                await ObserveGuestExitAsync(exited, token).ConfigureAwait(false);
+                return;
+            }
+
             while (changes.Reader.TryRead(out _)) { }
             await ReloadAsync(token).ConfigureAwait(false);
         }
+    }
+
+    internal static async Task<bool> WaitForChangeAsync(ChannelReader<bool> changes, Task<int>? guestExit, CancellationToken token)
+    {
+        if (guestExit is null)
+            return await changes.WaitToReadAsync(token).ConfigureAwait(false);
+
+        // A non-consuming wait leaves each file change available to the next reader.
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task<bool> change = changes.WaitToReadAsync(waiting.Token).AsTask();
+        await Task.WhenAny(change, guestExit).ConfigureAwait(false);
+        if (!guestExit.IsCompleted)
+            return await change.ConfigureAwait(false);
+
+        await waiting.CancelAsync().ConfigureAwait(false);
+        try { await change.ConfigureAwait(false); }
+        catch (OperationCanceledException) when (waiting.IsCancellationRequested) { }
+
+        await ObserveGuestExitAsync(guestExit, token).ConfigureAwait(false);
+        return false;
+    }
+
+    private static async Task ObserveGuestExitAsync(Task<int> guestExit, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        int exitCode = await guestExit.ConfigureAwait(false);
+        if (exitCode != 0)
+            throw new IOException($"QEMU closed with exit code {exitCode}.");
     }
 
     private async Task ReloadAsync(CancellationToken token)
@@ -364,8 +400,12 @@ internal sealed class FreestandingReloadingPreview : IAsyncDisposable
 
     private void SignalChange() => changes.Writer.TryWrite(true);
 
-    private void SetStatus(string phase, string? message = null, bool restarted = false) =>
-        Volatile.Write(ref status, new FreestandingPreviewStatus(Status.Generation + (restarted ? 1 : 0), phase, message));
+    private void SetStatus(string phase, string? message = null, bool restarted = false)
+    {
+        var next = new FreestandingPreviewStatus(Status.Generation + (restarted ? 1 : 0), phase, message);
+        Volatile.Write(ref status, next);
+        onStatus?.Invoke(next);
+    }
 
     public async ValueTask DisposeAsync()
     {

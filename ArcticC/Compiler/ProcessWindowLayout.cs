@@ -28,6 +28,8 @@ internal sealed record ProcessWindowLayout(string ClickHandler, byte[] Descripto
         catch (VisualMarkupException exception) { throw new NativeCompilationException(exception.Message); }
         if (!root.ProcessWindow)
             return null;
+        if (ContainsConstraintLayout(root))
+            throw Error(path, "ConstraintLayout is not supported in a packaged ProcessWindow.");
         if (root.Children is not [
             { Kind: VisualWidgetKind.StackPanel, Orientation: VisualOrientation.Vertical,
                 Children: [{ Kind: VisualWidgetKind.TextBlock } label, { Kind: VisualWidgetKind.Button } button] } panel
@@ -79,6 +81,9 @@ internal sealed record ProcessWindowLayout(string ClickHandler, byte[] Descripto
             Encoding.UTF8.GetBytes(value, data.AsSpan(offset + sizeof(int), capacity));
         }
     }
+
+    private static bool ContainsConstraintLayout(VisualDesignNode node) =>
+        node.Kind == VisualWidgetKind.ConstraintLayout || node.Children.Any(ContainsConstraintLayout);
 
     private static FreestandingVisualLayout.WidgetImage ReadIcon(string layoutPath, string image)
     {

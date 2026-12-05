@@ -37,6 +37,7 @@
     <EmbeddedResource Include="Compiler/NativeStandardNetwork.c" LogicalName="ArcticC.Compiler.NativeStandardNetwork.c" />
     <EmbeddedResource Include="Compiler/NativeStandardTimeCrypto.c" LogicalName="ArcticC.Compiler.NativeStandardTimeCrypto.c" />
     <EmbeddedResource Include="Compiler/FreestandingRuntime.s" LogicalName="ArcticC.Compiler.FreestandingRuntime.s" />
+    <EmbeddedResource Include="Compiler/FreestandingDiagnostics.s" LogicalName="ArcticC.Compiler.FreestandingDiagnostics.s" />
     <EmbeddedResource Include="Compiler/FreestandingValues.s" LogicalName="ArcticC.Compiler.FreestandingValues.s" />
     <EmbeddedResource Include="Compiler/FreestandingUserRuntime.s" LogicalName="ArcticC.Compiler.FreestandingUserRuntime.s" />
     <EmbeddedResource Include="Compiler/FreestandingMemory.s" LogicalName="ArcticC.Compiler.FreestandingMemory.s" />

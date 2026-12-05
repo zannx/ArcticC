@@ -11,6 +11,7 @@ namespace ArcticC.Projects;
 internal sealed record VisualStarFlight(int FromX, int FromY, int ToX, int ToY);
 internal enum VisualMotionEasing { Linear, EaseIn, EaseOut, EaseInOut }
 internal sealed record VisualMotionPoint(int X, int Y, int DurationMs, VisualMotionEasing Easing);
+internal sealed record VisualLayoutWarning(int Line, int Column, string Message);
 
 internal sealed class VisualMarkup
 {
@@ -167,7 +168,7 @@ internal sealed class VisualMarkup
     private readonly IReadOnlySet<string> inputHandlers;
 
     private VisualMarkup(VisualDesignNode root, IReadOnlySet<string> feedbackHandlers, IReadOnlySet<string> inputHandlers,
-        bool hasTextBox, bool hasDocumentTabs, VisualStarFlight? starFlight)
+        bool hasTextBox, bool hasDocumentTabs, VisualStarFlight? starFlight, IReadOnlyList<VisualLayoutWarning> layoutWarnings)
     {
         Root = root;
         this.feedbackHandlers = feedbackHandlers;
@@ -175,14 +176,21 @@ internal sealed class VisualMarkup
         Handlers = feedbackHandlers.Concat(inputHandlers).ToFrozenSet(StringComparer.Ordinal);
         HasTextBox = hasTextBox;
         HasDocumentTabs = hasDocumentTabs;
+        HasConstraintLayout = ContainsConstraintLayout(root);
         StarFlight = starFlight;
+        LayoutWarnings = layoutWarnings;
     }
 
     internal VisualDesignNode Root { get; }
     internal IReadOnlySet<string> Handlers { get; }
     internal bool HasTextBox { get; }
     internal bool HasDocumentTabs { get; }
+    internal bool HasConstraintLayout { get; }
     internal VisualStarFlight? StarFlight { get; }
+    internal IReadOnlyList<VisualLayoutWarning> LayoutWarnings { get; }
+    private static bool ContainsConstraintLayout(VisualDesignNode widget) =>
+        widget.Kind == VisualWidgetKind.ConstraintLayout || widget.Children.Any(ContainsConstraintLayout);
+
     internal bool AllowsHandler(string name, bool replaceInput) =>
         (replaceInput ? inputHandlers : feedbackHandlers).Contains(name);
 
@@ -231,8 +239,10 @@ internal sealed class VisualMarkup
     }
 
     internal string Render(string? message = null, string? input = null, string? formToken = null,
-        bool freestanding = false, int counter = 0, string? notice = null, Func<string, string?>? buttonImageSource = null)
+        bool freestanding = false, int counter = 0, string? notice = null, Func<string, string?>? buttonImageSource = null,
+        long? inspectorVersion = null)
     {
+        bool inspect = inspectorVersion.HasValue;
         bool isForm = Root.Kind == VisualWidgetKind.Form;
         string titleText = Escape(Root.Text);
         var html = new StringBuilder("<!doctype html><html lang=\"sl\"><head><meta charset=\"utf-8\">")
@@ -240,7 +250,15 @@ internal sealed class VisualMarkup
             .Append(titleText).Append("</title>").Append(Styles);
         if (isForm)
             html.Append(FormStyles);
+        if (HasConstraintLayout)
+            html.Append(VisualConstraintBrowser.Styles).Append("<script defer src=\"")
+                .Append(inspect ? VisualLayoutInspector.ConstraintPath : VisualConstraintBrowser.ScriptPath).Append("\"></script>");
+        if (inspect)
+            html.Append(VisualLayoutInspector.Styles).Append("<script defer src=\"")
+                .Append(VisualLayoutInspector.ScriptPath).Append("\"></script>");
         html.Append("</head><body");
+        if (inspect)
+            html.Append(" data-layout-inspector=\"").Append(inspectorVersion.GetValueOrDefault().ToString(CultureInfo.InvariantCulture)).Append('"');
         if (Root.Workspace)
             html.Append(freestanding ? " class=\"boot-preview workspace-preview\"" : " class=\"workspace-preview\"");
         else if (freestanding)
@@ -250,11 +268,13 @@ internal sealed class VisualMarkup
             html.Append(FormOptions).Append("<main class=\"arctic-form\"");
         else
             html.Append("<main");
+        AppendInspectorAttributes(html, Root, inspect);
         AppendStyle(html, Root).Append(isForm ? "><header><h1" : "><h1");
         AppendStyle(html, fontSize: Root.FontSize).Append('>').Append(titleText).Append("</h1>");
         if (isForm)
             html.Append(FormActions);
-        html.Append("<form action=\"/event\" method=\"post\">");
+        html.Append("<form action=\"").Append(inspect ? VisualLayoutInspector.EventPath : "/event")
+            .Append("\" method=\"post\">");
         if (formToken is not null)
         {
             html.Append("<input type=\"hidden\" name=\"token\" value=\"").Append(Escape(formToken)).Append("\">");
@@ -266,7 +286,7 @@ internal sealed class VisualMarkup
         string boundValue = freestanding && !HasTextBox
             ? counter.ToString(CultureInfo.InvariantCulture)
             : message ?? string.Empty;
-        bool hasBinding = RenderWidgets(html, Root.Children, input, marker, boundValue, buttonImageSource);
+        bool hasBinding = RenderWidgets(html, Root.Children, input, marker, boundValue, buttonImageSource, inspect);
         html.Append("</form>");
         string? feedback = notice ?? (hasBinding ? null : message);
         if (feedback is not null)
@@ -276,28 +296,58 @@ internal sealed class VisualMarkup
             html.Append("</div></main>").Append(FormDock);
         else
             html.Append("</main>");
+        if (inspect)
+            html.Append(VisualLayoutInspector.Panel);
         return html.Append("</body></html>").ToString();
     }
 
+    private static StringBuilder AppendInspectorAttributes(StringBuilder html, VisualDesignNode node, bool inspect)
+    {
+        if (!inspect)
+            return html;
+        html.Append(" data-arctic-widget=\"").Append(node.Id.ToString(CultureInfo.InvariantCulture))
+            .Append("\" data-arctic-kind=\"").Append(node.Kind).Append("\" data-arctic-label=\"")
+            .Append(Escape(node.Text)).Append('"');
+        if (node.Constraints?.LayoutId is { } name)
+            html.Append(" data-arctic-name=\"").Append(Escape(name)).Append('"');
+        return html;
+    }
+
     private static bool RenderWidgets(StringBuilder html, IReadOnlyList<VisualDesignNode> widgets, string? input,
-        string? marker, string boundValue, Func<string, string?>? buttonImageSource)
+        string? marker, string boundValue, Func<string, string?>? buttonImageSource, bool inspect, bool constraintChildren = false)
     {
         bool hasBinding = false;
         foreach (VisualDesignNode widget in widgets)
         {
+            if (constraintChildren)
+            {
+                html.Append("<div class=\"constraint-slot\"");
+                if (widget.Kind is VisualWidgetKind.Guideline or VisualWidgetKind.Barrier or VisualWidgetKind.Chain)
+                    AppendInspectorAttributes(html.Append(" aria-hidden=\"true\""), widget, inspect);
+                html.Append('>');
+            }
+
             switch (widget.Kind)
             {
+                case VisualWidgetKind.ConstraintLayout:
+                    html.Append("<div class=\"constraint-layout\" data-constraint-layout=\"")
+                        .Append(Escape(VisualConstraintBrowser.SerializePlan(widget.ConstraintLayout!))).Append('"');
+                    AppendStyle(AppendInspectorAttributes(html, widget, inspect), widget).Append('>');
+                    hasBinding |= RenderWidgets(html, widget.Children, input, marker, boundValue, buttonImageSource, inspect,
+                        constraintChildren: true);
+                    html.Append("</div>");
+                    break;
                 case VisualWidgetKind.StackPanel:
                     string element = widget.Orientation == VisualOrientation.Horizontal
                         ? "<div class=\"stack stack-horizontal\""
                         : "<div class=\"stack\"";
-                    AppendStyle(html.Append(element), widget).Append('>');
-                    hasBinding |= RenderWidgets(html, widget.Children, input, marker, boundValue, buttonImageSource);
+                    AppendStyle(AppendInspectorAttributes(html.Append(element), widget, inspect), widget).Append('>');
+                    hasBinding |= RenderWidgets(html, widget.Children, input, marker, boundValue, buttonImageSource, inspect);
                     html.Append("</div>");
                     break;
                 case VisualWidgetKind.TextBlock:
                     {
-                        html.Append("<p");
+                        AppendInspectorAttributes(html.Append("<p"), widget, inspect);
                         string caption = widget.Text;
                         if (marker is not null && caption.Contains(marker, StringComparison.Ordinal))
                         {
@@ -309,16 +359,19 @@ internal sealed class VisualMarkup
                         break;
                     }
                 case VisualWidgetKind.TextBox:
-                    RenderInput(html, widget, input, marker is not null);
+                    RenderInput(html, widget, input, marker is not null, inspect);
                     break;
                 case VisualWidgetKind.InstalledApps:
-                    AppendStyle(html.Append("<p"), widget).Append(">Nameščene aplikacije v ArcticC OS</p>");
+                    AppendStyle(AppendInspectorAttributes(html.Append("<p"), widget, inspect), widget)
+                        .Append(">Nameščene aplikacije v ArcticC OS</p>");
                     break;
                 case VisualWidgetKind.FileExplorer:
-                    AppendStyle(html.Append("<p"), widget).Append(">Datoteke na virtualnem disku ArcticC OS</p>");
+                    AppendStyle(AppendInspectorAttributes(html.Append("<p"), widget, inspect), widget)
+                        .Append(">Datoteke na virtualnem disku ArcticC OS</p>");
                     break;
                 case VisualWidgetKind.TabStrip:
-                    AppendStyle(html.Append("<div class=\"tab-strip\" role=\"tablist\" aria-label=\"Zavihki dokumentov\""), widget).Append('>');
+                    AppendStyle(AppendInspectorAttributes(
+                        html.Append("<div class=\"tab-strip\" role=\"tablist\" aria-label=\"Zavihki dokumentov\""), widget, inspect), widget).Append('>');
                     for (int index = 0; index < widget.TabLabels.Count; index++)
                     {
                         html.Append(index == 0 ? "<button type=\"button\" role=\"tab\" aria-selected=\"true\" disabled>" :
@@ -345,7 +398,7 @@ internal sealed class VisualMarkup
                     if (source is not null)
                         html.Append(widget.ShowButtonImageCaption ? " class=\"image-button image-launcher\" aria-label=\"" : " class=\"image-button\" aria-label=\"").Append(caption)
                             .Append("\" title=\"").Append(caption).Append('"');
-                    AppendStyle(html, widget).Append('>');
+                    AppendStyle(AppendInspectorAttributes(html, widget, inspect), widget).Append('>');
                     if (source is not null)
                     {
                         html.Append("<img src=\"").Append(Escape(source)).Append("\" alt=\"\">");
@@ -358,13 +411,16 @@ internal sealed class VisualMarkup
                     break;
                 }
             }
+
+            if (constraintChildren)
+                html.Append("</div>");
         }
         return hasBinding;
     }
 
-    private static void RenderInput(StringBuilder html, VisualDesignNode widget, string? input, bool freestanding)
+    private static void RenderInput(StringBuilder html, VisualDesignNode widget, string? input, bool freestanding, bool inspect)
     {
-        AppendStyle(html.Append("<label"), width: freestanding ? widget.Width : null,
+        AppendStyle(AppendInspectorAttributes(html.Append("<label"), widget, inspect), width: freestanding ? widget.Width : null,
                 fontSize: widget.FontSize, foreground: widget.Foreground, letterSpacing: widget.LetterSpacing)
             .Append('>').Append(Escape(widget.Text));
 
@@ -535,6 +591,7 @@ internal sealed class VisualMarkup
     private sealed class LayoutParser(string path)
     {
         private readonly HashSet<string> feedbackHandlers = new(StringComparer.Ordinal);
+        private readonly List<VisualLayoutWarning> layoutWarnings = [];
         private readonly HashSet<string> inputHandlers = new(StringComparer.Ordinal);
         private readonly HashSet<VisualWidgetRole> roles = [];
         private bool isDesktop;
@@ -677,7 +734,7 @@ internal sealed class VisualMarkup
                 MotionPath = motionPath,
             });
             return new VisualMarkup(window, feedbackHandlers.ToFrozenSet(StringComparer.Ordinal),
-                inputHandlers.ToFrozenSet(StringComparer.Ordinal), hasTextBox, tabStrip is not null, starFlight);
+                inputHandlers.ToFrozenSet(StringComparer.Ordinal), hasTextBox, tabStrip is not null, starFlight, layoutWarnings.AsReadOnly());
         }
 
         private string? ReadBootMediaPath(XElement element, string name, bool image)
@@ -847,6 +904,15 @@ internal sealed class VisualMarkup
             {
                 case "WallpaperAnimation":
                     throw Error(element, "WallpaperAnimation is only supported directly inside a Desktop Window.");
+                case "ConstraintLayout":
+                    widget = ParseConstraintLayout(element, depth, id);
+                    break;
+                case "Guideline":
+                    return ReadConstraintGuide(element, id);
+                case "Barrier":
+                    return ReadConstraintBarrier(element, id);
+                case "Chain":
+                    return ReadConstraintChain(element, id);
                 case "StackPanel":
                     {
                         CheckAttributes(element, "Role", "Orientation");
@@ -943,6 +1009,189 @@ internal sealed class VisualMarkup
             }
             return WithStyle(element, widget);
         }
+
+        private VisualDesignNode ParseConstraintLayout(XElement element, int depth, int id)
+        {
+            CheckAttributes(element);
+            VisualDesignNode[] children = ParseChildren(element, depth, VisualWidgetRole.None);
+            try
+            {
+                VisualConstraintLayout plan = VisualConstraintLayout.Compile(children);
+                if (plan.Warnings.Count != 0)
+                {
+                    XElement[] elements = element.Elements().ToArray();
+                    foreach (VisualConstraintIssue issue in plan.Warnings)
+                    {
+                        XElement widget = elements[issue.Index];
+                        var location = (IXmlLineInfo)((XObject?)widget.Attribute(issue.Attribute) ?? widget);
+                        layoutWarnings.Add(new(Math.Max(1, location.LineNumber), Math.Max(1, location.LinePosition), issue.Message));
+                    }
+                }
+                return new VisualDesignNode(id, VisualWidgetKind.ConstraintLayout, "ConstraintLayout", null, null, children)
+                {
+                    ConstraintLayout = plan,
+                };
+            }
+            catch (InvalidVisualConstraintException exception)
+            {
+                VisualConstraintIssue issue = exception.Issue;
+                XElement widget = element.Elements().ElementAt(issue.Index);
+                throw Error((XObject?)widget.Attribute(issue.Attribute) ?? widget, issue.Message);
+            }
+        }
+
+        private VisualDesignNode ReadConstraintGuide(XElement element, int id)
+        {
+            CheckConstraintHelper(element, "LayoutId", "Orientation", "Offset", "EndOffset", "Percent");
+            string layoutId = ReadConstraintId(element) ?? throw Error(element, "Guideline requires a LayoutId.");
+            VisualOrientation orientation = ReadConstraintOrientation(element);
+            string[] positions = ["Offset", "EndOffset", "Percent"];
+            string[] assigned = positions.Where(name => element.Attribute(name) is not null).ToArray();
+            if (assigned.Length != 1)
+                throw Error(element, "Guideline requires exactly one of Offset, EndOffset or Percent.");
+
+            string attribute = assigned[0];
+            var positionKind = Enum.Parse<VisualGuidePositionKind>(attribute);
+            int position = ReadInteger(element, attribute, 0, positionKind == VisualGuidePositionKind.Percent ? 100 : MaxWidgetSize)!.Value;
+            return new VisualDesignNode(id, VisualWidgetKind.Guideline, layoutId, null, null, [])
+            {
+                Constraints = new VisualConstraints { LayoutId = layoutId },
+                ConstraintGuide = new VisualConstraintGuide(orientation, positionKind, position),
+            };
+        }
+
+        private string? ReadConstraintId(XElement element)
+        {
+            XAttribute? layoutId = element.Attribute("LayoutId");
+            if (layoutId is not null && (!IsIdentifier(layoutId.Value) || layoutId.Value == "parent"))
+                throw Error(layoutId, "LayoutId must be an identifier other than 'parent'.");
+            return layoutId?.Value;
+        }
+
+        private VisualDesignNode ReadConstraintBarrier(XElement element, int id)
+        {
+            CheckConstraintHelper(element, "LayoutId", "Edge", "References", "Margin");
+            string layoutId = ReadConstraintId(element) ?? throw Error(element, "Barrier requires a LayoutId.");
+            XAttribute edgeAttribute = element.Attribute("Edge") ?? throw Error(element, "Barrier requires an Edge.");
+            VisualConstraintEdge edge = ReadConstraintEdge(edgeAttribute, edgeAttribute.Value);
+            IReadOnlyList<string> targets = ReadConstraintReferences(element);
+            int margin = ReadPixels(element, "Margin", 0, MaxWidgetSize) ?? 0;
+            return new VisualDesignNode(id, VisualWidgetKind.Barrier, layoutId, null, null, [])
+            {
+                Constraints = new VisualConstraints { LayoutId = layoutId },
+                ConstraintBarrier = new VisualConstraintBarrier(edge, targets, margin),
+            };
+        }
+
+        private VisualDesignNode ReadConstraintChain(XElement element, int id)
+        {
+            CheckConstraintHelper(element, "Orientation", "References", "Style", "StartTo", "EndTo", "StartMargin",
+                "EndMargin", "Bias", "Gap", "Weights");
+            VisualOrientation orientation = ReadConstraintOrientation(element);
+            bool horizontal = orientation == VisualOrientation.Horizontal;
+            IReadOnlyList<string> members = ReadConstraintReferences(element);
+            if (members.Count < 2)
+                throw Error(element.Attribute("References"), "Chain requires at least two members.");
+            XAttribute? styleAttribute = element.Attribute("Style");
+            VisualConstraintChainStyle style = styleAttribute?.Value switch
+            {
+                null or "Spread" => VisualConstraintChainStyle.Spread,
+                "SpreadInside" => VisualConstraintChainStyle.SpreadInside,
+                "Packed" => VisualConstraintChainStyle.Packed,
+                _ => throw Error(styleAttribute, "Chain Style must be Spread, SpreadInside or Packed."),
+            };
+            IReadOnlyList<int>? weights = null;
+            if (element.Attribute("Weights") is { } weightsAttribute)
+            {
+                string[] entries = weightsAttribute.Value.Split(',', StringSplitOptions.TrimEntries);
+                var parsed = new int[members.Count];
+                if (entries.Length != members.Count)
+                    throw Error(weightsAttribute, "Chain Weights requires a weight for each member.");
+                for (int index = 0; index < parsed.Length; index++)
+                    if (!int.TryParse(entries[index], NumberStyles.None, CultureInfo.InvariantCulture, out parsed[index]) || parsed[index] is < 1 or > 1000)
+                        throw Error(weightsAttribute, "Chain weights must be whole numbers from 1 to 1000.");
+                weights = Array.AsReadOnly(parsed);
+            }
+
+            return new VisualDesignNode(id, VisualWidgetKind.Chain, "Veriga", null, null, [])
+            {
+                ConstraintChain = new VisualConstraintChain(orientation, members,
+                    ReadAnchor(element, "StartTo") ?? new(null, horizontal ? VisualConstraintEdge.Left : VisualConstraintEdge.Top),
+                    ReadAnchor(element, "EndTo") ?? new(null, horizontal ? VisualConstraintEdge.Right : VisualConstraintEdge.Bottom),
+                    ReadPixels(element, "StartMargin", 0, MaxWidgetSize) ?? 0, ReadPixels(element, "EndMargin", 0, MaxWidgetSize) ?? 0,
+                    ReadInteger(element, "Bias", 0, 100) ?? 50, style, ReadPixels(element, "Gap", 0, MaxWidgetSize) ?? 0, weights),
+            };
+        }
+
+        private void CheckConstraintHelper(XElement element, params string[] attributes)
+        {
+            if (!IsConstraintChild(element))
+                throw Error(element, $"{element.Name} must be a direct child of a ConstraintLayout.");
+            CheckAttributes(element, false, attributes);
+            CheckText(element);
+            if (element.Elements().FirstOrDefault() is { } child)
+                throw Error(child, $"{element.Name} cannot contain child elements.");
+        }
+
+        private VisualOrientation ReadConstraintOrientation(XElement element)
+        {
+            XAttribute? attribute = element.Attribute("Orientation");
+            return attribute?.Value switch
+            {
+                "Vertical" => VisualOrientation.Vertical,
+                "Horizontal" => VisualOrientation.Horizontal,
+                _ => throw Error((XObject?)attribute ?? element, $"{element.Name} Orientation must be Vertical or Horizontal."),
+            };
+        }
+
+        private IReadOnlyList<string> ReadConstraintReferences(XElement element)
+        {
+            string value = RequiredAttribute(element, "References");
+            string[] targets = value.Split(',', StringSplitOptions.TrimEntries);
+            if (targets.Any(name => !IsIdentifier(name) || name == "parent") || targets.Distinct(StringComparer.Ordinal).Count() != targets.Length)
+                throw Error(element.Attribute("References"), $"{element.Name} References must list distinct sibling LayoutIds separated by commas.");
+            return Array.AsReadOnly(targets);
+        }
+
+        private VisualConstraints ReadConstraints(XElement element) => new()
+            {
+                LayoutId = ReadConstraintId(element),
+                LeftTo = ReadAnchor(element, "LeftTo"),
+                RightTo = ReadAnchor(element, "RightTo"),
+                TopTo = ReadAnchor(element, "TopTo"),
+                BottomTo = ReadAnchor(element, "BottomTo"),
+                LeftMargin = ReadPixels(element, "LeftMargin", 0, MaxWidgetSize) ?? 0,
+                RightMargin = ReadPixels(element, "RightMargin", 0, MaxWidgetSize) ?? 0,
+                TopMargin = ReadPixels(element, "TopMargin", 0, MaxWidgetSize) ?? 0,
+                BottomMargin = ReadPixels(element, "BottomMargin", 0, MaxWidgetSize) ?? 0,
+                HorizontalBias = ReadInteger(element, "HorizontalBias", 0, 100) ?? 50,
+                VerticalBias = ReadInteger(element, "VerticalBias", 0, 100) ?? 50,
+                MatchWidth = element.Attribute("Width")?.Value == "Match",
+                MatchHeight = element.Attribute("Height")?.Value == "Match",
+            };
+
+        private VisualConstraintAnchor? ReadAnchor(XElement element, string name)
+        {
+            if (element.Attribute(name) is not { } attribute)
+                return null;
+
+            string value = attribute.Value;
+            int separator = value.IndexOf('.');
+            if (separator <= 0 || !IsIdentifier(value[..separator]))
+                throw Error(attribute, $"{name} must use 'parent.Edge' or 'LayoutId.Edge'.");
+
+            string target = value[..separator];
+            return new(target == "parent" ? null : target, ReadConstraintEdge(attribute, value[(separator + 1)..]));
+        }
+
+        private VisualConstraintEdge ReadConstraintEdge(XAttribute attribute, string value) => value switch
+        {
+            "Left" => VisualConstraintEdge.Left,
+            "Right" => VisualConstraintEdge.Right,
+            "Top" => VisualConstraintEdge.Top,
+            "Bottom" => VisualConstraintEdge.Bottom,
+            _ => throw Error(attribute, $"The edge in {attribute.Name} must be Left, Right, Top or Bottom."),
+        };
 
         private VisualDesignNode ReadTextBox(XElement element, int id)
         {
@@ -1124,14 +1373,21 @@ internal sealed class VisualMarkup
 
         private VisualDesignNode WithStyle(XElement element, VisualDesignNode widget) => widget with
         {
-            Width = ReadPixels(element, "Width", 1, MaxWidgetSize),
-            Height = ReadPixels(element, "Height", 1, MaxWidgetSize),
+            Width = ReadDimension(element, "Width"),
+            Height = ReadDimension(element, "Height"),
+            Constraints = IsConstraintChild(element) ? ReadConstraints(element) : null,
             FontSize = ReadPixels(element, "FontSize", MinFontSize, MaxFontSize),
             LetterSpacing = ReadPixels(element, "LetterSpacing", MinLetterSpacing, MaxLetterSpacing),
             CornerRadius = ReadPixels(element, "CornerRadius", 0, MaxCornerRadius),
             Foreground = ReadColor(element, "Foreground"),
             Background = ReadColor(element, "Background"),
         };
+
+        private int? ReadDimension(XElement element, string name) =>
+            IsConstraintChild(element) && element.Attribute(name)?.Value is "Content" or "Match"
+                ? null : ReadPixels(element, name, 1, MaxWidgetSize);
+
+        private static bool IsConstraintChild(XElement element) => element.Parent?.Name == "ConstraintLayout";
 
         private int? ReadPixels(XElement element, string name, int min, int max) =>
             ReadInteger(element, name, min, max, " in pixels");
@@ -1186,7 +1442,10 @@ internal sealed class VisualMarkup
                 string name = attribute.Name.LocalName;
                 bool isStyle = supportsStyle && name is ("Width" or "Height" or "FontSize" or "LetterSpacing" or "Foreground" or "Background");
                 isStyle |= supportsStyle && name == "CornerRadius" &&
-                    element.Name.LocalName is ("Window" or "Form" or "StackPanel" or "TextBlock" or "TextBox" or "Button" or "TabStrip");
+                    element.Name.LocalName is ("Window" or "Form" or "StackPanel" or "ConstraintLayout" or "TextBlock" or "TextBox" or "Button" or "TabStrip");
+                isStyle |= supportsStyle && IsConstraintChild(element) && name is ("LayoutId" or "LeftTo" or "RightTo" or
+                    "TopTo" or "BottomTo" or "LeftMargin" or "RightMargin" or "TopMargin" or "BottomMargin" or
+                    "HorizontalBias" or "VerticalBias");
                 if (attribute.IsNamespaceDeclaration || attribute.Name.Namespace != XNamespace.None ||
                     (!isStyle && !allowed.Contains(name, StringComparer.Ordinal)))
                     throw Error(attribute, $"Attribute '{attribute.Name}' is unsupported on '{element.Name}'.");

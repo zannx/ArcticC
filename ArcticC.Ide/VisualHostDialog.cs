@@ -32,11 +32,17 @@ internal sealed class VisualHostDialog : Form
         Margin = Padding.Empty,
     };
 
+    private readonly CheckBox openBrowser = new()
+    {
+        Text = "Samodejno odpri v brskalniku", Checked = true, Dock = DockStyle.Fill,
+        ForeColor = ProjectDialogStyle.Text, Margin = Padding.Empty,
+    };
+
     internal VisualHostDialog(bool loopbackOnly = false)
     {
         ProjectDialogStyle.Apply(this);
         Text = "Zaženi vizualno aplikacijo";
-        ClientSize = new Size(596, 318);
+        ClientSize = new Size(596, 352);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
@@ -46,7 +52,7 @@ internal sealed class VisualHostDialog : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(24),
             ColumnCount = 1,
-            RowCount = 7,
+            RowCount = 8,
         };
         layout.RowStyles.Add(new(SizeType.Absolute, 55));
         layout.RowStyles.Add(new(SizeType.Absolute, 25));
@@ -54,6 +60,7 @@ internal sealed class VisualHostDialog : Form
         layout.RowStyles.Add(new(SizeType.Absolute, 44));
         layout.RowStyles.Add(new(SizeType.Absolute, 25));
         layout.RowStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.Absolute, 33));
         layout.RowStyles.Add(new(SizeType.Absolute, 40));
 
         layout.Controls.Add(ProjectDialogStyle.Heading("Zagon v brskalniku"), 0, 0);
@@ -69,6 +76,7 @@ internal sealed class VisualHostDialog : Form
         layout.Controls.Add(accessHint, 0, 3);
         layout.Controls.Add(ProjectDialogStyle.Label("Vrata"), 0, 4);
         layout.Controls.Add(portInput, 0, 5);
+        layout.Controls.Add(openBrowser, 0, 6);
 
         var footer = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         Button cancel = ProjectDialogStyle.Button("Prekliči");
@@ -79,7 +87,7 @@ internal sealed class VisualHostDialog : Form
         start.DialogResult = DialogResult.OK;
         footer.Controls.Add(cancel);
         footer.Controls.Add(start);
-        layout.Controls.Add(footer, 0, 6);
+        layout.Controls.Add(footer, 0, 7);
         Controls.Add(layout);
 
         AcceptButton = start;
@@ -89,6 +97,7 @@ internal sealed class VisualHostDialog : Form
 
     internal string Address => SelectedAddress.ToString();
     internal int Port => (int)portInput.Value;
+    internal bool OpenBrowser => openBrowser.Checked;
 
     private IPAddress SelectedAddress => (addressInput.SelectedItem as HostAddress)?.Address ?? IPAddress.Loopback;
 

@@ -9,27 +9,39 @@ internal sealed partial class EditorForm
     private bool IsBuilding => buildCancellation is not null;
     private bool IsDocumentLocked => (IsBuilding && !IsOsPreviewRunning) || IsDebugging || explorer.IsTransferring || closeWhenStopped;
 
-    private bool PrepareNativeSource(string title)
+    private bool PrepareNativeSource(string title, out EditorDocument document, out string source, string? preferredEntry = null)
     {
-        if (workspaceIsFreestanding || activeDocument.IsVisualLayout)
+        document = activeDocument;
+        source = string.Empty;
+        if (!TryResolveProjectEntry(title, out EditorDocument? entry, preferredEntry))
             return false;
-        if (documentPath is null)
-            return SaveDocument();
-        if (!activeDocument.IsDirty)
-            return true;
 
-        return MessageBox.Show(this, "Želiš pred prevajanjem shraniti spremembe?",
-            title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes && SaveDocument();
+        document = entry;
+        string? projectRoot = workspaceProjectRoot;
+        string? entryPath = document.FilePath;
+        if (document.IsDirty && entryPath is not null &&
+            MessageBox.Show(this, $"Shranim spremembe pred prevajanjem?\n\n{entryPath}",
+                title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return false;
+
+        if (!SaveDocument(document) || document.FilePath is not { } savedPath)
+            return false;
+        if (projectRoot is not null &&
+            (!CheckProjectInputPath(document, entryPath, title) ||
+                !PrepareProjectInputsForDisk(projectRoot, title, requiredFreestanding: false)))
+            return false;
+
+        source = savedPath;
+        return true;
     }
 
-    private async Task BuildDocumentAsync()
+    private async Task BuildDocumentAsync(string? preferredEntry = null, bool? debugBuild = null, NativeArchitecture? architecture = null)
     {
-        if (!CanStartProgram || !PrepareNativeSource("Gradnja programa"))
+        if (!CanStartProgram || !PrepareNativeSource("Gradnja programa", out _, out string source, preferredEntry))
             return;
 
-        string source = documentPath!;
-        bool debug = IsDebugBuildSelected;
-        BuildPlatform platform = SelectedBuildPlatform;
+        bool debug = debugBuild ?? IsDebugBuildSelected;
+        BuildPlatform platform = ResolveBuildPlatform(architecture);
         string configuration = $"{(debug ? "Debug" : "Release")} · {platform.Label}";
         string name = Path.GetFileNameWithoutExtension(source);
         string platformSuffix = platform.Architecture == NativeArchitecture.AnyCpu ? string.Empty : $"-{platform.Label}";
@@ -56,7 +68,8 @@ internal sealed partial class EditorForm
         using var cancellation = new CancellationTokenSource();
         buildCancellation = cancellation;
         CancellationToken token = cancellation.Token;
-        ClearProgramOutput();
+        ClearProgramOutput(OutputChannel.Build);
+        ClearOperationProblems(BuildProblemSource);
         SetRunControls();
         status.Text = $"Gradnja · {configuration} …";
 
@@ -65,7 +78,7 @@ internal sealed partial class EditorForm
             string executable = await Task.Run(() => NativeCompiler.Compile(source, destination, gccPath: null,
                 CompilationTarget.Native, debug, token, overwriteExistingFile: replace,
                 architecture: platform.Architecture), token);
-            QueueOutput($"Prevedeno ({configuration}) · {executable}{Environment.NewLine}");
+            QueueOutput(OutputChannel.Build, $"Prevedeno ({configuration}) · {executable}{Environment.NewLine}");
             status.Text = $"Gradnja končana · {configuration}";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -74,14 +87,13 @@ internal sealed partial class EditorForm
         }
         catch (LanguageException exception)
         {
-            SourceSpan span = exception.Span;
-            QueueOutput($"{span.FilePath ?? source}:{span.Line}:{span.Column} · {exception.Message}{Environment.NewLine}");
+            ReportLanguageProblem(BuildProblemSource, OutputChannel.Build, exception, source);
             status.Text = "Gradnja ni uspela";
         }
         catch (Exception exception) when (IsFileError(exception) ||
             exception is NativeCompilationException or System.ComponentModel.Win32Exception)
         {
-            QueueOutput($"{exception.Message}{Environment.NewLine}");
+            ReportToolProblem(BuildProblemSource, OutputChannel.Build, exception);
             status.Text = "Gradnja ni uspela";
         }
         finally

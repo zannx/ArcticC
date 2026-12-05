@@ -7,11 +7,11 @@ internal sealed partial class EditorForm
 {
     private enum DebugView { Variables, Memory, Registers, Stack, Disassembly }
 
-    private readonly Button debugButton = MakeButton("Razhrošči");
-    private readonly Button debugStepButton = MakeButton("Korak");
-    private readonly Button debugCloseButton = MakeButton("×");
-    private readonly Button readMemoryButton = MakeButton("Preberi");
-    private readonly Button variableMemoryButton = MakeButton("Poglej pomnilnik");
+    private readonly IdeIconButton debugButton = MakeCommandButton(IdeIcon.Debug);
+    private readonly IdeIconButton debugStepButton = MakeCommandButton(IdeIcon.Step);
+    private readonly IdeIconButton debugCloseButton = MakeCommandButton(IdeIcon.Close);
+    private readonly IdeIconButton readMemoryButton = MakeCommandButton(IdeIcon.Search);
+    private readonly IdeIconButton variableMemoryButton = MakeCommandButton(IdeIcon.Memory);
     private readonly ColumnStyle debugColumn = new(SizeType.Absolute, 0);
     private readonly Label debugStatus = MakeLabel(string.Empty);
     private readonly ComboBox debugViews = new()
@@ -94,15 +94,14 @@ internal sealed partial class EditorForm
         title.Font = new Font(Font, FontStyle.Bold);
         debugCloseButton.Dock = DockStyle.Right;
         debugCloseButton.Width = 32;
-        debugCloseButton.AccessibleName = "Skrij razhroščevalnik";
         debugCloseButton.Click += (_, _) => HideDebugView();
         debugStepButton.Dock = DockStyle.Right;
         debugStepButton.Click += (_, _) => debugCommand?.TrySetResult(new(DebugAction.Step));
-        shortcuts.SetToolTip(debugStepButton, "Naslednji stavek (F10)");
         header.Controls.Add(title);
-        header.Controls.Add(debugStepButton);
-        header.Controls.Add(debugCloseButton);
+        header.Controls.Add(WrapCommandButton(debugStepButton, "Naslednji stavek", "Izvedi naslednji stavek (F10)"));
+        header.Controls.Add(WrapCommandButton(debugCloseButton, "Skrij razhroščevalnik", "Skrij razhroščevalnik"));
         panel.Controls.Add(header, 0, 0);
+        debugStatus.AccessibleName = "Stanje razhroščevanja";
         panel.Controls.Add(debugStatus, 0, 1);
         debugViews.Items.AddRange(["Spremenljivke", "Pomnilnik", "Registri", "Sklad klicev", "Strojna navodila"]);
         debugViews.SelectedIndex = (int)DebugView.Variables;
@@ -133,7 +132,7 @@ internal sealed partial class EditorForm
         variableMemoryButton.Height = 30;
         variableMemoryButton.Click += (_, _) => OpenVariableMemory();
         panel.Controls.Add(debugVariables);
-        panel.Controls.Add(variableMemoryButton);
+        panel.Controls.Add(WrapCommandButton(variableMemoryButton, "Poglej pomnilnik", "Poglej pomnilnik izbrane spremenljivke"));
         return panel;
     }
 
@@ -146,7 +145,7 @@ internal sealed partial class EditorForm
             RowCount = 2,
         };
         panel.ColumnStyles.Add(new(SizeType.Percent, 100));
-        panel.ColumnStyles.Add(new(SizeType.Absolute, 85));
+        panel.ColumnStyles.Add(new(SizeType.Absolute, 45));
         panel.RowStyles.Add(new(SizeType.Absolute, 34));
         panel.RowStyles.Add(new(SizeType.Percent, 100));
         readMemoryButton.Dock = DockStyle.Fill;
@@ -159,7 +158,7 @@ internal sealed partial class EditorForm
             RequestMemoryRead();
         };
         panel.Controls.Add(memoryAddress, 0, 0);
-        panel.Controls.Add(readMemoryButton, 1, 0);
+        panel.Controls.Add(WrapCommandButton(readMemoryButton, "Preberi pomnilnik", "Preberi pomnilnik na vpisanem naslovu (Enter)"), 1, 0);
         panel.Controls.Add(debugMemory, 0, 1);
         panel.SetColumnSpan(debugMemory, 2);
         return panel;
@@ -183,8 +182,12 @@ internal sealed partial class EditorForm
     {
         bool paused = IsDebugPaused;
         bool debugging = IsDebugging;
-        debugButton.Text = debugging ? "Nadaljuj" : "Razhrošči";
-        debugButton.Enabled = debugging ? paused : CanStartProgram && !workspaceIsFreestanding && activeDocument is { IsVisualLayout: false };
+        debugButton.Icon = debugging ? IdeIcon.Continue : IdeIcon.Debug;
+        if (debugging)
+            SetCommandHint(debugButton, "Nadaljuj izvajanje", "Nadaljuj izvajanje (F6)");
+        else
+            SetCommandHint(debugButton, "Razhrošči program", "Razhrošči samostojni .exe (F6)");
+        debugButton.Enabled = debugging ? paused : CanStartProgram && !workspaceIsFreestanding && CanRunProject;
         debugStepButton.Enabled = paused;
         debugCloseButton.Enabled = !debugging;
         debugViews.Enabled = paused;

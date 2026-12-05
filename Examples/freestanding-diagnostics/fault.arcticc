@@ -1,0 +1,6 @@
+import "std:log";
+
+export func raiseTestFault() {
+    log.warn("probe", "Entering test fault");
+    log.panic("probe", "Requested test fault");
+}

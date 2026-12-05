@@ -8,7 +8,8 @@ internal sealed class EditorDocument
     private string? filePath;
     private readonly Panel sourcePane;
 
-    internal EditorDocument(string source, string? filePath, string untitledName, bool initial = false)
+    internal EditorDocument(string source, string? filePath, string untitledName, bool initial = false,
+        bool forceVisualLayout = false)
     {
         _untitledName = untitledName;
         this.filePath = filePath;
@@ -44,7 +45,7 @@ internal sealed class EditorDocument
 
         Page = new TabPage { BackColor = Editor.BackColor, Tag = this };
         Page.Controls.Add(sourcePane);
-        UpdateEditorMode();
+        UpdateEditorMode(forceVisualLayout);
         UpdateCaption();
     }
 
@@ -66,7 +67,8 @@ internal sealed class EditorDocument
     internal event Action? DesignerSelected;
     internal bool IsDirty { get; set; }
     internal bool IsInitial { get; }
-    internal string Newline { get; }
+    internal string Newline { get; private set; }
+    internal void SetSavedNewline(string newline) => Newline = newline;
     internal string DisplayName => FilePath is { } path ? Path.GetFileName(path) : _untitledName;
     internal SyntaxEditor Editor { get; }
     internal LineNumberGutter Gutter { get; }
@@ -82,10 +84,10 @@ internal sealed class EditorDocument
             Editor.Focus();
     }
 
-    private void UpdateEditorMode()
+    private void UpdateEditorMode(bool forceVisualLayout = false)
     {
         // Unsaved copies of a layout keep their designer and save as .arcticui files.
-        bool showVisualEditor = filePath is null ? VisualEditor is not null :
+        bool showVisualEditor = filePath is null ? forceVisualLayout || VisualEditor is not null :
             string.Equals(Path.GetExtension(filePath), ProjectWorkspace.LayoutExtension, StringComparison.OrdinalIgnoreCase);
         Editor.SetMarkupMode(showVisualEditor);
         if (showVisualEditor && VisualEditor is null)
@@ -121,6 +123,8 @@ internal sealed class EditorDocument
         Page.Text = IsDirty ? $"{DisplayName} *" : DisplayName;
         Page.ToolTipText = FilePath ?? _untitledName;
     }
+
+    internal void AdoptLineEndings(string source) => Newline = GetNewline(source, FilePath);
 
     private static string GetNewline(string source, string? filePath)
     {

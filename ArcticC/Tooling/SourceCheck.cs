@@ -9,14 +9,19 @@ internal sealed record SourceDiagnostic(SourceSpan Span, string Message);
 
 internal static class SourceCheck
 {
-    internal static SourceDiagnostic? FindError(string source, string? sourcePath, bool? freestanding = null)
+    internal static SourceDiagnostic? FindError(string source, string? sourcePath, bool? freestanding = null,
+        Func<string, IReadOnlyList<Statement>>? readSourceModule = null, CancellationToken cancellationToken = default,
+        Func<string, ProjectManifest>? readManifest = null, Func<string, bool>? manifestExists = null)
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             IReadOnlyList<Statement> statements = Parser.Parse(Lexer.Tokenize(source, sourcePath));
             _ = (freestanding ?? IsFreestandingProject(sourcePath))
-                ? FreestandingModules.Link(statements, sourcePath)
-                : ModuleLoader.Expand(statements, sourcePath);
+                ? FreestandingModules.Link(statements, sourcePath, readSourceModule, cancellationToken, readManifest, manifestExists)
+                : ModuleLoader.Expand(statements, sourcePath, readSourceModule: readSourceModule,
+                    cancellationToken: cancellationToken, readManifest: readManifest, manifestExists: manifestExists);
+            cancellationToken.ThrowIfCancellationRequested();
             return null;
         }
         catch (LanguageException exception)

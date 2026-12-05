@@ -23,6 +23,8 @@ internal sealed partial class EditorForm
 
     private enum DebugAction { Continue, Step, Breakpoint, Memory, Details }
 
+    private readonly record struct DebugBreakpoint(string Path, int Line);
+
     private readonly record struct DebugRequest(DebugAction Action, int Line = 0, ulong Address = 0,
         DebugView View = DebugView.Variables);
 
@@ -54,7 +56,7 @@ internal sealed partial class EditorForm
 
     private void ToggleBreakpoint(int line)
     {
-        if (activeDocument.IsVisualLayout)
+        if (!HasArcticSource(activeDocument))
             return;
         if (IsDebugging)
         {
@@ -105,19 +107,21 @@ internal sealed partial class EditorForm
 
     private void UpdateDebugGutter() => activeDocument.Gutter.SetDebugLines(breakpoints, executionLine);
 
-    private async Task RunNativeDebugAsync()
+    private async Task RunNativeDebugAsync(string? preferredEntry = null, string? preferredWorkingDirectory = null,
+        IReadOnlyList<string>? arguments = null, NativeArchitecture? architecture = null)
     {
-        if (!PrepareNativeSource("Razhroščevanje"))
+        if (!PrepareNativeSource("Razhroščevanje", out EditorDocument document, out string source, preferredEntry))
             return;
 
-        string source = documentPath!;
-        string workingDirectory = Path.GetDirectoryName(source)!;
-        BuildPlatform platform = SelectedBuildPlatform;
+        SelectDocumentTab(document);
+        string workingDirectory = preferredWorkingDirectory ?? workspaceProjectRoot ?? Path.GetDirectoryName(source)!;
+        BuildPlatform platform = ResolveBuildPlatform(architecture);
         using var cancellation = new CancellationTokenSource();
         CancellationToken token = cancellation.Token;
         string? executable = null;
         DirectoryInfo? workspace = null;
-        ClearProgramOutput();
+        ClearProgramOutput(OutputChannel.Debug);
+        ClearOperationProblems(DebugProblemSource);
         HideModuleHints();
         ResetDebugView();
         nativeDebugCancellation = cancellation;
@@ -134,19 +138,19 @@ internal sealed partial class EditorForm
                 CompilationTarget.Native, debug: true, cancellationToken: token, architecture: platform.Architecture), token);
             token.ThrowIfCancellationRequested();
 
-            await using GdbSession session = await GdbSession.StartAsync(executable, workingDirectory, token);
+            await using GdbSession session = await GdbSession.StartAsync(executable, workingDirectory, token, arguments);
             nativeSession = session;
-            session.OutputReceived += QueueOutput;
-            var installed = new Dictionary<int, int>();
+            session.OutputReceived += chunk => QueueOutput(OutputChannel.Debug, chunk);
+            var installed = new Dictionary<DebugBreakpoint, int>();
             foreach (int line in breakpoints.Order())
             {
                 try
                 {
-                    installed.Add(line, await session.SetBreakpointAsync(source, line, token));
+                    installed.Add(new(source, line), await session.SetBreakpointAsync(source, line, token));
                 }
                 catch (InvalidOperationException exception)
                 {
-                    QueueOutput($"Prekinitvena točka v vrstici {line}: {exception.Message}{Environment.NewLine}");
+                    QueueOutput(OutputChannel.Debug, $"Prekinitvena točka v vrstici {line}: {exception.Message}{Environment.NewLine}");
                 }
             }
             if (installed.Count == 0)
@@ -157,7 +161,7 @@ internal sealed partial class EditorForm
                 }
                 catch (InvalidOperationException exception)
                 {
-                    QueueOutput($"Samodejna začetna prekinitvena točka ni na voljo: {exception.Message}{Environment.NewLine}");
+                    QueueOutput(OutputChannel.Debug, $"Samodejna začetna prekinitvena točka ni na voljo: {exception.Message}{Environment.NewLine}");
                 }
             }
 
@@ -183,11 +187,16 @@ internal sealed partial class EditorForm
         {
             SetDebugStatus("Razhroščevanje ustavljeno");
         }
-        catch (Exception exception) when (IsFileError(exception) || exception is LanguageException
-            or NativeCompilationException or InvalidOperationException or System.ComponentModel.Win32Exception
+        catch (LanguageException exception)
+        {
+            ReportLanguageProblem(DebugProblemSource, OutputChannel.Debug, exception, source);
+            SetDebugStatus("Razhroščevanje ni uspelo");
+        }
+        catch (Exception exception) when (IsFileError(exception) || exception is NativeCompilationException
+            or InvalidOperationException or System.ComponentModel.Win32Exception
             or TimeoutException)
         {
-            QueueOutput($"{exception.Message}{Environment.NewLine}");
+            ReportToolProblem(DebugProblemSource, OutputChannel.Debug, exception);
             SetDebugStatus("Razhroščevanje ni uspelo");
         }
         finally
@@ -215,13 +224,13 @@ internal sealed partial class EditorForm
         }
     }
 
-    private void MarkDebugRunning()
+    private void MarkDebugRunning(string target = "Program")
     {
         executionLine = null;
         UpdateDebugGutter();
         debugInferiorRunning = true;
         SetRunControls();
-        SetDebugStatus("Program teče …");
+        SetDebugStatus($"{target} teče …");
     }
 
     private static async Task<GdbStop> StepToArcticSourceAsync(GdbSession session, CancellationToken token)
@@ -239,9 +248,10 @@ internal sealed partial class EditorForm
         return stop;
     }
 
-    private async Task ShowDebugStopAsync(GdbSession session, string source, GdbStop stop, CancellationToken token)
+    private async Task ShowDebugStopAsync(GdbSession session, string? source, GdbStop stop, CancellationToken token,
+        bool kernel = false)
     {
-        executionLine = stop.SourcePath is { } path &&
+        executionLine = source is not null && stop.SourcePath is { } path &&
             string.Equals(path.Replace('\\', '/'), source.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)
             ? stop.Line : null;
         UpdateDebugGutter();
@@ -257,8 +267,10 @@ internal sealed partial class EditorForm
         debugVariables.Items.Clear();
         debugDetails.Clear();
         debugMemory.Clear();
-        debugViews.SelectedIndex = (int)DebugView.Variables;
-        if (stop.SourcePath?.EndsWith(".arcticc", StringComparison.OrdinalIgnoreCase) == true)
+        debugViews.SelectedIndex = (int)(kernel ? DebugView.Registers : DebugView.Variables);
+        if (kernel)
+            debugDetails.Text = await session.GetRegistersAsync(token);
+        else if (stop.SourcePath?.EndsWith(".arcticc", StringComparison.OrdinalIgnoreCase) == true)
         {
             try
             {
@@ -266,13 +278,13 @@ internal sealed partial class EditorForm
             }
             catch (InvalidOperationException exception)
             {
-                QueueOutput($"Prikaz spremenljivk: {exception.Message}{Environment.NewLine}");
+                QueueOutput(OutputChannel.Debug, $"Prikaz spremenljivk: {exception.Message}{Environment.NewLine}");
             }
         }
     }
 
     private async Task<DebugAction> WaitForDebugActionAsync(GdbSession session, string source,
-        Dictionary<int, int> installed, CancellationToken token)
+        Dictionary<DebugBreakpoint, int> installed, CancellationToken token, bool kernel = false)
     {
         while (true)
         {
@@ -289,13 +301,14 @@ internal sealed partial class EditorForm
                 switch (request.Action)
                 {
                     case DebugAction.Breakpoint:
-                        if (installed.TryGetValue(request.Line, out int id))
+                        var breakpoint = new DebugBreakpoint(kernel ? activeDocument.FilePath ?? source : source, request.Line);
+                        if (installed.TryGetValue(breakpoint, out int id))
                         {
                             await session.RemoveBreakpointAsync(id, token);
-                            installed.Remove(request.Line);
+                            installed.Remove(breakpoint);
                         }
                         else if (!breakpoints.Contains(request.Line))
-                            installed.Add(request.Line, await session.SetBreakpointAsync(source, request.Line, token));
+                            installed.Add(breakpoint, await session.SetBreakpointAsync(breakpoint.Path, request.Line, token, hardware: kernel));
                         ToggleBreakpointMarker(request.Line);
                         break;
                     case DebugAction.Memory:
@@ -319,7 +332,7 @@ internal sealed partial class EditorForm
                 else if (request.Action == DebugAction.Details)
                     debugDetails.Text = exception.Message;
                 else
-                    QueueOutput($"Prekinitvena točka v vrstici {request.Line}: {exception.Message}{Environment.NewLine}");
+                    QueueOutput(OutputChannel.Debug, $"Prekinitvena točka v vrstici {request.Line}: {exception.Message}{Environment.NewLine}");
             }
         }
     }
@@ -340,7 +353,7 @@ internal sealed partial class EditorForm
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
             if (ReferenceEquals(nativeSession, session) && debugInferiorRunning)
-                QueueOutput($"Vnosa ni bilo mogoče poslati. {exception.Message}{Environment.NewLine}");
+                QueueOutput(OutputChannel.Debug, $"Vnosa ni bilo mogoče poslati. {exception.Message}{Environment.NewLine}");
         }
     }
 }

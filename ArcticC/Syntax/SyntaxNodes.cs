@@ -33,6 +33,8 @@ namespace ArcticC.Syntax
         SourceSpan Span) : Statement(Span)
     {
         public string? Alias { get; init; }
+        internal SourceSpan PathSpan { get; init; }
+        internal SourceSpan? AliasSpan { get; init; }
     }
 
     public sealed record ModuleStatement(
@@ -92,6 +94,7 @@ namespace ArcticC.Syntax
         SourceSpan Span) : Statement(Span)
     {
         public bool IsExported { get; init; }
+        internal SourceSpan NameSpan { get; init; }
     }
 
     public sealed record TypeStatement(
@@ -100,6 +103,7 @@ namespace ArcticC.Syntax
         SourceSpan Span) : Statement(Span)
     {
         public bool IsExported { get; init; }
+        internal SourceSpan NameSpan { get; init; }
     }
 
     public sealed record IndexAssignmentStatement(

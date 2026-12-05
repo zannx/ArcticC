@@ -123,14 +123,69 @@ unsaved edits. Use **Ctrl+Tab** to switch tabs, **Ctrl+S** to save the active
 file, and **Ctrl+W** to close the active tab. Closing a changed tab prompts
 you to save it.
 
+The IDE keeps recovery snapshots of unsaved tabs in
+`%LOCALAPPDATA%\ArcticC\ide-recovery`. After an unexpected exit,
+**Obnovitev dela** lets you select which drafts to restore. Choose
+**Pozneje** to keep them available through the command palette. Restoring a
+draft reopens it as an unsaved tab. If its file changed outside the IDE, the
+save dialog lets you reload from disk or keep your edits and save a separate
+copy.
+
+Press **Ctrl+P** to find open tabs and ArcticC project files by name or path.
+Press **Ctrl+Shift+P** to search the command palette by action or shortcut.
+Use the arrow keys to select a result, **Enter** to open or run it, and
+**Esc** to close the picker.
+
+Press **Ctrl+Shift+F** to search for text in project source, layout, and manifest
+files. Search uses the unsaved contents of open tabs and shows each match with
+its file, line, column, and preview. Enable case matching when needed.
+
+Press **F12** on a function or constructor call to select its declaration, or
+on a file import to open its module. Navigation uses unsaved source buffers
+and follows the module's export rules. In the Designer, select a button and
+press **F12** to open its existing event handler. Press **Alt+Left** to return
+to the previous location.
+
+Press **Alt+F7** on a function or constructor to find its definition and
+calls across the project. The results show the source line and open the exact
+identifier. Search uses the unsaved contents of open tabs, follows module
+exports and distinguishes same-named declarations in separate scopes.
+**Shift+F6** previews a function rename before changing the editor buffer.
+The rename proof covers hosted nested functions and top-level functions in an
+unsaved source without imports. It checks that every direct call still selects
+the corresponding declaration after the change.
+
 Type a module alias followed by `.` or press **Ctrl+Space** after the dot to
 see its public functions and types. Use the arrow keys to select a member and
 press **Enter** or **Tab** to insert it. Typing `(` after a module member name
-shows its parameters.
+shows its parameters. **Ctrl+Space** in a local expression offers visible
+functions, types, parameters and variables from the current source.
 
 The editor checks syntax and imports as you type. It marks the first problem
 and displays a diagnostic below the code. Click the diagnostic to jump to its
 source location.
+
+Press **Ctrl+Shift+M** to open **Težave**. **Preveri projekt** checks the
+workspace's ArcticC sources, Designer layouts, and manifests. The checker uses
+open buffers, including unsaved edits. Select a row and choose **Odpri mesto**
+to open its file and source location. The same list includes reports from
+builds, debugging, tests, and previews. An incomplete layout constraint links
+to the relevant element or attribute in the XML editor.
+
+Press **Ctrl+Alt+T** to run `tests/**/*.test.arcticc`. The IDE checks for
+unsaved changes before using the files on disk. Each test runs in a separate
+interpreter process with closed input. **Testi** shows completed results while
+the suite is running. Select a result to see its output, or choose **Odpri test**
+to jump to the failure or test file. **Shift+F5** stops the current test run.
+Use **Zaženi izbrani test** to rerun one case or **Ponovi neuspele** to rerun
+only the failures. Other completed results stay visible. A named **Testi**
+profile can select a file or directory within the project.
+In **Izpis**, select the program, build, debugger, tests, or preview log.
+**Filtriraj besedilo izpisa** shows lines containing the text you enter.
+Clear the filter to show the retained output for that channel.
+**Zmogljivost** records the wall time, CPU time and observed peak working set
+of completed interpreter, hosted-preview and graphical QEMU processes. The
+QEMU row identifies the Windows host process.
 
 From the repository on Windows with the .NET 10 SDK and Desktop Runtime, run:
 
@@ -139,25 +194,40 @@ dotnet run --project ArcticC.Ide -c Release
 ~~~
 
 Omit the argument to see the startup screen. **Odpri projekt** opens an
-existing `arcticc.json` project. **Ustvari projekt** offers three templates.
+existing `arcticc.json` project. **Ustvari projekt** offers four templates.
 **Konzolna aplikacija** is the default and creates `arcticc.json` with a runnable
 `main.arcticc`. **Prazen projekt** creates only `arcticc.json`, so you can add
 your own source files. **Vizualna aplikacija** creates a browser interface and
-its ArcticC event handlers. The startup screen also lists
+its ArcticC event handlers. **Operacijski sistem** creates a freestanding
+desktop project. The startup screen also lists
 recent projects and offers **Odpri urejevalnik** for standalone files.
 Pass a project folder, its manifest, or an `.arcticc` or `.arcticui` file to open it directly.
 In an existing window, **Projekt** opens the same project chooser and keeps
-your open tabs and edits.
+your open tabs and edits. The project and workspace-folder choosers become
+available again after the active run, build, or debug session ends.
 
-In a console project, press **F5** to run the current editor contents in the interpreter and see the
-output in the lower pane. While it runs, type a line in the input field and press **Enter** to
-send it to the program. Press **Shift+F5** to stop the run.
+In a console project, press **F5** to run `main.arcticc` or `src/main.arcticc`
+in the interpreter, whichever the project uses. The current tab stays open,
+and the IDE uses the entry tab's unsaved contents when it is open. The project
+root is the working directory. **Ctrl+Alt+F5** runs the current `.arcticc`
+tab by itself. With a standalone file, **F5** also runs the current tab.
+While a program runs, type a line in the input field and press **Enter** to
+send it to the program. Press **Shift+F5** to stop it.
+
+Open **Profili zagona → Nov profil zagona** to name a profile and choose its
+mode. Interpreter and GDB profiles support a project-relative entry file,
+a working directory and arguments as a JSON list of strings, for example
+`["Ana Novak", "--izpis"]`. Native build profiles can select Debug or Release
+and a GCC architecture. Visual and freestanding projects also offer their
+browser and QEMU targets. **F5** uses the chosen profile. **Privzeti zagon**
+restores the project's standard **F5** action. Profiles and the active
+selection are saved per project in the current Windows user's settings.
 
 Select **Release** or **Debug** under **Konfiguracija**, then click
 **Prevedi .exe** or press **Ctrl+Shift+B** to save a standalone Windows
 executable. Release is the default and enables GCC optimizations. Debug
 includes symbols and source-line mappings for GDB. The editor asks before
-replacing an existing executable.
+replacing an existing executable. Project builds target the entry file.
 
 Under **Platforma**, **Any CPU** uses GCC's default architecture. Select **x86**
 for a 32-bit executable or **x64** for a 64-bit executable. Each selection applies
@@ -167,7 +237,8 @@ and **Platforma** for each project in the current Windows user's settings.
 
 To debug a native Windows executable, save the source and click in the left
 margin or press **F9** to set a breakpoint. Click **Razhrošči** or press
-**F6** to build and start under GDB. **F6** also continues a paused session,
+**F6** to build and start the project entry or standalone file under GDB.
+**F6** also continues a paused session,
 **F10** steps over the current statement, and **Shift+F5** stops it.
 If you start without breakpoints, the IDE tries to stop at the first
 executable line.
@@ -175,8 +246,9 @@ executable line.
 The right pane shows variables and their addresses when paused. Double-click a
 variable to read 64 bytes at its address, or enter a hexadecimal address in
 **Pomnilnik**. The pane also shows CPU registers, the call stack, and machine
-instructions. The IDE uses the source file's directory as the program's
-working directory and builds the executable in a temporary directory.
+instructions. The working directory is the project root or the source file's
+directory for a standalone file. The IDE builds the debug executable in a
+temporary directory.
 The debugger looks for `gdb.exe` on PATH and in the standard MSYS2 toolchain
 directories. Set `ARCTICC_GDB` to an absolute path to select a specific GDB.
 
@@ -185,6 +257,9 @@ directories. Set `ARCTICC_GDB` to an absolute path to select a specific GDB.
 Create a **Vizualna aplikacija** project and edit `layout.arcticui` to change
 the interface. The layout tab opens in **Oblikovalnik**. Drag a widget from
 the toolbox onto the preview, or select a toolbox item and press **Enter**.
+Use **Drevo gradnikov** to select a nested widget with the mouse or keyboard.
+The tree, preview, and **Lastnosti** use the same selection. The designer
+keeps that selection across XML edits when it can identify the widget.
 Switch to **XML** to view or edit the generated markup. A double-click on a
 preview button opens its function in `main.arcticc` or creates one and sets
 the `Click` attribute. A button becomes active in the browser after you assign
@@ -197,11 +272,47 @@ the preview and XML. Sizes use pixels and colors use `#RRGGBB`. Clear an
 optional size or color to restore the default. The hosted page uses the same
 settings.
 
-The XML vocabulary supports `Window`, `StackPanel`, `TextBlock`, one `TextBox`,
-and `Button`. A handler takes one string argument with the text from the form
+The XML vocabulary includes `Window`, `StackPanel`, `ConstraintLayout`,
+`TextBlock`, one `TextBox`, and `Button`. A handler takes one string argument with the text from the form
 and returns a string to display. Press **F5**, choose a listening address and
 port, and click **Zaženi** to open the interface in your browser. **Shift+F5**
 stops the host. Save changes and restart the host to load them.
+
+For a responsive interface, add a **ConstraintLayout** from the toolbox and
+place the widgets inside it. Select a widget and drag a handle from its edge
+to the parent or to a named sibling. Set the widget ID, margins, bias and size
+in **Lastnosti**. Clear **Prilagodi oknu** to enter a preview width and height
+without changing the XML. Open the [responsive example](Examples/visual-constraints/arcticc.json)
+or see the [layout reference](docs/language-reference.md#responsive-constraintlayout).
+
+**Naprava predogleda** offers phone, tablet, laptop, and desktop viewport
+presets. **Zasukaj predogled** swaps width and height. Choose **Po meri** to
+return to your custom dimensions. When a constrained widget is selected,
+**Lastnosti** shows its calculated bounds and its parent's dimensions in
+logical pixels.
+
+**Ctrl+Alt+V** opens the **Predogled** activity. It shows the target and the
+current preparation, launch, running, stopping, or failure state. For a
+running browser preview you can copy its address or open it from the panel.
+Clear **Samodejno odpri v brskalniku** in the launch dialog to start the
+server and open its address later. **Odpri izpis** shows the preview log.
+For a hosted preview on loopback, **Preglej postavitev** opens the live
+widget tree and measured bounds. The inspector reloads saved changes in
+`layout.arcticui` or `main.arcticc`, keeping the current input and selection.
+An invalid save shows a diagnostic while the inspector retains the last valid
+layout. The regular browser preview keeps its launch-time layout.
+
+With the **F5** QEMU window, **Premor** and **Nadaljuj** update the preview
+state after QEMU confirms the change. **Zajemi PNG** saves the guest display
+while running or paused. **Ustavi predogled** ends the IDE-owned QEMU process.
+Use **Alt+Tab** to return to the IDE when QEMU is full screen.
+
+The boot timeline records the build SHA-256, process ID, QMP confirmation and
+kernel serial milestones. Every offset is measured by the host from the start
+of preparation. Rows labelled **serijski izpis gosta** contain the exact guest
+messages with the host's observation time. After QMP confirms the CPU is running,
+the IDE waits up to 20 seconds for `GUI ready`. A timeout, `GUI unavailable`,
+or a premature QEMU exit appears in the preview and its log.
 
 The host listens on `127.0.0.1:8080` by default. To open the interface from
 another device on a trusted local network, select the computer's LAN IPv4
@@ -228,10 +339,47 @@ after a successful reload. **Shift+F5** stops the current preview. Set `ARCTICC_
 to the full path of a QEMU executable before starting the IDE, or put
 `qemu-system-i386.exe` or `qemu-system-x86_64.exe` on PATH. The
 [command-line example](#freestanding-visual-counter) builds the same image.
+
+To debug a freestanding project, create a **Jedro x86 · GDB** run profile
+or choose **Razhrošči jedro x86 v QEMU** from the command palette. Set a
+breakpoint on an executable ArcticC line with **F9** and start the profile
+with **F5**. If there are no breakpoints, the IDE stops at the kernel's
+ArcticC entry. **F10** steps to the next statement and **F6** continues.
+The inspector shows 32-bit registers, stack, disassembly, and a 64-byte
+memory view for a hexadecimal guest address. The graphical QEMU window
+stays hidden in this profile. Set `ARCTICC_GDB` to a trusted local
+`gdb.exe` or install it alongside GCC.
+
+The debug log shows the SHA-256 of the Multiboot image and the matching
+ELF32 symbols from the same build. Source navigation verifies the source
+used by that build. The debugger uses private local named pipes and opens
+no GDB TCP listener. Any configured ArcticFS storage is copied into the
+temporary debug workspace, where guest writes are disposable.
+
+Open [the diagnostics sample](Examples/freestanding-diagnostics) and choose
+**Diagnostika jedra → Zaženi diagnostiko**. The diskless QEMU session captures
+structured guest logs and a deliberate x86 invalid-opcode exception. It saves
+the portable report after QEMU exits. Open `report.json` next to its saved
+boot image, ELF symbols, and source files using **Odpri poročilo**. **Odpri
+izvorno vrstico** verifies the build and jumps to `fault.arcticc:5`. For an
+edited or unavailable project source, the IDE displays the archived source.
+
+Freestanding `std:log` provides `info(category, message)`,
+`warn(category, message)`, and `error(category, message)`. Diagnostic records
+carry the guest tick counter, severity, and text. `panic(category, message)`
+emits the error and raises an x86 exception at its call site. The diagnostics
+view distinguishes guest faults, a readiness timeout, and an emulator exit.
+Reports are stored under `%LOCALAPPDATA%\ArcticC\diagnostics` on Windows.
+
 The [freestanding text input example](#freestanding-visual-text-input) adds
 a `TextBox` and displays the button handler's result in a `TextBlock`.
 The [LAN settings example](#freestanding-lan-settings) uses the same
 designer to build an application-style settings panel for the boot target.
+
+With configured ArcticFS storage, the IDE uses a separate COM3 channel for
+window resize requests. COM1 carries console and package data, and COM2
+carries package installation. Diskless window previews share a duplex
+COM1 pipe for console output and display commands. QMP has a separate channel.
 
 ## Operating-system projects
 
@@ -258,10 +406,46 @@ the desktop. Type a guest `.bat` filename to run it, or connect commands with
 
 Use **F5** for the QEMU preview or **Zgradi sliko OS**
 (**Ctrl+Shift+B**) to export a Multiboot `.bin` image or a Multiboot ELF32
-`.elf` kernel. The supported reference platform is 32-bit x86. Apps share the
-kernel and each keeps its own UI state while the desktop shows one at a time.
+`.elf` kernel. The supported reference platform is 32-bit x86. Built-in desktop
+apps keep their own UI state. You can open several windows, click one to bring
+it to the front, and restore minimized windows from the taskbar.
+
+Open **Analizator zagonskih slik** on the OS toolbar or in the command palette
+to inspect a `.bin` or `.elf` before booting it. It opens the file read-only
+and reports the format, entry point, load ranges, size, SHA-256, and any
+framebuffer request in the Multiboot header. Select a second image to compare
+the formats, checksums, sizes, and ranges. If you have just built an image in
+the same IDE project, the analyzer opens it in the first pane.
+
 The system template configures `system.img` as its persistent virtual disk.
 The IDE initializes it on first preview and reuses it on subsequent launches.
+To test storage on a disposable disk, open a fresh copy of the project and
+choose a new path such as `qa-system.img` for its `storage` field. The IDE
+creates a 1 MiB ArcticFS file when the guest starts. Keep the same temporary
+file across guest restarts when testing persistence.
+
+After stopping the guest, open **Brskalnik ArcticFS** from the OS toolbar
+or the command palette. It opens a detached 1 MiB image read-only and
+displays the volume version, SHA-256, folder tree, and metadata. It
+understands ArcticFS v1 and v2, including compressed text and binary
+files. Select a regular file and choose **Izvozi datoteko** to create a
+new host file. Symbolic links are displayed with their target paths.
+
+Open [the OS scenario project](Examples/freestanding-os-tests) and choose
+**Zaženi preizkuse OS** to check boot, TextBox input, and persistence after a
+restart. Select a folder for the result. The IDE builds once, runs the
+cases in order, and saves `report.json`, raw serial logs for each boot, and
+the requested PNGs. **Odpri rezultate preizkusov OS** in the command palette
+reopens the most recent report folder for the current IDE session.
+
+Define project scenarios in `os-tests.json`. Each case has a name and
+expected complete serial lines in order. Optional `inputs` send logical
+framebuffer clicks or key characters. Use `screenshot: true` to capture a
+PNG after a passing case. Use `restartBefore: true` to close the current
+guest and boot the same image again. Setting `storage: true` creates a
+fresh 1 MiB ArcticFS disk that persists between boots within this test run.
+Case output shows pass, failure, or skipped and the byte ranges of observed
+serial evidence. A failed prerequisite skips later dependent cases.
 
 The same flow is available from the terminal.
 
@@ -590,6 +774,38 @@ is no longer needed.
 
 ## Development
 
+### Android Studio workflow study
+
+| Android Studio workflow | ArcticC IDE adaptation |
+| --- | --- |
+| Code navigation, generation, and inspections help developers understand a project and jump to a problem. [Editor](https://developer.android.com/studio/intro/user-interface) · [Lint](https://developer.android.com/studio/write/lint) | Find usages by symbol identity and use the existing Problems window for source and layout diagnostics. Add a validated rename preview and completion for local symbols. |
+| Run and debug configurations store options for launching applications and tests. [Run configurations](https://developer.android.com/studio/run/rundebugconfig) | Save named launch targets and file arguments for an ArcticC project, building on its Debug and Release settings and its existing interpreter, native and QEMU launch paths. |
+| Layout Inspector examines a live application's component tree and properties. [Layout Inspector](https://developer.android.com/studio/debug/layout-inspector) | Preview common viewports in the Designer, show calculated widget bounds and inspect the hosted application's actual layout during preview. |
+| Logcat searches live output and the Profiler measures CPU and memory. [Logcat](https://developer.android.com/studio/debug/logcat) · [Profiler](https://developer.android.com/studio/profile/index.html) | Filter console, build, debugger, test and preview output. Measure ArcticC processes locally and label the measured process. |
+| Test tooling runs individual tests and reports results across configurations. [Testing](https://developer.android.com/studio/test) | Run individual tests, suites and previous failures while retaining the other result rows. |
+
+#### Operating-system tooling roadmap
+
+ArcticC IDE builds and inspects `.bin` and ELF32 images, controls its QEMU
+window, and displays the guest framebuffer on loopback. The roadmap also
+covers source-level debugging and guest diagnostics.
+
+| Android Studio workflow | Proposed ArcticC OS workflow |
+| --- | --- |
+| APK Analyzer compares build artifacts. [APK Analyzer](https://developer.android.com/studio/debug/apk-analyzer) | Inspect a Multiboot image before running it. Show its entry point, load ranges, size, and SHA-256, with a comparison against another image. |
+| Device Manager configures and controls virtual devices. [Device Manager](https://developer.android.com/studio/run/managing-avds) | Control one IDE-owned QEMU session, show its actual state, pause or resume it, and save a screenshot. Use a disposable ArcticFS copy when a disk is needed. [QEMU QMP](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html) |
+| System traces correlate lifecycle and resource events. [System trace](https://developer.android.com/studio/profile/cpu-profiler) | Measure compilation and QEMU startup on the host. Include exact guest serial milestones such as boot screen and graphics readiness. |
+| Native debugging can stop at source breakpoints and inspect state. [Native debugging](https://developer.android.com/studio/debug) | Preserve kernel symbols from the exact boot build. Attach GDB over a private QEMU debugger transport and inspect registers and guest memory while paused. [QEMU GDB](https://www.qemu.org/docs/master/system/gdb.html) |
+| Device Explorer opens files from the target. [Device Explorer](https://developer.android.com/studio/debug/device-file-explorer) | Browse and export files from a validated, read-only copy of an ArcticFS image. |
+| Managed devices run repeatable guest tests. [Managed-device tests](https://developer.android.com/studio/test/managed-devices) | Run boot, input, and persistence smoke tests sequentially. Keep the image hash, serial output, and screenshot with the result. |
+
+The standard ELF export is a minimal loader image. The IDE's kernel
+debug profile separately builds an ELF32 symbol file from the exact boot
+build. Emulator tests use one QEMU instance with 32 MB of RAM and one TCG
+vCPU, without a guest network adapter or physical disks.
+
+### Build and test
+
 Restore, build, and run all tests from the repository root:
 
 ~~~console
@@ -607,7 +823,44 @@ The main directories are:
 - `docs/` — language documentation.
 
 CI runs the build and test suite on Windows and Linux. It also verifies that the
-local .NET tool package can be created and launched.
+local .NET tool package can be created and launched. The Windows job builds
+the desktop IDE and exercises its interpreter and test workers.
+
+Run the same worker checks locally after building the IDE. Add `-Desktop`
+in an interactive Windows session to exercise the editor windows as well.
+
+~~~powershell
+dotnet build ArcticC.Ide/ArcticC.Ide.csproj -c Release
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\scripts\Test-IdeWorkflow.ps1 -IdePath .\ArcticC.Ide\bin\Release\net10.0-windows\ArcticC.Ide.exe
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\scripts\Test-IdeWorkflow.ps1 -IdePath .\ArcticC.Ide\bin\Release\net10.0-windows\ArcticC.Ide.exe -Desktop
+~~~
+
+The tests use temporary projects and a separate recovery directory. They cover
+draft recovery, save conflicts, project switching, run and build targets,
+search, definition jumps, workspace checks, test execution, and the Designer
+with the localhost preview. Pass `-NativeToolchainDirectory` to the desktop
+runner to exercise the debugger with a local GCC and GDB toolchain.
+
+Run the QEMU controls smoke test in an interactive Windows session with GCC and
+a local QEMU executable. Its default scenario boots without disks. Add
+`-TemporaryStorage` to repeat with a fresh 1 MiB virtual disk, or
+`-MissingGuestReady` to verify the deadline with a guest waiting for serial
+input.
+
+~~~powershell
+& .\scripts\Test-IdeQemuControls.ps1 -IdePath .\ArcticC.Ide\bin\Release\net10.0-windows\ArcticC.Ide.exe -QemuPath 'C:\Tools\QEMU\qemu-system-i386.exe'
+~~~
+
+The reference OS browser preview has a separate, opt-in Windows smoke test.
+Run it on a desktop session with GCC and a trusted QEMU executable. It copies
+the example into a temporary project and opens one emulated guest with 32 MB
+of RAM, one CPU, and a temporary ArcticFS image. The test fetches the actual
+framebuffer from localhost and checks that stopping the preview closes both
+the guest and server.
+
+~~~powershell
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\scripts\Test-IdeDesignerPreview.ps1 -IdePath .\ArcticC.Ide\bin\Release\net10.0-windows\ArcticC.Ide.exe -QemuPath 'C:\Tools\QEMU\qemu-system-i386.exe' -TimeoutSeconds 60
+~~~
 
 ## License
 
