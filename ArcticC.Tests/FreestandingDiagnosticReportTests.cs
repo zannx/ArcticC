@@ -1,9 +1,8 @@
-using System.Diagnostics;
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using ArcticC.Projects;
+using static System.Buffers.Binary.BinaryPrimitives;
 
 namespace ArcticC.Tests;
 
@@ -15,7 +14,7 @@ public sealed class FreestandingDiagnosticReportTests
         using var root = new TestDirectory();
         FreestandingDebugPreview build = BuildProject(root.Path);
         var source = Assert.Single(build.Sources, item => Path.GetFileName(item.Path) == "fault.arcticc");
-        uint address = await SymbolAddressAsync(build.SymbolPath);
+        uint address = FindReportTargetAddress(await File.ReadAllBytesAsync(build.SymbolPath));
         FreestandingDiagnosticEvidence evidence = FaultEvidence(address);
         File.Delete(source.Path); // Save with only the compiler's exact original bytes available.
 
@@ -169,32 +168,63 @@ public sealed class FreestandingDiagnosticReportTests
             Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC"));
     }
 
-    private static async Task<uint> SymbolAddressAsync(string path)
+    private static uint FindReportTargetAddress(ReadOnlySpan<byte> elf)
     {
-        var start = new ProcessStartInfo(ToolFromGcc("nm"))
+        // BuildDebugPreview has already verified the fixture is a little-endian ELF32 kernel.
+        const int sectionHeaderSize = 40;
+        const int symbolEntrySize = 16;
+        const uint symbolTableType = 2;
+        const uint stringTableType = 3;
+        const uint executableSection = 4;
+        const int globalBinding = 1;
+        int sectionCount = ReadUInt16LittleEndian(elf[48..]);
+        int sectionOffset = checked((int)ReadUInt32LittleEndian(elf[32..]));
+        ReadOnlySpan<byte> sections = elf.Slice(sectionOffset, sectionCount * sectionHeaderSize);
+        ReadOnlySpan<byte> symbolHeader = default;
+        for (int index = 1; index < sectionCount; index++)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-        };
-        start.ArgumentList.Add(path);
-        using Process process = Process.Start(start)!;
-        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync();
-            }
+            ReadOnlySpan<byte> section = sections.Slice(index * sectionHeaderSize, sectionHeaderSize);
+            if (ReadUInt32LittleEndian(section[4..]) != symbolTableType)
+                continue;
+            Assert.True(symbolHeader.IsEmpty, "Expected a single ELF symbol table.");
+            symbolHeader = section;
         }
-        Assert.Equal(0, process.ExitCode);
-        string[] symbol = Assert.Single((await stdout).Split('\n'),
-            line => line.Contains(" T arcticc_", StringComparison.Ordinal) &&
-                line.TrimEnd().EndsWith("ReportTarget", StringComparison.Ordinal)).Split(' ');
-        return uint.Parse(symbol[0], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+
+        Assert.False(symbolHeader.IsEmpty, "The ELF symbol table is missing.");
+        Assert.Equal((uint)symbolEntrySize, ReadUInt32LittleEndian(symbolHeader[36..]));
+        int stringIndex = checked((int)ReadUInt32LittleEndian(symbolHeader[24..]));
+        Assert.InRange(stringIndex, 1, sectionCount - 1);
+        ReadOnlySpan<byte> stringHeader = sections.Slice(stringIndex * sectionHeaderSize, sectionHeaderSize);
+        Assert.Equal(stringTableType, ReadUInt32LittleEndian(stringHeader[4..]));
+        ReadOnlySpan<byte> names = SectionBytes(elf, stringHeader);
+        ReadOnlySpan<byte> symbols = SectionBytes(elf, symbolHeader);
+        Assert.Equal(0, symbols.Length % symbolEntrySize);
+
+        var addresses = new List<uint>();
+        for (int offset = 0; offset < symbols.Length; offset += symbolEntrySize)
+        {
+            ReadOnlySpan<byte> symbol = symbols.Slice(offset, symbolEntrySize);
+            int sectionIndex = ReadUInt16LittleEndian(symbol[14..]);
+            if (symbol[12] >> 4 != globalBinding || sectionIndex == 0 || sectionIndex >= sectionCount)
+                continue;
+            ReadOnlySpan<byte> section = sections.Slice(sectionIndex * sectionHeaderSize, sectionHeaderSize);
+            if ((ReadUInt32LittleEndian(section[8..]) & executableSection) == 0)
+                continue;
+
+            int nameOffset = checked((int)ReadUInt32LittleEndian(symbol));
+            Assert.InRange(nameOffset, 0, names.Length - 1);
+            ReadOnlySpan<byte> name = names[nameOffset..];
+            int terminator = name.IndexOf((byte)0);
+            Assert.True(terminator >= 0, "The ELF symbol name is unterminated.");
+            name = name[..terminator];
+            if (name.StartsWith("arcticc_"u8) && name.EndsWith("_ReportTarget"u8))
+                addresses.Add(ReadUInt32LittleEndian(symbol[4..]));
+        }
+        return Assert.Single(addresses);
     }
+
+    private static ReadOnlySpan<byte> SectionBytes(ReadOnlySpan<byte> elf, ReadOnlySpan<byte> header) =>
+        elf.Slice(checked((int)ReadUInt32LittleEndian(header[16..])), checked((int)ReadUInt32LittleEndian(header[20..])));
 
     private static string ToolFromGcc(string name) =>
         Path.Combine(Path.GetDirectoryName(Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")) ?? "",
@@ -205,8 +235,8 @@ public sealed class FreestandingDiagnosticReportTests
         public KernelToolsFactAttribute()
         {
             if (!File.Exists(Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")) ||
-                !File.Exists(ToolFromGcc("nm")) || !File.Exists(ToolFromGcc("addr2line")))
-                Skip = "Set ARCTICC_TEST_GCC to a GCC with nm and addr2line beside it.";
+                !File.Exists(ToolFromGcc("addr2line")))
+                Skip = "Set ARCTICC_TEST_GCC to a GCC with addr2line beside it.";
         }
     }
 
