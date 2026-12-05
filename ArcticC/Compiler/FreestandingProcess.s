@@ -150,18 +150,8 @@ boot_process_initialize:
     movw $PROCESS_TSS_SELECTOR, %ax
     ltr %ax
 
-    movl $(BOOT_LOAD_ADDRESS + (.Lprocess_exception_entries - multiboot_header)), %esi
-    movl $(BOOT_LOAD_ADDRESS + (boot_timer_idt - multiboot_header)), %edi
-    movl $32, %ecx
-.Lprocess_install_fault_gate:
-    lodsl
-    addl $BOOT_LOAD_ADDRESS, %eax
-    call boot_timer_encode_gate
-    movl %eax, (%edi)
-    movl %edx, 4(%edi)
-    addl $8, %edi
-    decl %ecx
-    jnz .Lprocess_install_fault_gate
+    movl $(BOOT_LOAD_ADDRESS + (.Lprocess_exception_entry - multiboot_header)), %eax
+    movl %eax, BOOT_LOAD_ADDRESS + (boot_cpu_exception_dispatch - multiboot_header)
     movl $(BOOT_LOAD_ADDRESS + (.Lprocess_syscall_entry - multiboot_header)), %eax
     call boot_timer_encode_gate
     orl $0x6000, %edx                # Only vector 0x80 is callable from CPL 3.
@@ -608,36 +598,24 @@ boot_process_timer_interrupt:
     xorl %edx, %edx
     jmp .Lprocess_finish
 
-# Normalize exceptions to [vector, error, EIP, CS, ...]. User faults end the
-# active process; a kernel fault still takes the existing fatal handler.
-.macro process_exception vector, error_code=0
-.Lprocess_exception_\vector:
-.if !\error_code
-    pushl $0
-.endif
-    pushl $\vector
-    jmp .Lprocess_exception_entry
-.endm
-
-.irp vector, 0,1,2,3,4,5,6,7,9,15,16,18,19,20,22,23,24,25,26,27,28,31
-    process_exception \vector
-.endr
-.irp vector, 8,10,11,12,13,14,17,21,29,30
-    process_exception \vector, 1
-.endr
-
+# The common IDT stubs provide [vector,error,EIP,CS,EFLAGS,...].
+# User faults end the active process, kernel faults keep the real CPU frame.
 .Lprocess_exception_entry:
     cld
     process_kernel_segments
     cmpl $0, PROCESS_PID
-    je .Lprocess_kernel_fault
+    je boot_cpu_fault
     movl 12(%esp), %eax
     andl $3, %eax
     cmpl $3, %eax
-    jne .Lprocess_kernel_fault
+    jne .Lprocess_exception_from_kernel
     movl (%esp), %ecx
     movl $1, %edx
     jmp .Lprocess_finish
+.Lprocess_exception_from_kernel:
+    call .Lprocess_restore_mapping
+    movl $0, PROCESS_PID
+    jmp boot_cpu_fault
 .Lprocess_kernel_fault:
     cli
     cld
@@ -711,10 +689,6 @@ boot_process_stack_word:
     ret
 
 .balign 4
-.Lprocess_exception_entries:
-.irp vector, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
-    .long .Lprocess_exception_\vector - multiboot_header
-.endr
 .Lprocess_host_esp: .long 0
 .Lprocess_host_cr0: .long 0
 .Lprocess_host_cr3: .long 0

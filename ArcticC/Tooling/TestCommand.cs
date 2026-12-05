@@ -31,7 +31,7 @@ internal static class TestCommand
         {
             files = arguments.Length == 0
                 ? DiscoverDefaultTests()
-                : ResolveExplicitTests(arguments[0]);
+                : DiscoverExplicitTests(arguments[0]);
         }
         catch (ProjectManifestException exception)
         {
@@ -90,11 +90,15 @@ internal static class TestCommand
         string projectDirectory = manifestPath is null
             ? start
             : ProjectManifest.Load(manifestPath).DirectoryPath;
-        return DiscoverDirectory(Path.Combine(projectDirectory, "tests"));
+        return DiscoverProjectTests(projectDirectory);
     }
 
-    private static List<string> ResolveExplicitTests(string argument)
+    internal static List<string> DiscoverProjectTests(string projectDirectory, CancellationToken cancellationToken = default) =>
+        DiscoverDirectory(Path.Combine(projectDirectory, "tests"), cancellationToken);
+
+    internal static List<string> DiscoverExplicitTests(string argument, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         string path = Path.GetFullPath(argument);
         if (File.Exists(path))
         {
@@ -108,13 +112,14 @@ internal static class TestCommand
         }
 
         if (Directory.Exists(path))
-            return DiscoverDirectory(path);
+            return DiscoverDirectory(path, cancellationToken);
 
         throw new FileNotFoundException($"The test path does not exist: '{path}'.", path);
     }
 
-    private static List<string> DiscoverDirectory(string root)
+    private static List<string> DiscoverDirectory(string root, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var files = new List<string>();
         if (!Directory.Exists(root))
             return files;
@@ -123,9 +128,11 @@ internal static class TestCommand
         pending.Push(Path.GetFullPath(root));
         while (pending.Count != 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             string directory = pending.Pop();
             foreach (FileSystemInfo entry in new DirectoryInfo(directory).EnumerateFileSystemInfos())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
                     continue;
 

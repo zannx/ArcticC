@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using ArcticC.Projects;
 
 namespace ArcticC.Ide;
@@ -6,16 +6,18 @@ namespace ArcticC.Ide;
 internal sealed class ProjectExplorer : UserControl
 {
     private readonly TreeView tree;
+    private readonly Button chooseFolder;
     private readonly Button refreshButton;
     private readonly Label emptyHint;
-    private readonly ContextMenuStrip entryMenu = new() { ShowImageMargin = false };
+    private readonly ToolTip actionTips = new() { InitialDelay = 700, ReshowDelay = 700 };
+    private readonly ContextMenuStrip entryMenu = new();
     private readonly ToolStripSeparator entryActionSeparator = new();
-    private readonly ToolStripMenuItem newOsApplicationItem = new("Nova OS aplikacija…") { Available = false };
-    private readonly ToolStripMenuItem cutItem = new("Izreži");
-    private readonly ToolStripMenuItem copyItem = new("Kopiraj");
-    private readonly ToolStripMenuItem pasteItem = new("Prilepi");
-    private readonly ToolStripMenuItem renameItem = new("Preimenuj");
-    private readonly ToolStripMenuItem deleteItem = new("Izbriši");
+    private readonly IdeMenuItem newOsApplicationItem = new("Nova OS aplikacija…", IdeIcon.SystemImage) { Available = false };
+    private readonly IdeMenuItem cutItem = new("Izreži", IdeIcon.Cut);
+    private readonly IdeMenuItem copyItem = new("Kopiraj", IdeIcon.Copy);
+    private readonly IdeMenuItem pasteItem = new("Prilepi", IdeIcon.Paste);
+    private readonly IdeMenuItem renameItem = new("Preimenuj", IdeIcon.Rename);
+    private readonly IdeMenuItem deleteItem = new("Izbriši", IdeIcon.Trash);
     private DirectoryNode? root;
     private TreeNode? contextNode;
     private ClipboardEntry? clipboard;
@@ -36,24 +38,22 @@ internal sealed class ProjectExplorer : UserControl
             ForeColor = textColor,
             TextAlign = ContentAlignment.MiddleLeft,
         };
-        var chooseFolder = MakeButton("Odpri mapo", panelColor, textColor, border);
+        chooseFolder = MakeButton(IdeIcon.OpenFile, "Odpri mapo", panelColor, textColor, border);
         chooseFolder.Click += (_, _) => FolderRequested?.Invoke();
-        refreshButton = MakeButton("Osveži", panelColor, textColor, border);
+        actionTips.SetToolTip(chooseFolder, "Odpri mapo projekta");
+        refreshButton = MakeButton(IdeIcon.Refresh, "Osveži", panelColor, textColor, border);
         refreshButton.Enabled = false;
         refreshButton.Click += (_, _) => RefreshTree();
+        actionTips.SetToolTip(refreshButton, "Osveži drevo projekta");
 
-        var actions = new TableLayoutPanel
+        var actions = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
-            ColumnCount = 2,
-            RowCount = 1,
+            WrapContents = false,
         };
-        actions.ColumnStyles.Add(new(SizeType.Percent, 62));
-        actions.ColumnStyles.Add(new(SizeType.Percent, 38));
-        actions.RowStyles.Add(new(SizeType.Percent, 100));
-        actions.Controls.Add(chooseFolder, 0, 0);
-        actions.Controls.Add(refreshButton, 1, 0);
+        actions.Controls.Add(chooseFolder);
+        actions.Controls.Add(refreshButton);
 
         tree = new TreeView
         {
@@ -78,8 +78,12 @@ internal sealed class ProjectExplorer : UserControl
             if (args.Button == MouseButtons.Left && args.Node?.Tag is string path)
                 FileActivated?.Invoke(path);
         };
-        entryMenu.Items.Add("Nova datoteka .arcticc", null, async (_, _) => await CreateEntryAsync(isFolder: false));
-        entryMenu.Items.Add("Nova mapa", null, async (_, _) => await CreateEntryAsync(isFolder: true));
+        var newSourceItem = new IdeMenuItem("Nova datoteka .arcticc", IdeIcon.NewFile);
+        newSourceItem.Click += async (_, _) => await CreateEntryAsync(isFolder: false);
+        var newFolderItem = new IdeMenuItem("Nova mapa", IdeIcon.NewFolder);
+        newFolderItem.Click += async (_, _) => await CreateEntryAsync(isFolder: true);
+        entryMenu.Items.Add(newSourceItem);
+        entryMenu.Items.Add(newFolderItem);
         entryMenu.Items.Add(newOsApplicationItem);
         entryMenu.Items.AddRange([new ToolStripSeparator(), cutItem, copyItem, pasteItem, entryActionSeparator, renameItem, deleteItem]);
         newOsApplicationItem.Click += (_, _) =>
@@ -159,12 +163,22 @@ internal sealed class ProjectExplorer : UserControl
     internal bool EntryActionsEnabled { get; set; } = true;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool FolderSelectionEnabled
+    {
+        get => chooseFolder.Enabled;
+        set => chooseFolder.Enabled = value;
+    }
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<bool>? OsApplicationCreationAvailable { get; set; }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
+            actionTips.Dispose();
             entryMenu.Dispose();
+        }
         base.Dispose(disposing);
     }
 
@@ -537,14 +551,15 @@ internal sealed class ProjectExplorer : UserControl
         }
     }
 
-    private static Button MakeButton(string text, Color panelColor, Color textColor, Color border)
+    private static IdeIconButton MakeButton(IdeIcon icon, string label, Color panelColor, Color textColor, Color border)
     {
-        var result = new Button
+        var result = new IdeIconButton(icon)
         {
-            Text = text,
-            Dock = DockStyle.Fill,
+            AccessibleName = label,
+            Size = new Size(36, 31),
             Margin = new(1, 0, 3, 5),
             FlatStyle = FlatStyle.Flat,
+            UseVisualStyleBackColor = false,
             BackColor = panelColor,
             ForeColor = textColor,
         };
@@ -568,4 +583,26 @@ internal sealed class ProjectExplorer : UserControl
 
     private sealed record DirectoryEntry(string Name, string Path, bool IsDirectory);
     private sealed record ClipboardEntry(DirectoryEntry Entry, bool Move);
+}
+
+internal sealed class IdeMenuItem : ToolStripMenuItem
+{
+    private Bitmap? glyph;
+
+    internal IdeMenuItem(string text, IdeIcon icon) : base(text)
+    {
+        glyph = IdeIconButton.CreateImage(icon, 16, SystemColors.MenuText);
+        Image = glyph;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && glyph is not null)
+        {
+            Image = null;
+            glyph.Dispose();
+            glyph = null;
+        }
+        base.Dispose(disposing);
+    }
 }

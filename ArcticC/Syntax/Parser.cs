@@ -31,6 +31,9 @@ namespace ArcticC.Syntax
             return new ParserState(tokens).ParseProgram();
         }
 
+        internal static IReadOnlyList<Statement> ParseNavigationPrefix(IReadOnlyList<Token> tokens) =>
+            new ParserState(tokens).ParseProgram(stopAtIncompleteStatement: true);
+
         private sealed class ParserState
         {
             private const int MaximumNestingDepth = 256;
@@ -46,7 +49,7 @@ namespace ArcticC.Syntax
                 _tokens = tokens;
             }
 
-            public IReadOnlyList<Statement> ParseProgram()
+            public IReadOnlyList<Statement> ParseProgram(bool stopAtIncompleteStatement = false)
             {
                 var statements = new List<Statement>();
                 Match(TokenKind.LanguageDirective);
@@ -58,28 +61,35 @@ namespace ArcticC.Syntax
                         continue;
                     }
 
-                    if (Match(TokenKind.Import))
+                    try
                     {
-                        statements.Add(ParseImport(Previous));
-                        continue;
-                    }
+                        if (Match(TokenKind.Import))
+                        {
+                            statements.Add(ParseImport(Previous));
+                            continue;
+                        }
 
-                    if (Match(TokenKind.Export))
+                        if (Match(TokenKind.Export))
+                        {
+                            var exportToken = Previous;
+                            if (Match(TokenKind.Func))
+                            {
+                                statements.Add(ParseFunction(exportToken, isExported: true));
+                            }
+                            else
+                            {
+                                Expect(TokenKind.Type, "Expected 'func' or 'type' after 'export'.");
+                                statements.Add(ParseType(exportToken, isExported: true));
+                            }
+                            continue;
+                        }
+
+                        statements.Add(ParseStatement());
+                    }
+                    catch (LanguageException) when (stopAtIncompleteStatement)
                     {
-                        var exportToken = Previous;
-                        if (Match(TokenKind.Func))
-                        {
-                            statements.Add(ParseFunction(exportToken, isExported: true));
-                        }
-                        else
-                        {
-                            Expect(TokenKind.Type, "Expected 'func' or 'type' after 'export'.");
-                            statements.Add(ParseType(exportToken, isExported: true));
-                        }
-                        continue;
+                        break;
                     }
-
-                    statements.Add(ParseStatement());
                 }
 
                 return statements.AsReadOnly();
@@ -173,18 +183,20 @@ namespace ArcticC.Syntax
                         "Import path cannot be empty or whitespace.");
                 }
 
-                string? alias = null;
+                Token? alias = null;
                 if (Match(TokenKind.As))
                 {
                     alias = Expect(
                         TokenKind.Identifier,
-                        "Expected an alias name after 'as'.").Lexeme;
+                        "Expected an alias name after 'as'.");
                 }
 
                 Expect(TokenKind.Semicolon, "Expected ';' after import statement.");
                 return new ImportStatement(path, importToken.Span)
                 {
-                    Alias = alias
+                    Alias = alias?.Lexeme,
+                    PathSpan = pathToken.Span,
+                    AliasSpan = alias?.Span,
                 };
             }
 
@@ -261,7 +273,8 @@ namespace ArcticC.Syntax
                         fields.AsReadOnly(),
                         declarationToken.Span)
                     {
-                        IsExported = isExported
+                        IsExported = isExported,
+                        NameSpan = name.Span,
                     };
                 }
                 finally
@@ -575,7 +588,8 @@ namespace ArcticC.Syntax
                     body,
                     declarationToken.Span)
                 {
-                    IsExported = isExported
+                    IsExported = isExported,
+                    NameSpan = name.Span,
                 };
             }
 

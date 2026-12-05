@@ -1,0 +1,25 @@
+{
+  "storage": true,
+  "cases": [
+    {
+      "name": "Zagon z začasnim diskom",
+      "expectSerial": ["OS TEST storage: empty", "GUI ready"],
+      "screenshot": true
+    },
+    {
+      "name": "Vnos v TextBox",
+      "inputs": [
+        { "click": [512, 363] },
+        { "keys": ["H", "i", " ", "4"] },
+        { "click": [512, 418] }
+      ],
+      "expectSerial": ["OS TEST submitted: Hi 4", "GUI result: Hi 4"],
+      "screenshot": true
+    },
+    {
+      "name": "Trajnost po ponovnem zagonu",
+      "restartBefore": true,
+      "expectSerial": ["OS TEST persisted: Hi 4", "GUI ready"]
+    }
+  ]
+}

@@ -9,7 +9,8 @@ internal sealed class VisualLayoutEditor : TableLayoutPanel
     private readonly SyntaxEditor sourceEditor;
     private readonly Button designerMode;
     private readonly Button sourceMode;
-    private readonly Button formAction;
+    private readonly IdeIconButton formAction;
+    private readonly ToolTip actionTips = new() { InitialDelay = 700, ReshowDelay = 700 };
     private string? loadedPath;
     private bool terminalAvailable;
     private string? loadedTerminalLayoutPath;
@@ -27,9 +28,11 @@ internal sealed class VisualLayoutEditor : TableLayoutPanel
         RowStyles.Add(new(SizeType.Percent, 100));
 
         var tabs = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(8, 3, 0, 3), WrapContents = false };
-        designerMode = ModeButton("Oblikovalnik", 122);
-        sourceMode = ModeButton("XML", 62);
-        formAction = ModeButton("Pretvori v obrazec", 150);
+        designerMode = ModeButton(IdeIcon.Designer, "Oblikovalnik", 122, showLabel: true);
+        sourceMode = ModeButton(IdeIcon.Xml, "XML", 84, showLabel: true);
+        formAction = ModeButton(IdeIcon.ConvertToForm, "Pretvori v obrazec", 36);
+        actionTips.SetToolTip(designerMode, "Odpri oblikovalnik postavitve");
+        actionTips.SetToolTip(sourceMode, "Prikaži izvorni XML postavitve");
         designerMode.Click += (_, _) => SelectMode(showDesigner: true);
         sourceMode.Click += (_, _) => SelectMode(showDesigner: false);
         formAction.Click += (_, _) => FormToggleRequested?.Invoke();
@@ -82,7 +85,20 @@ internal sealed class VisualLayoutEditor : TableLayoutPanel
         UpdateFormAction();
     }
 
+    internal bool ShowSource()
+    {
+        SelectMode(showDesigner: false);
+        return !ShowingDesigner;
+    }
+
     internal void FocusContents() => (ShowingDesigner ? (Control)designerMode : sourceEditor).Focus();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            actionTips.Dispose();
+        base.Dispose(disposing);
+    }
 
     private void SelectMode(bool showDesigner)
     {
@@ -104,15 +120,28 @@ internal sealed class VisualLayoutEditor : TableLayoutPanel
     private void UpdateFormAction()
     {
         formAction.Visible = CanToggleForm;
-        formAction.Text = CurrentLayout?.Root.Kind == VisualWidgetKind.Form ? "Pretvori v okno" : "Pretvori v obrazec";
+        bool toWindow = CurrentLayout?.Root.Kind == VisualWidgetKind.Form;
+        string label = toWindow ? "Pretvori v okno" : "Pretvori v obrazec";
+        formAction.Icon = toWindow ? IdeIcon.ConvertToWindow : IdeIcon.ConvertToForm;
+        formAction.AccessibleName = label;
+        actionTips.SetToolTip(formAction, label);
     }
 
-    private static Button ModeButton(string text, int width)
+    private static IdeIconButton ModeButton(IdeIcon icon, string label, int width, bool showLabel = false)
     {
-        Button button = ProjectDialogStyle.Button(text, width: width);
-        button.Dock = DockStyle.None;
-        button.Height = 30;
-        button.Margin = new Padding(0, 0, 6, 0);
+        var button = new IdeIconButton(icon)
+        {
+            Text = showLabel ? label : string.Empty,
+            AccessibleName = label,
+            Size = new Size(width, 30),
+            Margin = new Padding(0, 0, 6, 0),
+            FlatStyle = FlatStyle.Flat,
+            UseVisualStyleBackColor = false,
+            BackColor = ProjectDialogStyle.Canvas,
+            ForeColor = ProjectDialogStyle.Text,
+        };
+        button.FlatAppearance.BorderColor = ProjectDialogStyle.Selection;
+        button.FlatAppearance.MouseOverBackColor = ProjectDialogStyle.Selection;
         return button;
     }
 }

@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace ArcticC.Projects;
 
-internal enum VisualWidgetKind { Window, StackPanel, TextBlock, TextBox, Button, Form, Clock, Calendar, TabStrip, PixelCanvas, InstalledApps, FileExplorer }
+internal enum VisualWidgetKind { Window, StackPanel, TextBlock, TextBox, Button, Form, Clock, Calendar, TabStrip, PixelCanvas, InstalledApps, FileExplorer, ConstraintLayout, Guideline, Barrier, Chain }
 internal enum VisualWidgetRole { None, Desktop, Taskbar, StartMenu, Start, Settings }
 internal enum VisualOrientation { Vertical, Horizontal }
 internal enum VisualFileDialog { None, Open, SaveAs }
@@ -15,6 +15,9 @@ internal enum VisualWidgetProperty
     Image, Animation, AnimationImage, AnimationX, AnimationY, FrameDurationMs, ClockFormat, ClockDateFormat, OpenLayout,
     Orientation, Multiline, Workspace, ResultTarget, TabLabels, CornerRadius, ButtonImage, SaveDocument, FileDialog, ContextMenu,
     Terminal, BackgroundImage, CanvasReadOnly, ShowShortcuts, WallpaperCanvasWidth, WallpaperCanvasHeight, WallpaperFit,
+    LayoutId, LeftTo, RightTo, TopTo, BottomTo, LeftMargin, RightMargin, TopMargin, BottomMargin,
+    HorizontalBias, VerticalBias, ConstraintWidth, ConstraintHeight,
+    GuideOrientation, GuidePosition, BarrierEdge, BarrierReferences, BarrierMargin, ChainStyle, ChainReferences, ChainGap, ChainBias,
 }
 
 internal sealed record VisualWallpaperLayer(string Image, int ZIndex, int X, int Y, int Width, int Height);
@@ -25,6 +28,11 @@ internal sealed record VisualDesignNode(int Id, VisualWidgetKind Kind, string Te
     string? Handler, IReadOnlyList<VisualDesignNode> Children)
 {
     internal VisualWidgetRole Role { get; init; }
+    internal VisualConstraints? Constraints { get; init; }
+    internal VisualConstraintLayout? ConstraintLayout { get; init; }
+    internal VisualConstraintGuide? ConstraintGuide { get; init; }
+    internal VisualConstraintBarrier? ConstraintBarrier { get; init; }
+    internal VisualConstraintChain? ConstraintChain { get; init; }
     internal VisualOrientation Orientation { get; init; } = VisualOrientation.Vertical;
     internal bool Multiline { get; init; }
     internal bool Workspace { get; init; }
@@ -88,6 +96,7 @@ internal sealed class VisualDesignerLayout
     private readonly string path;
     private readonly VisualMarkup markup;
     private readonly Dictionary<int, VisualDesignNode> nodes = [];
+    private readonly Dictionary<int, VisualDesignNode> parents = [];
     private readonly int[] lineStarts;
     private readonly string newline;
 
@@ -140,6 +149,8 @@ internal sealed class VisualDesignerLayout
     internal VisualDesignNode GetNode(int id) => nodes.TryGetValue(id, out VisualDesignNode? node)
         ? node : throw new VisualMarkupException("Izbrani gradnik ni več v postavitvi.");
 
+    internal VisualDesignNode? GetParent(int id) => parents.GetValueOrDefault(id);
+
     internal string SetForm(bool enabled)
     {
         VisualWidgetKind kind = enabled ? VisualWidgetKind.Form : VisualWidgetKind.Window;
@@ -183,9 +194,12 @@ internal sealed class VisualDesignerLayout
     internal string Insert(int containerId, int index, VisualWidgetKind kind, bool documentPath = false)
     {
         VisualDesignNode container = GetNode(containerId);
-        if (container.Kind is not (VisualWidgetKind.Window or VisualWidgetKind.Form or VisualWidgetKind.StackPanel or VisualWidgetKind.Clock) ||
+        if (container.Kind is not (VisualWidgetKind.Window or VisualWidgetKind.Form or VisualWidgetKind.StackPanel or
+            VisualWidgetKind.ConstraintLayout or VisualWidgetKind.Clock) ||
             index < 0 || index > container.Children.Count)
             throw new VisualMarkupException("Izberi veljavno mesto za gradnik.");
+        if (kind == VisualWidgetKind.Guideline && container.Kind != VisualWidgetKind.ConstraintLayout)
+            throw new VisualMarkupException("Vodilo dodaj neposredno v ConstraintLayout.");
 
         if (kind == VisualWidgetKind.Calendar)
         {
@@ -209,6 +223,8 @@ internal sealed class VisualDesignerLayout
         string addition = kind switch
         {
             VisualWidgetKind.StackPanel => "<StackPanel />",
+            VisualWidgetKind.ConstraintLayout => "<ConstraintLayout Height=\"240\" />",
+            VisualWidgetKind.Guideline => NewGuidelineMarkup(container),
             VisualWidgetKind.TextBlock => "<TextBlock Text=\"Besedilo\" />",
             VisualWidgetKind.TextBox when documentPath => "<TextBox DocumentPath=\"true\" Label=\"Pot dokumenta\" Placeholder=\"/zapiski.txt\" />",
             VisualWidgetKind.TextBox => "<TextBox Name=\"input\" Label=\"Vnos\" Placeholder=\"Vnesi besedilo\" />",
@@ -222,7 +238,23 @@ internal sealed class VisualDesignerLayout
             _ => throw new VisualMarkupException("Tega gradnika ni mogoče dodati v postavitev."),
         };
 
+        if (container.Kind == VisualWidgetKind.ConstraintLayout && kind != VisualWidgetKind.Guideline)
+        {
+            int top = Math.Min(1200, 12 + index * 44);
+            addition = addition.Insert(addition.Length - 3, FormattableString.Invariant(
+                $" LeftTo=\"parent.Left\" TopTo=\"parent.Top\" LeftMargin=\"12\" TopMargin=\"{top}\""));
+        }
         return InsertChild(container, index, addition);
+    }
+
+    private static string NewGuidelineMarkup(VisualDesignNode container)
+    {
+        var names = container.Children.Select(child => child.Constraints?.LayoutId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        int index = 1;
+        string id = "guide";
+        while (names.Contains(id))
+            id = FormattableString.Invariant($"guide{++index}");
+        return $"<Guideline LayoutId=\"{id}\" Orientation=\"Vertical\" Percent=\"50\" />";
     }
 
     internal string AppendWidgetMarkup(int containerId, string markup)
@@ -329,6 +361,9 @@ internal sealed class VisualDesignerLayout
 
     internal string UpdateProperty(int id, VisualWidgetProperty property, string? value)
     {
+        if (ConstraintPropertyAttribute(property) is { } constraint)
+            return UpdateConstraintProperty(id, constraint, value);
+
         VisualDesignNode node = GetNode(id);
         string attribute = property switch
         {
@@ -390,6 +425,104 @@ internal sealed class VisualDesignerLayout
             VisualWidgetProperty.AnimationX or VisualWidgetProperty.AnimationY => UpdateAnimationPosition(node, property, value),
             _ => UpdateAttribute(id, attribute, value),
         };
+    }
+
+    internal static string? ConstraintPropertyAttribute(VisualWidgetProperty property) => property switch
+    {
+        VisualWidgetProperty.ConstraintWidth => "Width",
+        VisualWidgetProperty.ConstraintHeight => "Height",
+        VisualWidgetProperty.GuideOrientation => "Orientation",
+        VisualWidgetProperty.GuidePosition => "GuidePosition",
+        VisualWidgetProperty.BarrierEdge => "Edge",
+        VisualWidgetProperty.BarrierReferences or VisualWidgetProperty.ChainReferences => "References",
+        VisualWidgetProperty.BarrierMargin => "Margin",
+        VisualWidgetProperty.ChainStyle => "Style",
+        VisualWidgetProperty.ChainGap => "Gap",
+        VisualWidgetProperty.ChainBias => "Bias",
+        VisualWidgetProperty.LayoutId or VisualWidgetProperty.LeftTo or VisualWidgetProperty.RightTo or
+            VisualWidgetProperty.TopTo or VisualWidgetProperty.BottomTo or VisualWidgetProperty.LeftMargin or
+            VisualWidgetProperty.RightMargin or VisualWidgetProperty.TopMargin or VisualWidgetProperty.BottomMargin or
+            VisualWidgetProperty.HorizontalBias or VisualWidgetProperty.VerticalBias => property.ToString(),
+        _ => null,
+    };
+
+    internal string UpdateConstraintProperty(int id, string attribute, string? value)
+    {
+        VisualDesignNode node = GetNode(id);
+        bool supportsAttribute = node.Kind switch
+        {
+            VisualWidgetKind.Guideline => attribute is "LayoutId" or "Orientation" or "GuidePosition",
+            VisualWidgetKind.Barrier => attribute is "LayoutId" or "Edge" or "References" or "Margin",
+            VisualWidgetKind.Chain => attribute is "Style" or "References" or "Gap" or "Bias",
+            _ => attribute is "LayoutId" or "LeftTo" or "RightTo" or "TopTo" or "BottomTo" or "LeftMargin" or
+                "RightMargin" or "TopMargin" or "BottomMargin" or "HorizontalBias" or "VerticalBias" or "Width" or "Height",
+        };
+        if (GetParent(id) is not { Kind: VisualWidgetKind.ConstraintLayout } parent || !supportsAttribute)
+            throw new VisualMarkupException("Izbrani gradnik ne podpira te omejitve postavitve.");
+
+        value = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (attribute == "GuidePosition" && node.ConstraintGuide is { } guide)
+            return UpdateGuidePosition(id, guide, value);
+        if (attribute != "LayoutId" || node.Constraints?.LayoutId is not { } oldId || value == oldId)
+            return UpdateAttribute(id, attribute, value);
+
+        string updated = UpdateAttribute(id, attribute, value, validate: false);
+        foreach (VisualDesignNode sibling in parent.Children)
+        {
+            if (sibling.ConstraintBarrier is { } barrier)
+                RewriteReferences(sibling.Id, barrier.References);
+            if (sibling.ConstraintChain is { } chain)
+            {
+                RewriteReferences(sibling.Id, chain.References);
+                RewriteAnchor(sibling.Id, "StartTo", chain.Near);
+                RewriteAnchor(sibling.Id, "EndTo", chain.Far);
+            }
+            if (sibling.Constraints is not { } siblingConstraints)
+                continue;
+
+            RewriteAnchor(sibling.Id, "LeftTo", siblingConstraints.LeftTo);
+            RewriteAnchor(sibling.Id, "RightTo", siblingConstraints.RightTo);
+            RewriteAnchor(sibling.Id, "TopTo", siblingConstraints.TopTo);
+            RewriteAnchor(sibling.Id, "BottomTo", siblingConstraints.BottomTo);
+        }
+
+        _ = VisualMarkup.Parse(updated, path);
+        return updated;
+
+        void RewriteAnchor(int nodeId, string name, VisualConstraintAnchor? anchor)
+        {
+            if (anchor?.Target == oldId)
+                RewriteAttribute(nodeId, name, $"{RequireNewId()}.{anchor.Edge}");
+        }
+
+        void RewriteReferences(int nodeId, IReadOnlyList<string> references)
+        {
+            if (!references.Contains(oldId, StringComparer.Ordinal))
+                return;
+            string newId = RequireNewId();
+            RewriteAttribute(nodeId, "References", string.Join(',', references.Select(reference => reference == oldId ? newId : reference)));
+        }
+
+        void RewriteAttribute(int nodeId, string name, string text) => updated = new VisualDesignerLayout(updated, path, markup)
+            .UpdateAttribute(nodeId, name, text, validate: false);
+
+        string RequireNewId() => value ?? throw new VisualMarkupException(
+            "ID je v uporabi. Najprej spremeni povezave, ki ga uporabljajo.");
+    }
+
+    private string UpdateGuidePosition(int id, VisualConstraintGuide guide, string? value)
+    {
+        string[] parts = value?.Split(':', StringSplitOptions.TrimEntries) ?? [];
+        if (parts.Length != 2 || parts[0] is not ("Offset" or "EndOffset" or "Percent") ||
+            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out _))
+            throw new VisualMarkupException("Položaj zapiši v obliki Offset:24, EndOffset:24 ali Percent:50.");
+
+        string current = guide.PositionKind.ToString();
+        if (parts[0] == current)
+            return UpdateAttribute(id, current, parts[1]);
+
+        string updated = UpdateAttribute(id, current, null, validate: false);
+        return new VisualDesignerLayout(updated, path, markup).UpdateAttribute(id, parts[0], parts[1]);
     }
 
     private string UpdateAnimationSource(VisualDesignNode node, VisualWidgetProperty property, string? value)
@@ -488,7 +621,10 @@ internal sealed class VisualDesignerLayout
     {
         nodes.Add(node.Id, node);
         foreach (VisualDesignNode child in node.Children)
+        {
+            parents.Add(child.Id, node);
             IndexNodes(child);
+        }
     }
 
     private ElementPosition[] FindElementPositions(int attributeNodeId = -1, string? attributeName = null,

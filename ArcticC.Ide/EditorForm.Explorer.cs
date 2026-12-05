@@ -18,9 +18,10 @@ internal sealed partial class EditorForm
         SplitterWidth = 6,
         BackColor = Canvas,
     };
-    private readonly Button explorerButton = MakeButton("Raziskovalec");
-    private readonly Button projectButton = MakeButton("Projekt");
+    private readonly IdeIconButton explorerButton = MakeCommandButton(IdeIcon.Explorer);
+    private readonly IdeIconButton projectButton = MakeCommandButton(IdeIcon.Project);
     private bool explicitExplorerRoot;
+    private bool pendingWorkspaceInference;
     private string? workspaceProjectRoot;
     private bool workspaceIsFreestanding;
     private bool closeAfterExplorerTransfer;
@@ -67,7 +68,7 @@ internal sealed partial class EditorForm
 
     private void SelectExplorerFolder()
     {
-        if (explorer.IsTransferring)
+        if (!CanChangeWorkspace)
             return;
 
         using var dialog = new FolderBrowserDialog
@@ -78,15 +79,26 @@ internal sealed partial class EditorForm
             SelectedPath = explorer.RootPath ??
                 (documentPath is null ? string.Empty : Path.GetDirectoryName(documentPath)!),
         };
-        if (dialog.ShowDialog(this) != DialogResult.OK)
+        if (dialog.ShowDialog(this) != DialogResult.OK || !CanChangeWorkspace)
             return;
 
-        SetExplorerRoot(dialog.SelectedPath);
+        string folder = dialog.SelectedPath;
+        try
+        {
+            if (FindProjectRoot(folder) is { } projectRoot)
+                ApplyProject(ProjectWorkspace.Open(projectRoot), folder);
+            else
+                SetExplorerRoot(folder, project: null);
+        }
+        catch (ProjectManifestException exception)
+        {
+            ShowFileError("Projekta ni bilo mogoče odpreti.", exception);
+        }
     }
 
     private void SelectProject()
     {
-        if (IsDocumentLocked)
+        if (!CanChangeWorkspace)
             return;
 
         using var start = new ProjectStartForm(allowStandaloneEditor: false);
@@ -94,25 +106,59 @@ internal sealed partial class EditorForm
             ApplyProject(project);
     }
 
-    private void ApplyProject(ProjectWorkspace project)
+    private void ApplyProject(ProjectWorkspace project, string? explorerDirectory = null)
     {
+        if (!CanChangeWorkspace)
+            return;
+
+        string? source = project.StartupSourcePath;
+        EditorDocument? opened = source is null ? null : FindOpenDocument(source);
+        DiskDocumentContents? contents = null;
+        if (source is not null && opened is null)
+        {
+            try { contents = ReadDiskDocument(source); }
+            catch (Exception exception) when (IsFileError(exception))
+            {
+                ShowFileError("Začetne datoteke projekta ni bilo mogoče odpreti.", exception);
+                return;
+            }
+        }
+
         explorerWorkspace.Panel1Collapsed = false;
-        SetExplorerRoot(project.RootPath);
-        if (project.StartupSourcePath is { } source)
-            OpenPath(source);
-        else if (documentPath is { } currentPath && !ProjectEntries.ContainsPath(project.RootPath, currentPath, isFolder: true))
-            NewDocument();
+        SetExplorerRoot(explorerDirectory ?? project.RootPath, project);
+        if (explorerDirectory is null)
+        {
+            if (opened is not null)
+                SelectDocumentTab(opened);
+            else if (contents is not null)
+            {
+                EditorDocument? starter = documentTabs.TabPages.Count == 1 &&
+                    activeDocument is { IsInitial: true, IsDirty: false, FilePath: null } ? activeDocument : null;
+                AddDocument(contents.Source, source, diskBaseline: contents.Stamp);
+                if (starter is not null)
+                    RemoveDocument(starter);
+            }
+            else if (documentPath is { } currentPath && !ProjectEntries.ContainsPath(project.RootPath, currentPath, isFolder: true))
+                NewDocument();
+        }
 
         RecentProjects.Remember(project.ManifestPath);
-        if (activeRun is null)
-            status.Text = $"Projekt · {project.Name}";
+        status.Text = $"Projekt · {project.Name}";
     }
 
-    private void SetExplorerRoot(string path)
+    private void SetExplorerRoot(string path, ProjectWorkspace? project)
     {
-        explicitExplorerRoot = true;
+        string? previousFolder = explorer.RootPath;
         explorer.SetRoot(path);
-        SetWorkspaceProjectRoot(FindProjectRoot(path));
+        explicitExplorerRoot = true;
+        pendingWorkspaceInference = false;
+        if (workspaceProjectRoot is null && project is null &&
+            !string.Equals(previousFolder, explorer.RootPath, StringComparison.OrdinalIgnoreCase))
+        {
+            ResetWorkspaceActivity();
+            SetRunControls();
+        }
+        SetWorkspaceProjectRoot(project?.RootPath, project?.IsFreestanding == true);
         explorer.SelectDocument(documentPath);
     }
 
@@ -143,11 +189,11 @@ internal sealed partial class EditorForm
             FreestandingApplicationFiles application = FreestandingApplicationTemplate.Create(root, dialog.ApplicationTitle);
             foreach (string path in application.UpdatedProjectPaths)
                 if (FindOpenDocument(path) is { } document)
-                    ReloadOsApplicationProjectFile(document, path);
+                    ReloadDocumentFromDisk(document, path);
 
             if (explorer.RootPath is not { } explorerRoot ||
                 !ProjectEntries.ContainsPath(explorerRoot, application.LayoutPath, isFolder: true))
-                SetExplorerRoot(root);
+                explorer.SetRoot(root);
             bool opened = OpenPath(application.LayoutPath);
             explorer.RefreshAndReveal(application.LayoutPath);
             if (opened)
@@ -158,18 +204,6 @@ internal sealed partial class EditorForm
         {
             ShowFileError("OS aplikacije ni bilo mogoče ustvariti.", exception);
         }
-    }
-
-    private void ReloadOsApplicationProjectFile(EditorDocument document, string path)
-    {
-        string source = File.ReadAllText(path);
-        int selection = Math.Min(document.Editor.SelectionStart, source.Length);
-        int length = Math.Min(document.Editor.SelectionLength, source.Length - selection);
-        document.Editor.ApplySourceEdit(source);
-        document.Editor.Select(selection, length);
-        document.IsDirty = false;
-        UpdateDocumentLabel(document);
-        RefreshVisualDesigner(document);
     }
 
     private void MoveExplorerDocuments(string oldPath, string newPath, bool isFolder)
@@ -185,6 +219,8 @@ internal sealed partial class EditorForm
 
             document.FilePath = destination;
             UpdateDocumentLabel(document);
+            if (document.IsDirty)
+                TrackRecoveryChange(document);
         }
 
         if (!string.Equals(previousDocumentPath, documentPath, StringComparison.Ordinal))
@@ -250,7 +286,9 @@ internal sealed partial class EditorForm
     private void DetachExplorerDocument(EditorDocument document)
     {
         document.DetachFromFile();
+        documentDiskBaselines.Remove(document);
         UpdateDocumentLabel(document);
+        TrackRecoveryChange(document);
     }
 
     private void UpdateExplorerDocumentPath()
@@ -271,32 +309,63 @@ internal sealed partial class EditorForm
         }
     }
 
-    private void SyncExplorer(string? path)
+    private void UpdateExplorerWorkspaceControls()
     {
-        if (path is not null && !explicitExplorerRoot)
+        bool available = CanChangeWorkspace;
+        explorer.FolderSelectionEnabled = available;
+        if (!available || !pendingWorkspaceInference)
+            return;
+
+        pendingWorkspaceInference = false;
+        SyncExplorer(documentPath, updateRunControls: false);
+    }
+
+    private void SyncExplorer(string? path, bool updateRunControls = true)
+    {
+        if (!CanChangeWorkspace)
+        {
+            // Editing another tab is allowed while a program runs. Keep its run context
+            // until the operation has completed, then infer from the currently active tab.
+            pendingWorkspaceInference = true;
+        }
+        else if (path is not null && !explicitExplorerRoot)
         {
             string directory = Path.GetDirectoryName(path)!;
             string? projectRoot = FindProjectRoot(directory);
+            string? previousFolder = explorer.RootPath;
             if (projectRoot is not null || workspaceProjectRoot is not null || explorer.RootPath is not { } currentRoot ||
                 !ProjectEntries.ContainsPath(currentRoot, path, isFolder: true))
                 explorer.SetRoot(projectRoot ?? directory);
-            SetWorkspaceProjectRoot(projectRoot);
+            if (workspaceProjectRoot is null && projectRoot is null &&
+                !string.Equals(previousFolder, explorer.RootPath, StringComparison.OrdinalIgnoreCase))
+                ResetWorkspaceActivity();
+            SetWorkspaceProjectRoot(projectRoot, ReadFreestandingTarget(projectRoot), updateRunControls);
         }
+        else if (workspaceProjectRoot is { } root)
+            SetWorkspaceProjectRoot(root, ReadFreestandingTarget(root), updateRunControls);
 
         explorer.SelectDocument(path);
     }
 
-    private void SetWorkspaceProjectRoot(string? projectRoot)
+    private void SetWorkspaceProjectRoot(string? projectRoot, bool freestanding, bool updateRunControls = true)
     {
-        if (IsPixelPreviewing && !string.Equals(workspaceProjectRoot, projectRoot, StringComparison.OrdinalIgnoreCase))
-            StopProgram();
+        if (string.Equals(workspaceProjectRoot, projectRoot, StringComparison.OrdinalIgnoreCase) && workspaceIsFreestanding == freestanding)
+            return;
 
         workspaceProjectRoot = projectRoot;
-        workspaceIsFreestanding = ReadFreestandingTarget(projectRoot);
+        workspaceIsFreestanding = freestanding;
+        ResetWorkspaceActivity();
         RestoreProjectBuildPreferences(projectRoot);
-        UpdateBrowserPreviewControl();
-        UpdateBuildControls();
+        RestoreRunProfiles(projectRoot);
+        ScheduleDiagnostics();
+        if (updateRunControls)
+            SetRunControls();
     }
+
+    private static string? FindDocumentProjectRoot(EditorDocument document) => FindDocumentProjectRoot(document.FilePath);
+
+    private static string? FindDocumentProjectRoot(string? path) =>
+        path is null ? null : FindProjectRoot(Path.GetDirectoryName(path)!);
 
     private static bool ReadFreestandingTarget(string? projectRoot)
     {

@@ -112,6 +112,15 @@ internal sealed partial class FreestandingVisualLayout
                     movl %ecx, APP_CONTENT_TOP
                     movl {{Address("boot_app_window_width")}}, %ebx
                     movl {{Address("boot_app_window_height")}}, %esi
+                    cmpl $0, 28(%edi)
+                    je .Lapp_content_check_rails
+                    # Responsive content uses the whole live client area.
+                    addl %ebx, %eax
+                    addl %esi, %edx
+                    movl %eax, APP_CONTENT_RIGHT
+                    movl %edx, APP_CONTENT_BOTTOM
+                    jmp .Lapp_content_geometry_done
+                .Lapp_content_check_rails:
 
                     # Check each axis, including the space used by the opposite rail.
                     cmpl 12(%edi), %esi
@@ -443,7 +452,7 @@ internal sealed partial class FreestandingVisualLayout
                 Bounds bounds = view.Bounds;
                 Format($"{view.ViewportLabel}:");
                 Format($"    .long {bounds.X}, {bounds.Y}, {bounds.Width}, {bounds.Height}");
-                Format($"    .long {Address(view.FormMaximizedLabel)}, 0, 0");
+                Format($"    .long {Address(view.FormMaximizedLabel)}, 0, 0, {(view.HasResponsiveContent ? 1 : 0)}");
             }
             foreach (string state in new[] { "left", "top", "right", "bottom", "view", "offset_x", "offset_y", "max_x", "max_y" })
                 Format($"boot_app_content_{state}: .long 0");

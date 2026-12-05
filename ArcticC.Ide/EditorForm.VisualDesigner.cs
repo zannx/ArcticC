@@ -145,7 +145,8 @@ internal sealed partial class EditorForm
             }
 
             EditorDocument? code = FindOpenDocument(codePath);
-            string codeSource = ReadEventSource(codePath);
+            DiskDocumentContents? codeOnDisk = code is null ? ReadOptionalDiskDocument(codePath) : null;
+            string codeSource = code?.Editor.Text ?? codeOnDisk?.Source ?? string.Empty;
             bool systemAction = freestanding && (design.Root.Role == VisualWidgetRole.Desktop || processWindow);
             bool documentOpen = freestanding && node.FileDialog == VisualFileDialog.Open;
             VisualEventEdit edit = VisualEventSource.Prepare(codeSource, codePath, existingHandler, design.Handlers, freestanding,
@@ -157,8 +158,7 @@ internal sealed partial class EditorForm
             if (code is null)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(codePath)!);
-                AddDocument(codeSource, codePath);
-                code = activeDocument;
+                code = AddDocument(codeSource, codePath, diskBaseline: codeOnDisk?.Stamp ?? DiskDocumentStamp.Missing);
             }
             code.Editor.ApplySourceEdit(edit.Source);
             layout.Editor.ApplySourceEdit(updatedLayout);

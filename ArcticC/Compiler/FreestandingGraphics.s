@@ -70,6 +70,11 @@
 .globl boot_gui_display_repaint
 .ifdef ARCTICC_BOOT_LIVE_DISPLAY
 .globl boot_gui_poll_display_mode
+.ifdef ARCTICC_BOOT_COM3_DISPLAY
+.set GUI_DISPLAY_UART, 0x3e8
+.else
+.set GUI_DISPLAY_UART, 0x3f8
+.endif
 .endif
 .ifdef ARCTICC_BOOT_DISPLAY_LIBRARY
 .globl boot_display_width
@@ -200,6 +205,9 @@ boot_gui_init:
     shrl $1, %eax
     movl %eax, BOOT_LOAD_ADDRESS + (boot_gui_mouse_y - multiboot_header)
     call .Lgui_store_geometry
+.ifdef ARCTICC_BOOT_COM3_DISPLAY
+    call .Lgui_display_uart_init
+.endif
 .ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
     inb $GUI_I8042_COMMAND, %al
     cmpb $0xff, %al
@@ -383,20 +391,65 @@ boot_gui_init:
     ret
 
 .ifdef ARCTICC_BOOT_LIVE_DISPLAY
+.ifdef ARCTICC_BOOT_COM3_DISPLAY
+# The IDE uses COM3 for display requests when COM1 and COM2 can carry packages.
+# Probe the 16550 scratch register without sending bytes to the named pipe.
+.Lgui_display_uart_init:
+    movb $0, BOOT_LOAD_ADDRESS + (boot_gui_display_uart_available - multiboot_header)
+    movw $(GUI_DISPLAY_UART + 7), %dx
+    movb $0xa6, %al
+    outb %al, %dx
+    inb %dx, %al
+    cmpb $0xa6, %al
+    jne .Lgui_display_uart_done
+
+    movw $(GUI_DISPLAY_UART + 3), %dx
+    movb $0x03, %al
+    outb %al, %dx
+    movw $(GUI_DISPLAY_UART + 1), %dx
+    xorb %al, %al
+    outb %al, %dx
+    movw $(GUI_DISPLAY_UART + 3), %dx
+    movb $0x83, %al
+    outb %al, %dx
+    movw $GUI_DISPLAY_UART, %dx
+    movb $1, %al
+    outb %al, %dx
+    incw %dx
+    xorb %al, %al
+    outb %al, %dx
+    movw $(GUI_DISPLAY_UART + 3), %dx
+    movb $0x03, %al
+    outb %al, %dx
+    movw $(GUI_DISPLAY_UART + 2), %dx
+    movb $0xc7, %al
+    outb %al, %dx
+    movw $(GUI_DISPLAY_UART + 4), %dx
+    movb $0x03, %al
+    outb %al, %dx
+    movb $1, BOOT_LOAD_ADDRESS + (boot_gui_display_uart_available - multiboot_header)
+.Lgui_display_uart_done:
+    ret
+.endif
+
 # A display request is 0x1e, V, then four uppercase hex digits per dimension.
 # Consume one byte per GUI poll, so a partial request cannot block mouse input.
 boot_gui_poll_display_mode:
 .ifdef ARCTICC_BOOT_HARDWARE_PREVIEW
     jmp .Lgui_display_no_change
 .endif
+.ifdef ARCTICC_BOOT_COM3_DISPLAY
+    cmpb $0, BOOT_LOAD_ADDRESS + (boot_gui_display_uart_available - multiboot_header)
+.else
     cmpb $0, BOOT_LOAD_ADDRESS + (boot_serial_available - multiboot_header)
+.endif
     je .Lgui_display_no_change
-    movw $0x3fd, %dx
+    movw $(GUI_DISPLAY_UART + 5), %dx
     inb %dx, %al
     testb $1, %al
     jz .Lgui_display_no_change
     movb %al, %ah
-    movw $0x3f8, %dx
+    movw $GUI_DISPLAY_UART, %dx
     inb %dx, %al
     testb $0x1e, %ah
     jnz .Lgui_display_reset
@@ -2368,6 +2421,10 @@ boot_gui_display_digits:
     .long 0
 boot_gui_display_stage:
     .byte 0
+.ifdef ARCTICC_BOOT_COM3_DISPLAY
+boot_gui_display_uart_available:
+    .byte 0
+.endif
 .endif
 
 # Set 1 make codes. Zero entries have no text event.

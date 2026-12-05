@@ -7,9 +7,48 @@ namespace ArcticC.Ide;
 
 internal sealed partial class EditorForm
 {
-    private Task BuildWorkspaceAsync() => workspaceIsFreestanding && workspaceProjectRoot is { } root
-        ? BuildSystemImageAsync(root)
-        : BuildDocumentAsync();
+    private Task BuildWorkspaceAsync()
+    {
+        if (!CanStartProgram || !TryReadSelectedProjectTarget("Gradnja projekta", out bool freestanding))
+            return Task.CompletedTask;
+
+        return freestanding && workspaceProjectRoot is { } root ? BuildSystemImageAsync(root) : BuildDocumentAsync();
+    }
+
+    private bool PrepareProjectInputsForDisk(string root, string title, bool requiredFreestanding)
+    {
+        if (!PrepareOpenWorkspaceInputs(root, title) || !TryReadSelectedProjectTarget(title, out bool freestanding))
+            return false;
+        if (string.Equals(workspaceProjectRoot, root, StringComparison.OrdinalIgnoreCase) && freestanding == requiredFreestanding)
+            return true;
+
+        MessageBox.Show(this, "Cilj projekta se je med pripravo spremenil. Ponovno izberi ukaz.", title,
+            MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return false;
+    }
+
+    private bool PrepareOpenWorkspaceInputs(string root, string title)
+    {
+        foreach (EditorDocument document in OpenDocuments.ToArray())
+        {
+            if (document.FilePath is not { } path || !ProjectEntries.ContainsPath(root, path, isFolder: true))
+                continue;
+            if (!ConfirmSave(document) || !CheckProjectInputPath(document, path, title))
+                return false;
+        }
+        return true;
+    }
+
+    private bool CheckProjectInputPath(EditorDocument document, string? originalPath, string title)
+    {
+        if (string.Equals(document.FilePath, originalPath, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        MessageBox.Show(this,
+            $"Spremembe so shranjene v kopiji. Projekt še vedno uporablja prvotno datoteko.\n\n{originalPath}\n\nPred nadaljevanjem uredi datoteko ali sklic v projektu.",
+            title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return false;
+    }
 
     private async Task BuildSystemImageAsync(string root)
     {
@@ -48,20 +87,22 @@ internal sealed partial class EditorForm
         if (replace && MessageBox.Show(this, $"Zamenjam obstoječo sliko?\n\n{destination}", dialog.Title,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
-        if (!SaveVisualWorkspace(root))
+        if (!PrepareProjectInputsForDisk(root, "Gradnja zagonske slike", requiredFreestanding: true))
             return;
 
         using var cancellation = new CancellationTokenSource();
         buildCancellation = cancellation;
         CancellationToken token = cancellation.Token;
-        ClearProgramOutput();
+        ClearProgramOutput(OutputChannel.Build);
+        ClearOperationProblems(BuildProblemSource);
         SetRunControls();
         status.Text = "Gradnja zagonske slike …";
         try
         {
             string image = await Task.Run(() => FreestandingProjectImage.Build(root, destination,
                 cancellationToken: token, overwriteExistingFile: replace, format: format.Value), token);
-            QueueOutput($"Zagonska slika · {image}{Environment.NewLine}");
+            lastSystemImage = (root, image);
+            QueueOutput(OutputChannel.Build, $"Zagonska slika · {image}{Environment.NewLine}");
             status.Text = "Zagonska slika zgrajena";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -70,15 +111,13 @@ internal sealed partial class EditorForm
         }
         catch (LanguageException exception)
         {
-            SourceSpan span = exception.Span;
-            string source = span.FilePath ?? ProjectWorkspace.SourceFilePath(root);
-            QueueOutput($"{source}:{span.Line}:{span.Column} · {exception.Message}{Environment.NewLine}");
+            ReportLanguageProblem(BuildProblemSource, OutputChannel.Build, exception, ProjectWorkspace.SourceFilePath(root));
             status.Text = "Gradnja slike ni uspela";
         }
         catch (Exception exception) when (IsFileError(exception) ||
             exception is NativeCompilationException or ProjectManifestException or Win32Exception)
         {
-            QueueOutput($"{exception.Message}{Environment.NewLine}");
+            ReportToolProblem(BuildProblemSource, OutputChannel.Build, exception);
             status.Text = "Gradnja slike ni uspela";
         }
         finally

@@ -1,0 +1,8 @@
+<Form Title="Odziven števec" Width="480" Height="256" Background="#122437">
+    <ConstraintLayout Background="#E9EEF4">
+        <TextBlock Text="Števec: {counter}" Width="170" Height="38" Foreground="#122437"
+                   LeftTo="parent.Left" LeftMargin="12" TopTo="parent.Top" TopMargin="12" />
+        <Button Text="Povečaj" Click="Povecaj" Width="124" Height="42" Background="#CB5B2D"
+                RightTo="parent.Right" RightMargin="14" BottomTo="parent.Bottom" BottomMargin="12" />
+    </ConstraintLayout>
+</Form>

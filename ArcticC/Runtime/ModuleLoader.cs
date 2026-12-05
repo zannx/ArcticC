@@ -28,10 +28,15 @@ internal static class ModuleLoader
         IReadOnlyList<Statement> program,
         string? entryPath,
         Func<ImportStatement, bool>? keepImport = null,
-        Action<string>? observeFile = null)
+        Action<string>? observeFile = null,
+        Func<string, IReadOnlyList<Statement>>? readSourceModule = null,
+        CancellationToken cancellationToken = default,
+        Func<string, ProjectManifest>? readManifest = null,
+        Func<string, bool>? manifestExists = null)
     {
         ArgumentNullException.ThrowIfNull(program);
-        return new Expansion(entryPath, keepImport, observeFile).ExpandEntry(program);
+        return new Expansion(entryPath, keepImport, observeFile, readSourceModule, cancellationToken, readManifest, manifestExists)
+            .ExpandEntry(program);
     }
 
     internal static bool UsesExplicitExports(IReadOnlyList<Statement> statements) =>
@@ -41,12 +46,19 @@ internal static class ModuleLoader
     internal static IReadOnlyList<Statement> ReadImport(ImportStatement import, string? entryPath) =>
         new Expansion(entryPath).ReadImport(import);
 
+    internal static string? ResolveImportFile(ImportStatement import, string? entryPath) =>
+        new Expansion(entryPath).ResolveImportFile(import);
+
     private sealed class Expansion
     {
         private readonly string _currentDirectory = Path.GetFullPath(Directory.GetCurrentDirectory());
         private readonly string? _entryPath;
         private readonly Func<ImportStatement, bool>? _keepImport;
         private readonly Action<string>? _observeFile;
+        private readonly Func<string, IReadOnlyList<Statement>>? _readSourceModule;
+        private readonly CancellationToken _cancellationToken;
+        private readonly Func<string, ProjectManifest>? _readManifest;
+        private readonly Func<string, bool>? _manifestExists;
         private readonly Dictionary<string, ModuleContents> _modules = new(ModuleKeyComparer);
         private readonly Dictionary<string, string?> _nearestManifests = new(ModuleKeyComparer);
         private readonly Dictionary<string, ProjectManifest> _manifests = new(ModuleKeyComparer);
@@ -54,17 +66,29 @@ internal static class ModuleLoader
         private readonly List<ModuleContext> _stack = new();
 
         public Expansion(string? entryPath, Func<ImportStatement, bool>? keepImport = null,
-            Action<string>? observeFile = null)
+            Action<string>? observeFile = null, Func<string, IReadOnlyList<Statement>>? readSourceModule = null,
+            CancellationToken cancellationToken = default, Func<string, ProjectManifest>? readManifest = null,
+            Func<string, bool>? manifestExists = null)
         {
             _entryPath = entryPath;
             _keepImport = keepImport;
             _observeFile = observeFile;
+            _readSourceModule = readSourceModule;
+            _cancellationToken = cancellationToken;
+            _readManifest = readManifest;
+            _manifestExists = manifestExists;
         }
 
         public IReadOnlyList<Statement> ReadImport(ImportStatement import)
         {
             ModuleContext module = ResolveImport(import, CreateEntryContext());
             return ParseModule(module, import);
+        }
+
+        public string? ResolveImportFile(ImportStatement import)
+        {
+            ModuleContext module = ResolveImport(import, CreateEntryContext());
+            return module.IsBundled ? null : module.DisplayName;
         }
 
         public IReadOnlyList<Statement> ExpandEntry(IReadOnlyList<Statement> program)
@@ -100,6 +124,7 @@ internal static class ModuleLoader
         {
             foreach (Statement statement in statements)
             {
+                _cancellationToken.ThrowIfCancellationRequested();
                 if (statement is ImportStatement import && _keepImport?.Invoke(import) != true)
                 {
                     ExpandImport(import, importer, depth, scope);
@@ -268,7 +293,7 @@ internal static class ModuleLoader
                     importer.BaseDirectory,
                     out string? manifestPath))
                 {
-                    manifestPath = ProjectManifest.FindNearest(importer.BaseDirectory);
+                    manifestPath = ProjectManifest.FindNearest(importer.BaseDirectory, _manifestExists);
                     _nearestManifests.Add(importer.BaseDirectory, manifestPath);
                 }
 
@@ -283,7 +308,7 @@ internal static class ModuleLoader
                 _observeFile?.Invoke(manifestPath);
                 if (!_manifests.TryGetValue(manifestPath, out ProjectManifest? manifest))
                 {
-                    manifest = ProjectManifest.Load(manifestPath);
+                    manifest = _readManifest?.Invoke(manifestPath) ?? ProjectManifest.Load(manifestPath);
                     _manifests.Add(manifestPath, manifest);
                 }
 
@@ -315,8 +340,17 @@ internal static class ModuleLoader
                 IsBundled: false);
         }
 
-        private static IReadOnlyList<Statement> ParseModule(ModuleContext module, ImportStatement import) =>
-            Parser.Parse(Lexer.Tokenize(ReadModuleSource(module, import), module.DisplayName));
+        private IReadOnlyList<Statement> ParseModule(ModuleContext module, ImportStatement import)
+        {
+            if (module.IsBundled || _readSourceModule is null)
+                return Parser.Parse(Lexer.Tokenize(ReadModuleSource(module, import), module.DisplayName));
+
+            try { return _readSourceModule(module.DisplayName); }
+            catch (Exception exception) when (IsReadException(exception))
+            {
+                throw new LanguageException(import.Span, $"Could not import '{import.Path}': {exception.Message}");
+            }
+        }
 
         private static string ReadModuleSource(ModuleContext module, ImportStatement import)
         {

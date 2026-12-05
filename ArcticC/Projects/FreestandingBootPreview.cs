@@ -9,7 +9,7 @@ internal static class FreestandingBootPreview
         $"VGA,xres={FreestandingVisualLayout.ScreenWidth},yres={FreestandingVisualLayout.ScreenHeight}");
 
     internal static async Task RunBrowserAsync(string root, string address, int port, TextWriter output,
-        CancellationToken token, Action<Uri>? onReady = null)
+        CancellationToken token, Action<Uri>? onReady = null, Action<FreestandingPreviewStatus>? onStatus = null)
     {
         if (!IPAddress.IsLoopback(VisualHttp.ParseAddress(address)))
             throw new ArgumentException("The pixel preview requires localhost or a loopback IPv4 address.", nameof(address));
@@ -19,7 +19,7 @@ internal static class FreestandingBootPreview
         if (!manifest.IsFreestanding)
             throw new ProjectManifestException("The pixel preview requires a freestanding visual project.", manifestPath);
 
-        await using var preview = new FreestandingReloadingPreview(root, FindQemu(), TextWriter.Synchronized(output));
+        await using var preview = new FreestandingReloadingPreview(root, FindQemu(), TextWriter.Synchronized(output), onStatus);
         await preview.StartAsync(token).ConfigureAwait(false);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         Task host = FreestandingPixelPreview.RunAsync(preview, address, port, output, lifetime.Token, onReady);

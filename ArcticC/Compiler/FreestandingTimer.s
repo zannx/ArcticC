@@ -33,11 +33,11 @@ boot_timer_read:
     movl $BOOT_INT, %edx
     ret
 
-boot_timer_init:
+boot_timer_install_idt:
     cli
     cld
 
-    # Fill the IDT with a fatal handler, then install the timer and spurious IRQ gates.
+    # Keep a generic handler for unregistered hardware vectors.
     movl $(BOOT_LOAD_ADDRESS + (boot_timer_fault - multiboot_header)), %eax
     call boot_timer_encode_gate
     movl $(BOOT_LOAD_ADDRESS + (boot_timer_idt - multiboot_header)), %edi
@@ -48,6 +48,19 @@ boot_timer_fill_idt:
     addl $8, %edi
     decl %ecx
     jnz boot_timer_fill_idt
+
+    movl $(BOOT_LOAD_ADDRESS + (boot_cpu_exception_entries - multiboot_header)), %esi
+    movl $(BOOT_LOAD_ADDRESS + (boot_timer_idt - multiboot_header)), %edi
+    movl $32, %ecx
+.Lboot_cpu_install_gate:
+    lodsl
+    addl $BOOT_LOAD_ADDRESS, %eax
+    call boot_timer_encode_gate
+    movl %eax, 0(%edi)
+    movl %edx, 4(%edi)
+    addl $8, %edi
+    decl %ecx
+    jnz .Lboot_cpu_install_gate
 
     movl $(BOOT_LOAD_ADDRESS + (boot_timer_idt - multiboot_header)), %edi
     movl $(BOOT_LOAD_ADDRESS + (boot_timer_irq - multiboot_header)), %eax
@@ -76,7 +89,10 @@ boot_timer_set_segments:
     movw %ax, %gs
     movw %ax, %ss
     lidt BOOT_LOAD_ADDRESS + (boot_timer_idtr - multiboot_header)
+    ret
 
+boot_timer_init:
+    cli
     # Relocate the cascaded 8259 PIC vectors above the CPU exception range.
     movb $0x11, %al
     outb %al, $TIMER_MASTER_COMMAND
@@ -153,6 +169,32 @@ boot_timer_spurious_slave:
     outb %al, $TIMER_MASTER_COMMAND
     popl %eax
     iretl
+
+# Each CPU exception presents [vector, error, EIP, CS, EFLAGS, ...] to the
+# chosen dispatcher. Vectors with a hardware error code keep it intact.
+.macro boot_cpu_exception vector, error_code=0
+.Lboot_cpu_exception_\vector:
+.if !\error_code
+    pushl $0
+.endif
+    pushl $\vector
+    jmp *%cs:BOOT_LOAD_ADDRESS + (boot_cpu_exception_dispatch - multiboot_header)
+.endm
+
+.irp vector, 0,1,2,3,4,5,6,7,9,15,16,18,19,20,22,23,24,25,26,27,28,31
+    boot_cpu_exception \vector
+.endr
+.irp vector, 8,10,11,12,13,14,17,21,29,30
+    boot_cpu_exception \vector, 1
+.endr
+
+.balign 4
+boot_cpu_exception_dispatch:
+    .long BOOT_LOAD_ADDRESS + (boot_cpu_fault - multiboot_header)
+boot_cpu_exception_entries:
+.irp vector, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    .long .Lboot_cpu_exception_\vector - multiboot_header
+.endr
 
 boot_timer_fault:
     cli

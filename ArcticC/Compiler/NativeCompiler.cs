@@ -36,6 +36,7 @@ internal static class NativeCompiler
     private const string StandardNetworkResource = "ArcticC.Compiler.NativeStandardNetwork.c";
     private const string StandardTimeCryptoResource = "ArcticC.Compiler.NativeStandardTimeCrypto.c";
     private const string FreestandingRuntimeResource = "ArcticC.Compiler.FreestandingRuntime.s";
+    private const string FreestandingDiagnosticsResource = "ArcticC.Compiler.FreestandingDiagnostics.s";
     private const string FreestandingValuesResource = "ArcticC.Compiler.FreestandingValues.s";
     private const string FreestandingUserRuntimeResource = "ArcticC.Compiler.FreestandingUserRuntime.s";
     private const string FreestandingMemoryResource = "ArcticC.Compiler.FreestandingMemory.s";
@@ -115,7 +116,8 @@ internal static class NativeCompiler
         bool elfBootImage = false,
         IReadOnlyDictionary<string, string>? processApplications = null,
         bool enablePackageInstall = false,
-        bool hardwarePreview = false)
+        bool hardwarePreview = false,
+        FreestandingDebugBuild? debugBuild = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
@@ -125,6 +127,8 @@ internal static class NativeCompiler
         bool freestanding = target == CompilationTarget.Freestanding;
         if (freestanding && debug)
             throw new NativeCompilationException("--debug is only supported for the native target.");
+        if (debugBuild is not null && (!freestanding || elfBootImage || hardwarePreview || overwriteExistingFile))
+            throw new NativeCompilationException("Kernel debug symbols require a new freestanding Multiboot image.");
         if (freestanding && architecture != NativeArchitecture.AnyCpu)
             throw new NativeCompilationException("--arch is only supported for the native target.");
         if (elfBootImage && !freestanding)
@@ -151,6 +155,8 @@ internal static class NativeCompiler
         string output = ResolveOutput(source, outputPath, extension);
         if (OutputBlocksPublication(output, overwriteExistingFile))
             throw ExistingOutput(output);
+        if (debugBuild is not null && OutputBlocksPublication(debugBuild.SymbolPath, overwriteExistingFile: false))
+            throw ExistingOutput(debugBuild.SymbolPath);
         if (overwriteExistingFile && string.Equals(source, output,
                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new NativeCompilationException("The output must be different from the source file.");
@@ -159,9 +165,12 @@ internal static class NativeCompiler
         if (!Directory.Exists(outputDirectory))
             throw new NativeCompilationException($"The output directory does not exist: '{outputDirectory}'.");
 
-        string text = File.ReadAllText(source);
-        IReadOnlyList<Statement> program = Parser.Parse(Lexer.Tokenize(text, source));
-        program = freestanding ? FreestandingModules.Link(program, source) : ModuleLoader.Expand(program, source);
+        IReadOnlyList<Statement> program = debugBuild?.ReadSource(source) ??
+            Parser.Parse(Lexer.Tokenize(File.ReadAllText(source), source));
+        program = freestanding
+            ? FreestandingModules.Link(program, source,
+                readSourceModule: debugBuild is null ? null : debugBuild.ReadSource, cancellationToken)
+            : ModuleLoader.Expand(program, source);
         StandardFeatures features = freestanding ? StandardFeatures.None : GetStandardFeatures(program);
         FreestandingVisualLayout? layout = layoutPath is null ? null : FreestandingVisualLayout.Load(Path.GetFullPath(layoutPath));
         FreestandingVisualLayout? bootLayout = bootLayoutPath is null ? null : FreestandingVisualLayout.LoadBootScreen(bootLayoutPath);
@@ -177,7 +186,8 @@ internal static class NativeCompiler
         bool hasFileDialogs = desktop is { HasApplicationFileDialogs: true };
         bool hasDesktopFiles = desktop is { HasDesktopFiles: true };
         string loweredCode = freestanding
-            ? FreestandingEmitter.Emit(program, layout, bootLayout, desktop)
+            ? FreestandingEmitter.Emit(program, layout, bootLayout, desktop,
+                debugBuild?.Sources.Select(input => input.Path).ToArray())
             : CEmitter.Emit(program, source, debug);
         string workspace = Directory.CreateTempSubdirectory("arcticc-native-").FullName;
         string inputName = freestanding ? "kernel.s" : "program.c";
@@ -185,6 +195,10 @@ internal static class NativeCompiler
         string binaryName = freestanding ? "kernel.bin" : (OperatingSystem.IsWindows() ? "program.exe" : "program");
         string binaryPath = Path.Combine(workspace, binaryName);
         string? elfPath = elfBootImage ? Path.Combine(workspace, "multiboot.elf") : null;
+        const string linkedName = "kernel.elf";
+        const string windowsLinkedName = "kernel.pe";
+        const string symbolsName = "kernel.symbols.elf";
+        string? symbolPath = debugBuild is null ? null : Path.Combine(workspace, symbolsName);
         (string Name, byte[] Pixels)? artwork = bootLayout?.Media is { } media
             ? (BootMedia.PayloadFile, media.Pixels)
             : bootLayout?.Artwork is { } polar ? (BootArtwork.PayloadFile, polar.Pixels) : null;
@@ -216,11 +230,13 @@ internal static class NativeCompiler
 
             if (freestanding)
             {
-                BuildFlatImage(gcc, objcopy!, workspace, inputName, BootObject, "kernel.elf", binaryName, 0x100000,
-                    cancellationToken);
+                BuildFlatImage(gcc, objcopy!, workspace, inputName, BootObject, linkedName, binaryName, 0x100000,
+                    cancellationToken, debugBuild is null ? null : symbolsName, windowsLinkedName);
                 (uint loadAddress, uint entryAddress) = VerifyBootImage(binaryPath, hardwarePreview);
                 if (elfPath is not null)
                     ElfBootImage.Write(binaryPath, elfPath, loadAddress, entryAddress);
+                if (debugBuild is not null)
+                    debugBuild.VerifyArtifacts(binaryPath, symbolPath!, loadAddress, entryAddress);
             }
             else
             {
@@ -254,6 +270,9 @@ internal static class NativeCompiler
             }
 
             Publish(elfPath ?? binaryPath, output, outputDirectory, executable: !freestanding, overwriteExistingFile, cancellationToken);
+            if (debugBuild is not null)
+                Publish(symbolPath!, debugBuild.SymbolPath, Path.GetDirectoryName(debugBuild.SymbolPath)!, executable: false,
+                    overwriteExistingFile: false, cancellationToken);
             return output;
         }
         finally
@@ -272,7 +291,13 @@ internal static class NativeCompiler
             {
                 DeleteTemporaryFile(Path.Combine(workspace, BootObject));
                 if (OperatingSystem.IsLinux())
-                    DeleteTemporaryFile(Path.Combine(workspace, "kernel.elf"));
+                    DeleteTemporaryFile(Path.Combine(workspace, linkedName));
+                if (symbolPath is not null)
+                {
+                    DeleteTemporaryFile(symbolPath);
+                    if (OperatingSystem.IsWindows())
+                        DeleteTemporaryFile(Path.Combine(workspace, windowsLinkedName));
+                }
             }
             // GCC may have left other files after a failure. Never delete those recursively.
             try { Directory.Delete(workspace); }
@@ -351,7 +376,11 @@ internal static class NativeCompiler
                 if (acknowledgePreviewInput)
                     output.WriteLine(".set ARCTICC_BOOT_INPUT_ACK, 1");
                 else
+                {
                     output.WriteLine(".set ARCTICC_BOOT_LIVE_DISPLAY, 1");
+                    if (enablePackageInstall)
+                        output.WriteLine(".set ARCTICC_BOOT_COM3_DISPLAY, 1");
+                }
                 if (hasBootLayout)
                     output.WriteLine(".set ARCTICC_BOOT_SPLASH, 1");
                 if (slovenianKeyboard)
@@ -360,6 +389,7 @@ internal static class NativeCompiler
                 output.WriteLine(FormattableString.Invariant($".set GUI_HEIGHT, {FreestandingVisualLayout.ScreenHeight}"));
             }
             WriteBundledSource(output, FreestandingRuntimeResource, "freestanding runtime");
+            WriteBundledSource(output, FreestandingDiagnosticsResource, "freestanding diagnostics");
             WriteBundledSource(output, FreestandingValuesResource, "freestanding value operations");
             WriteBundledSource(output, FreestandingMemoryResource, "freestanding memory runtime");
             WriteBundledSource(output, FreestandingTimerResource, "freestanding timer runtime");
@@ -486,22 +516,26 @@ internal static class NativeCompiler
         output.WriteLine(source.ReadToEnd());
     }
 
-    private static string ResolveObjcopy(string gcc, string workspace, CancellationToken cancellationToken)
+    private static string ResolveObjcopy(string gcc, string workspace, CancellationToken cancellationToken) =>
+        ResolveBinutil(gcc, workspace, "objcopy", cancellationToken);
+
+    private static string ResolveBinutil(string gcc, string workspace, string tool, CancellationToken cancellationToken)
     {
-        string reportedObjcopy = RunTool(gcc, workspace, "GCC", cancellationToken,
-            "-m32", "-print-prog-name=objcopy").Trim();
+        string reportedTool = RunTool(gcc, workspace, "GCC", cancellationToken,
+            "-m32", $"-print-prog-name={tool}").Trim();
         string gccDirectory = Path.GetDirectoryName(gcc)!;
-        string name = OperatingSystem.IsWindows() ? "objcopy.exe" : "objcopy";
+        string name = OperatingSystem.IsWindows() ? $"{tool}.exe" : tool;
         string alongside = Path.Combine(gccDirectory, name);
-        string? reportedPath = string.IsNullOrEmpty(reportedObjcopy) ? null : Path.GetFullPath(reportedObjcopy, gccDirectory);
-        string? objcopy = File.Exists(alongside) ? alongside
+        string? reportedPath = string.IsNullOrEmpty(reportedTool) ? null : Path.GetFullPath(reportedTool, gccDirectory);
+        string? binary = File.Exists(alongside) ? alongside
             : File.Exists(reportedPath) ? reportedPath
             : FindOnPath(name);
-        return objcopy ?? throw new NativeCompilationException("GNU objcopy was not found. Install the binutils that accompany the selected GCC.");
+        return binary ?? throw new NativeCompilationException($"GNU {tool} was not found. Install the binutils that accompany the selected GCC.");
     }
 
     private static void BuildFlatImage(string gcc, string objcopy, string workspace, string inputName, string objectName,
-        string elfName, string outputName, int loadAddress, CancellationToken cancellationToken)
+        string elfName, string outputName, int loadAddress, CancellationToken cancellationToken,
+        string? symbolsName = null, string? windowsLinkedName = null)
     {
         RunTool(gcc, workspace, "GCC", cancellationToken, "-m32", "-x", "assembler", "-c", inputName, "-o", objectName);
         string linkedImage = objectName;
@@ -510,10 +544,21 @@ internal static class NativeCompiler
             // ELF may leave calls to global labels as relocations, even in one assembly file.
             linkedImage = elfName;
             RunTool(gcc, workspace, "GCC", cancellationToken, "-m32", "-nostdlib", "-no-pie",
-                $"-Wl,--build-id=none,-Ttext=0x{loadAddress:x},-e,entry", objectName, "-o", linkedImage);
+                FormattableString.Invariant($"-Wl,--build-id=none,-Ttext=0x{loadAddress:x},-e,entry"), objectName, "-o", linkedImage);
+        }
+        else if (symbolsName is not null)
+        {
+            // MinGW COFF relocations in DWARF must be resolved at the kernel's loaded address.
+            linkedImage = windowsLinkedName!;
+            string linker = ResolveBinutil(gcc, workspace, "ld", cancellationToken);
+            RunTool(linker, workspace, "GNU ld", cancellationToken, "-mi386pe", "--image-base", "0", "-Ttext",
+                FormattableString.Invariant($"0x{loadAddress:x}"), "-e", "entry", "--disable-reloc-section", objectName, "-o", linkedImage);
         }
 
         RunTool(objcopy, workspace, "objcopy", cancellationToken, "-j", ".text", "-O", "binary", linkedImage, outputName);
+        if (symbolsName is not null)
+            RunTool(objcopy, workspace, "objcopy", cancellationToken, "-j", ".text", "-j", ".debug_*",
+                "-O", "elf32-i386", linkedImage, symbolsName);
     }
 
     private static IReadOnlyList<(string Name, string Binary)> BuildProcessApplications(string gcc, string objcopy,

@@ -7,21 +7,40 @@ using ArcticC.Compiler;
 
 namespace ArcticC.Projects;
 
+internal sealed record FreestandingSerialEvidence(byte[] Bytes, bool Truncated);
+
+internal sealed class FreestandingQemuStartupExitException(int processId, DateTimeOffset startTimeUtc,
+    DateTimeOffset exitTimeUtc, int exitCode, string[] arguments, Exception inner)
+    : IOException($"QEMU se je med zagonom končal s kodo {exitCode}.", inner)
+{
+    internal int ProcessId { get; } = processId;
+    internal DateTimeOffset StartTimeUtc { get; } = startTimeUtc;
+    internal DateTimeOffset ExitTimeUtc { get; } = exitTimeUtc;
+    internal int ExitCode { get; } = exitCode;
+    internal string[] Arguments { get; } = arguments;
+}
+
 internal sealed class FreestandingQemuSession : IAsyncDisposable
 {
     private const string SerialFile = "serial.log";
     private const string FrameFile = "screen.png";
     private const byte InputAckPrefix = 0x1e;
     private const int StartupLogLimit = 64 * 1024;
+    internal const int MaximumSerialEvidenceBytes = 256 * 1024;
+    private const int MaximumExpectedLineBytes = 4096;
+    private const int MaximumSerialSearchBytes = 1024 * 1024;
+    private const int SerialReadSize = 4096;
     private const int MaximumMouseStep = 127;
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan SerialExpectationTimeout = TimeSpan.FromSeconds(15);
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private readonly Process process;
     private readonly string workspace;
     private readonly Task<string> standardError;
-    private readonly Task processExit;
+    private readonly Task<int> processExit;
     private readonly SemaphoreSlim operations = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private int disposed;
@@ -38,7 +57,7 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
     }
 
     internal static async Task<FreestandingQemuSession> StartAsync(string executable, string image, string workspace,
-        CancellationToken token, string? storageImagePath = null)
+        CancellationToken token, string? storageImagePath = null, bool waitForGraphics = true)
     {
         token.ThrowIfCancellationRequested();
         if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable))
@@ -59,7 +78,7 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
         // QMP and serial are host-side file handles. Only opted-in projects attach a disk.
         string[] arguments =
         [
-            "-machine", "pc,accel=tcg", "-m", "32M", "-no-user-config", "-nodefaults",
+            "-machine", "pc,accel=tcg", "-m", "32M", "-smp", "1", "-no-user-config", "-nodefaults",
             "-device", FreestandingBootPreview.ReferenceDisplayDevice, "-display", "none", "-nic", "none", "-monitor", "none",
             "-rtc", "base=localtime,clock=host",
             "-qmp", "stdio", "-serial", $"file:{SerialFile}", "-no-reboot", "-kernel", Path.GetFullPath(image),
@@ -101,14 +120,28 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
         startup.CancelAfter(StartupTimeout);
         try
         {
-            await session.ConnectAsync(startup.Token).ConfigureAwait(false);
-            await session.WaitForGraphicsAsync(startup.Token).ConfigureAwait(false);
+            await session.ConnectAsync(storage?.ImagePath, startup.Token).ConfigureAwait(false);
+            if (waitForGraphics)
+                await session.WaitForGraphicsAsync(startup.Token).ConfigureAwait(false);
             return session;
+        }
+        catch (Exception exception) when (!waitForGraphics && !token.IsCancellationRequested && !session.IsRunning &&
+            exception is IOException or InvalidOperationException or OperationCanceledException or TimeoutException)
+        {
+            try
+            {
+                int code = await session.Exit.ConfigureAwait(false);
+                throw new FreestandingQemuStartupExitException(session.ProcessId, session.StartTimeUtc, session.ExitTimeUtc,
+                    code, session.LaunchArguments, exception);
+            }
+            finally { await session.DisposeAsync().ConfigureAwait(false); }
         }
         catch (OperationCanceledException exception) when (!token.IsCancellationRequested)
         {
             await session.DisposeAsync().ConfigureAwait(false);
-            throw new IOException("QEMU did not start the ArcticC framebuffer in time.", exception);
+            if (waitForGraphics)
+                throw new IOException("QEMU did not start the ArcticC framebuffer in time.", exception);
+            throw new TimeoutException("QEMU did not open its diagnostic session in time.", exception);
         }
         catch
         {
@@ -146,14 +179,14 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
                     new { type = "rel", data = new { axis = "x", value = dx } },
                     new { type = "rel", data = new { axis = "y", value = dy } },
                 ];
-                long offset = SerialLength();
+                long offset = SerialOffset;
                 await ExecuteAsync("input-send-event", new { events = movement }, oneOperation).ConfigureAwait(false);
                 mouseX += dx;
                 mouseY += dy;
                 await WaitForInputAckAsync(offset, (byte)'M', oneOperation).ConfigureAwait(false);
             }
 
-            long pressOffset = SerialLength();
+            long pressOffset = SerialOffset;
             await ExecuteAsync("input-send-event", new { events = new[] { ButtonEvent(button, down: true) } }, oneOperation)
                 .ConfigureAwait(false);
             try
@@ -192,7 +225,7 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
             events.Add(KeyEvent("ctrl", false));
         return UseAsync(async oneOperation =>
         {
-            long offset = SerialLength();
+            long offset = SerialOffset;
             await ExecuteAsync("input-send-event", new { events }, oneOperation).ConfigureAwait(false);
             await WaitForInputAckAsync(offset, (byte)'K', oneOperation).ConfigureAwait(false);
             return true;
@@ -200,6 +233,45 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
     }
 
     internal bool IsRunning => !process.HasExited;
+
+    internal int ProcessId => process.Id;
+    internal DateTimeOffset StartTimeUtc => process.StartTime.ToUniversalTime();
+    internal DateTimeOffset ExitTimeUtc => process.ExitTime.ToUniversalTime();
+    internal string[] LaunchArguments => process.StartInfo.ArgumentList.ToArray();
+
+    internal Task<int> Exit => processExit;
+
+    internal long SerialOffset => new FileInfo(Path.Combine(workspace, SerialFile)).Length;
+
+    internal Task<long> WaitForSerialLineAsync(string expectedLine, long offset, CancellationToken token) =>
+        WaitForSerialLineAsync(workspace, expectedLine, offset, processExit, token);
+
+    internal Task<FreestandingSerialEvidence> ReadSerialEvidenceAsync(CancellationToken token) =>
+        ReadSerialEvidenceAsync(workspace, token);
+
+    internal static async Task<FreestandingSerialEvidence> ReadSerialEvidenceAsync(string workspace, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        FileStream serial;
+        try { serial = OpenSerial(workspace); }
+        catch (FileNotFoundException) { return new([], false); }
+
+        await using (serial.ConfigureAwait(false))
+        {
+            long snapshotLength = serial.Length;
+            var prefix = new byte[(int)Math.Min(snapshotLength, MaximumSerialEvidenceBytes)];
+            await serial.ReadExactlyAsync(prefix, token).ConfigureAwait(false);
+            return new(prefix, snapshotLength > prefix.Length);
+        }
+    }
+
+    internal Task<int> QuitAsync(CancellationToken token) => UseAsync(async oneOperation =>
+    {
+        if (!process.HasExited)
+            await ExecuteAsync("quit", null, oneOperation, allowClosingMonitor: true).ConfigureAwait(false);
+        // The lifetime task releases the storage lease before completing.
+        return await processExit.WaitAsync(oneOperation).ConfigureAwait(false);
+    }, token);
 
     internal static bool IsSupportedKey(string key) =>
         ControlKey(key) is not null ||
@@ -271,7 +343,104 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
 
     private static object ButtonEvent(string button, bool down) => new { type = "btn", data = new { button, down } };
 
-    private long SerialLength() => new FileInfo(Path.Combine(workspace, SerialFile)).Length;
+    private static FileStream OpenSerial(string workspace) => new(Path.Combine(workspace, SerialFile), FileMode.Open,
+        FileAccess.Read, FileShare.ReadWrite, SerialReadSize, useAsync: true);
+
+    internal static async Task<long> WaitForSerialLineAsync(string workspace, string expectedLine, long offset,
+        Task<int> guestExit, CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(expectedLine);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        if (expectedLine.Length > MaximumExpectedLineBytes || expectedLine.AsSpan().ContainsAny('\r', '\n', (char)InputAckPrefix))
+            throw new ArgumentException("Supply one complete guest serial line without protocol or newline characters.", nameof(expectedLine));
+        byte[] expected = StrictUtf8.GetBytes(expectedLine);
+        if (expected.Length > MaximumExpectedLineBytes)
+            throw new ArgumentException("The expected guest serial line is too long.", nameof(expectedLine));
+
+        token.ThrowIfCancellationRequested();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(SerialExpectationTimeout);
+        await using FileStream serial = OpenSerial(workspace);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, serial.Length);
+        // Recover the boundary before the checkpoint. A suffix of a line already in progress is never a match.
+        serial.Position = Math.Max(0, offset - MaximumExpectedLineBytes * 3);
+        var matcher = new SerialLineMatcher(expected, offset, serial.Position == 0);
+        var buffer = new byte[SerialReadSize];
+        long limit = checked(offset + MaximumSerialSearchBytes);
+        try
+        {
+            while (serial.Position < limit)
+            {
+                long start = serial.Position;
+                int count = await serial.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - start)),
+                    deadline.Token).ConfigureAwait(false);
+                for (int i = 0; i < count; i++)
+                {
+                    if (matcher.Append(buffer[i], start + i))
+                        return start + i + 1;
+                }
+                if (count != 0)
+                    continue;
+
+                if (guestExit.IsCompleted)
+                    throw new IOException($"QEMU exited ({await guestExit.ConfigureAwait(false)}) before the guest serial line '{expectedLine}'.");
+                await Task.Delay(20, deadline.Token).ConfigureAwait(false);
+            }
+            throw new IOException($"The guest serial search exceeded {MaximumSerialSearchBytes} bytes before finding '{expectedLine}'.");
+        }
+        catch (OperationCanceledException exception) when (!token.IsCancellationRequested)
+        {
+            throw new IOException($"The guest did not report the serial line '{expectedLine}' within {SerialExpectationTimeout.TotalSeconds} seconds.",
+                exception);
+        }
+    }
+
+    private sealed class SerialLineMatcher(byte[] expected, long offset, bool atBoundary)
+    {
+        private bool atBoundary = atBoundary;
+        private bool matches = true;
+        private int lineLength;
+        private long lineStart = -1;
+        private long pendingAck = -1;
+
+        internal bool Append(byte value, long position)
+        {
+            if (pendingAck >= 0)
+            {
+                long prefix = pendingAck;
+                pendingAck = -1;
+                if (value is (byte)'M' or (byte)'P' or (byte)'R' or (byte)'K' or (byte)'Q' or (byte)'U')
+                    return false;
+                AppendText(InputAckPrefix, prefix);
+            }
+            if (value == InputAckPrefix)
+            {
+                pendingAck = position;
+                return false;
+            }
+            return AppendText(value, position);
+        }
+
+        private bool AppendText(byte value, long position)
+        {
+            if (value == '\n')
+            {
+                bool found = atBoundary && lineStart >= offset && matches &&
+                    (lineLength == expected.Length || lineLength == expected.Length + 1);
+                lineLength = 0;
+                lineStart = -1;
+                matches = atBoundary = true;
+                return found;
+            }
+
+            if (lineStart < 0)
+                lineStart = position;
+            int index = lineLength++;
+            matches &= index < expected.Length ? value == expected[index] :
+                index == expected.Length && value == '\r';
+            return false;
+        }
+    }
 
     private async Task WaitForInputAckAsync(long offset, byte acknowledgment, CancellationToken token)
     {
@@ -304,7 +473,17 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
         BinaryPrimitives.ReadInt32BigEndian(image[16..20]) == FreestandingVisualLayout.ScreenWidth &&
         BinaryPrimitives.ReadInt32BigEndian(image[20..24]) == FreestandingVisualLayout.ScreenHeight;
 
-    private async Task ConnectAsync(CancellationToken token)
+    internal static bool HasExpectedBlockDevices(JsonElement devices, string? expectedImage)
+    {
+        if (devices.ValueKind != JsonValueKind.Array)
+            return false;
+
+        int count = devices.GetArrayLength();
+        return expectedImage is null ? count == 0 :
+            count == 1 && FreestandingDiskImage.MatchesQemuAttachment(devices[0], expectedImage);
+    }
+
+    private async Task ConnectAsync(string? expectedImage, CancellationToken token)
     {
         using JsonDocument hello = await ReadMessageAsync(token).ConfigureAwait(false);
         if (!hello.RootElement.TryGetProperty("QMP", out _))
@@ -312,15 +491,36 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
 
         await ExecuteAsync("qmp_capabilities", null, token).ConfigureAwait(false);
         JsonElement devices = await ExecuteAsync("query-block", null, token).ConfigureAwait(false);
-        if (devices.ValueKind != JsonValueKind.Array || devices.GetArrayLength() != 0)
-            throw new IOException("QEMU reported an attached disk.");
+        if (!HasExpectedBlockDevices(devices, expectedImage))
+            throw new IOException(expectedImage is null ? "QEMU reported an unexpected block device." :
+                "QEMU did not report exactly the configured ArcticFS storage image.");
+    }
+
+    internal enum GraphicsStartupStatus { Pending, Ready, Unavailable }
+
+    internal static GraphicsStartupStatus ReadGraphicsStartupStatus(ReadOnlySpan<byte> output)
+    {
+        while (output.IndexOf((byte)'\n') is int newline && newline >= 0)
+        {
+            ReadOnlySpan<byte> line = output[..newline];
+            if (line.Length > 0 && line[^1] == (byte)'\r')
+                line = line[..^1];
+
+            if (line.SequenceEqual("GUI ready"u8))
+                return GraphicsStartupStatus.Ready;
+            if (line.SequenceEqual("GUI unavailable"u8))
+                return GraphicsStartupStatus.Unavailable;
+
+            output = output[(newline + 1)..];
+        }
+        return GraphicsStartupStatus.Pending;
     }
 
     private async Task WaitForGraphicsAsync(CancellationToken token)
     {
         string path = Path.Combine(workspace, SerialFile);
-        var output = new StringBuilder();
-        byte[] bytes = new byte[4096];
+        var output = new byte[StartupLogLimit];
+        int length = 0;
         FileStream? serial = null;
         try
         {
@@ -328,18 +528,19 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
             {
                 token.ThrowIfCancellationRequested();
                 if (serial is null && File.Exists(path))
-                    serial = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bytes.Length, useAsync: true);
+                    serial = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, SerialReadSize, useAsync: true);
 
-                int read = serial is null ? 0 : await serial.ReadAsync(bytes, token).ConfigureAwait(false);
+                int read = serial is null ? 0 : await serial.ReadAsync(
+                    output.AsMemory(length, Math.Min(SerialReadSize, output.Length - length)), token).ConfigureAwait(false);
                 if (read > 0)
                 {
-                    output.Append(Encoding.ASCII.GetString(bytes, 0, read));
-                    string guestLog = output.ToString();
-                    if (guestLog.Split('\n').Any(line => line.TrimEnd('\r') == "GUI ready"))
+                    length += read;
+                    GraphicsStartupStatus status = ReadGraphicsStartupStatus(output.AsSpan(0, length));
+                    if (status == GraphicsStartupStatus.Ready)
                         return;
-                    if (guestLog.Contains("GUI unavailable", StringComparison.Ordinal))
+                    if (status == GraphicsStartupStatus.Unavailable)
                         throw new IOException("The ArcticC guest reports that VGA graphics are unavailable.");
-                    if (output.Length >= StartupLogLimit)
+                    if (length == output.Length)
                         throw new IOException("The ArcticC guest produced too much output before starting its framebuffer.");
                     continue;
                 }
@@ -382,7 +583,8 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
         }
     }
 
-    private async Task<JsonElement> ExecuteAsync(string command, object? arguments, CancellationToken token)
+    private async Task<JsonElement> ExecuteAsync(string command, object? arguments, CancellationToken token,
+        bool allowClosingMonitor = false)
     {
         token.ThrowIfCancellationRequested();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -391,11 +593,22 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
         string request = arguments is null ? JsonSerializer.Serialize(new { execute = command, id }) :
             JsonSerializer.Serialize(new { execute = command, arguments, id });
         JsonElement reply;
+        bool requestSent = false;
         try
         {
             await process.StandardInput.WriteLineAsync(request.AsMemory(), timeout.Token).ConfigureAwait(false);
             await process.StandardInput.FlushAsync(timeout.Token).ConfigureAwait(false);
+            requestSent = true;
             reply = await ReadReplyAsync(id, timeout.Token).ConfigureAwait(false);
+        }
+        catch (EndOfStreamException) when (allowClosingMonitor)
+        {
+            // Some supported QEMU versions close the monitor before flushing the quit reply.
+            return default;
+        }
+        catch (IOException) when (allowClosingMonitor && !requestSent && process.HasExited)
+        {
+            return default;
         }
         catch (OperationCanceledException exception) when (!lifetime.IsCancellationRequested)
         {
@@ -430,7 +643,7 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
     {
         string? line = await process.StandardOutput.ReadLineAsync(token).ConfigureAwait(false);
         if (line is null)
-            throw new IOException("QEMU closed its QMP monitor.");
+            throw new EndOfStreamException("QEMU closed its QMP monitor.");
         return JsonDocument.Parse(line);
     }
 
@@ -447,10 +660,17 @@ internal sealed class FreestandingQemuSession : IAsyncDisposable
         catch (Win32Exception) when (process.HasExited) { }
     }
 
-    private static async Task WaitForExitAndReleaseStorageAsync(Process process, FreestandingDiskImage? storage)
+    private static async Task<int> WaitForExitAndReleaseStorageAsync(Process process, FreestandingDiskImage? storage)
     {
-        try { await process.WaitForExitAsync().ConfigureAwait(false); }
-        finally { storage?.Dispose(); }
+        try
+        {
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            return process.ExitCode;
+        }
+        finally
+        {
+            storage?.Dispose();
+        }
     }
 
     public async ValueTask DisposeAsync()

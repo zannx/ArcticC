@@ -742,6 +742,66 @@ decimal              = digit, { digit },
 The value of an expression statement is discarded. This form is primarily
 useful for function calls.
 
+## Responsive ConstraintLayout
+
+`ConstraintLayout` positions its direct children using relationships. Each
+edge can connect to an edge of `parent` or of a sibling with a `LayoutId`.
+Use `LeftTo` and `RightTo` for the horizontal axis, and `TopTo` and `BottomTo`
+for the vertical axis. Each axis is solved independently. Add at least one
+anchor on each axis for predictable placement.
+
+```xml
+<Window Title="Responsive example" Width="560">
+    <ConstraintLayout Height="180">
+        <Guideline LayoutId="inset" Orientation="Vertical" Percent="6" />
+        <TextBlock LayoutId="title" Text="Window size changes the layout"
+                   LeftTo="inset.Left" RightTo="parent.Right" RightMargin="16"
+                   TopTo="parent.Top" TopMargin="12" Width="Match" />
+        <Button Text="Next" Click="Next" Width="100" Height="36"
+                RightTo="title.Right" TopTo="title.Bottom" TopMargin="12" />
+    </ConstraintLayout>
+</Window>
+```
+
+- `LeftMargin`, `RightMargin`, `TopMargin`, and `BottomMargin` are pixel
+  offsets from the corresponding anchor. With two opposing anchors, a fixed
+  or content-sized widget is centered at the default bias of `50`.
+  `HorizontalBias` and `VerticalBias` range from `0` (left or top) to `100`
+  (right or bottom).
+- An integer `Width` or `Height` sets a fixed size in pixels. `Content` (also
+  the default) measures the content at the available width. `Match` fills the
+  space between both anchors. A missing anchor triggers a warning in the
+  Designer. `Match` uses the content size until both anchors are defined.
+  Invalid references, duplicate IDs and cycles report their XML location.
+- `<Guideline LayoutId="guide" Orientation="Vertical" Percent="40" />`
+  creates an invisible line at 40 percent of the container width. For pixel
+  offsets, use either `Offset` from the start or `EndOffset` from the end.
+  `Orientation="Horizontal"` sets a vertical coordinate.
+- `<Barrier LayoutId="after" Edge="Right" References="first,second" Margin="8" />`
+  follows the rightmost edge of the named widgets or guides. `Bottom` follows
+  the lowest edge. `Left` and `Top` follow the smallest coordinate.
+- `<Chain Orientation="Horizontal" References="first,second" Style="Spread" />`
+  distributes named siblings along one axis. Their anchors on that axis come
+  from the chain. `Spread` divides space before, between and after the
+  widgets. `SpreadInside` starts and ends at the anchors. `Packed` groups
+  widgets with an optional `Gap` and positions them with `Bias`. `StartTo`,
+  `EndTo`, `StartMargin` and `EndMargin` set the chain's bounds. By default
+  they span the parent. When members use `Match` on the chain axis, use
+  `Weights="1,2"` to split the remaining space proportionally.
+
+Open the [hosted example](../Examples/visual-constraints/arcticc.json) in the
+Designer or start it with `arcticc serve Examples/visual-constraints`. The
+browser rearranges existing controls when its width or height changes, so
+the text in an input remains available.
+
+Freestanding builds support one `ConstraintLayout` as the sole content of
+an ordinary `Window` or `Form`, with `TextBlock`, `Button`, and the three
+layout helpers. The layout follows the live content area when a managed
+form changes size or a standalone form is maximized. This target currently
+limits constraint-based content to labels and buttons. Boot screen, desktop
+shell, and packaged process windows retain their original layout rules.
+See the [freestanding example](../Examples/freestanding-visual-constraints/arcticc.json).
+
 ## Command-line interface
 
 Use the development form `dotnet run --project ArcticC -- <command>` or install
@@ -1267,6 +1327,30 @@ application and kernel logic.
 | `writeByte(buffer, offset, value)` | Write a byte from 0 to 255 and return success. |
 | `copy(destination, destinationOffset, source, sourceOffset, count)` | Copy bytes across valid ranges, including overlapping ranges. |
 | `release(buffer)` | Return a buffer to the allocator and invalidate all copies of its handle. |
+
+#### Freestanding logging
+
+Import `std:log` in the kernel or in a module linked into the kernel.
+
+~~~arcticc
+import "std:log" as log;
+
+log.info("boot", "Initialising the desktop");
+log.warn("storage", "No volume attached");
+log.error("display", "Framebuffer unavailable");
+~~~
+
+`info(category, message)`, `warn(category, message)`, and
+`error(category, message)` accept text and return whether the arguments fit
+the record. A category may use up to 64 UTF-8 bytes and a message up to 256.
+Each serial record includes the guest's 100 Hz tick counter and severity.
+The IDE interprets those ticks on the guest timeline.
+
+`panic(category, message)` attempts to write an error record and raises an
+x86 invalid-opcode exception at the call site. Use it for an unrecoverable
+kernel condition. **Diagnostika jedra** can archive the exception and its
+source location from the matching debug build. This API is available to
+kernel code. Isolated `.acapp` programs retain their own process interface.
 
 #### Persistent storage and files
 

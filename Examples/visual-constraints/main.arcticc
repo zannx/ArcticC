@@ -1,0 +1,6 @@
+func SayHello(input) {
+    if (input == "") {
+        return "Živjo iz ArcticC!";
+    }
+    return "Živjo, " + input + "!";
+}

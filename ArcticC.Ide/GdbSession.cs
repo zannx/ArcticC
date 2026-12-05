@@ -7,7 +7,8 @@ using System.Text;
 
 namespace ArcticC.Ide;
 
-internal sealed record GdbStop(string Reason, string? SourcePath, int? Line, bool Exited, string? ExitCode = null);
+internal sealed record GdbStop(string Reason, string? SourcePath, int? Line, bool Exited, string? ExitCode = null,
+    string? Function = null);
 
 internal sealed class GdbSession : IAsyncDisposable
 {
@@ -21,7 +22,7 @@ internal sealed class GdbSession : IAsyncDisposable
     };
 
     private readonly Process _process;
-    private readonly NamedPipeServerStream _terminal;
+    private readonly NamedPipeServerStream? _terminal;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _commandGate = new(1);
     private readonly SemaphoreSlim _inputGate = new(1);
@@ -37,19 +38,21 @@ internal sealed class GdbSession : IAsyncDisposable
     private int _nextToken;
     private int _disposed;
 
-    private GdbSession(Process process, NamedPipeServerStream terminal)
+    private GdbSession(Process process, NamedPipeServerStream? terminal)
     {
         _process = process;
         _terminal = terminal;
-        _terminalReader = ReadTerminalAsync(_lifetime.Token);
+        _terminalReader = terminal is null ? Task.CompletedTask : ReadTerminalAsync(terminal, _lifetime.Token);
         _errorReader = ReadErrorAsync(_lifetime.Token);
         _protocolReader = ReadProtocolAsync(_lifetime.Token);
     }
 
     internal event Action<string>? OutputReceived;
+    internal bool HasLocalTerminal => _terminal is not null;
 
     internal static async Task<GdbSession> StartAsync(
-        string executablePath, string workingDirectory, CancellationToken cancellationToken)
+        string executablePath, string workingDirectory, CancellationToken cancellationToken, IReadOnlyList<string>? arguments = null,
+        FreestandingKernelDebugTransport? kernelTransport = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows())
@@ -65,15 +68,22 @@ internal sealed class GdbSession : IAsyncDisposable
             StandardInputEncoding = Utf8,
             StandardOutputEncoding = Utf8,
             StandardErrorEncoding = Utf8,
-            WorkingDirectory = workingDirectory,
+            WorkingDirectory = kernelTransport?.GdbWorkingDirectory ?? workingDirectory,
         };
         startInfo.ArgumentList.Add("--nx");
         startInfo.ArgumentList.Add("--quiet");
         startInfo.ArgumentList.Add("--interpreter=mi2");
         startInfo.ArgumentList.Add("-iex");
         startInfo.ArgumentList.Add("set auto-load off");
-        string pipeName = "ArcticC.GDB." + Guid.NewGuid().ToString("N");
-        var terminal = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+        string? pipeName = kernelTransport is null ? "ArcticC.GDB." + Guid.NewGuid().ToString("N") : null;
+        CancellationToken ownerToken = cancellationToken;
+        using var remoteStartup = kernelTransport is null ? null : CancellationTokenSource.CreateLinkedTokenSource(ownerToken);
+        if (remoteStartup is not null)
+        {
+            remoteStartup.CancelAfter(TimeSpan.FromSeconds(15));
+            cancellationToken = remoteStartup.Token;
+        }
+        var terminal = pipeName is null ? null : new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         Process process;
         try
@@ -82,7 +92,7 @@ internal sealed class GdbSession : IAsyncDisposable
         }
         catch
         {
-            terminal.Dispose();
+            terminal?.Dispose();
             throw;
         }
 
@@ -96,8 +106,9 @@ internal sealed class GdbSession : IAsyncDisposable
             await session.SendAsync("-gdb-set may-call-functions off", cancellationToken).ConfigureAwait(false);
             await session.SendAsync("-gdb-set print elements 128", cancellationToken).ConfigureAwait(false);
             // Windows GDB otherwise gives the inferior the same stdout stream as its MI protocol.
-            await session.SendAsync("-inferior-tty-set " + GdbMi.Quote(@"\\.\pipe\" + pipeName), cancellationToken)
-                .ConfigureAwait(false);
+            if (pipeName is not null)
+                await session.SendAsync("-inferior-tty-set " + GdbMi.Quote(@"\\.\pipe\" + pipeName), cancellationToken)
+                    .ConfigureAwait(false);
             try
             {
                 await session.SendAsync("-file-exec-and-symbols " + GdbMi.Quote(GdbPath(executablePath)), cancellationToken)
@@ -109,7 +120,23 @@ internal sealed class GdbSession : IAsyncDisposable
                 await session.SendAsync("-file-exec-and-symbols " + GdbMi.Quote(shortPath), cancellationToken)
                     .ConfigureAwait(false);
             }
+            if (arguments is { Count: > 0 })
+            {
+                await session.SendAsync("-interpreter-exec console " + GdbMi.Quote("set args " + WindowsArguments(arguments)), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            if (kernelTransport is not null)
+            {
+                await session.SendAsync("-gdb-set architecture i386", cancellationToken).ConfigureAwait(false);
+                await session.SendAsync("-interpreter-exec console " + GdbMi.Quote("target remote " + kernelTransport.GdbTarget),
+                    cancellationToken).ConfigureAwait(false);
+            }
             return session;
+        }
+        catch (OperationCanceledException exception) when (remoteStartup?.IsCancellationRequested == true && !ownerToken.IsCancellationRequested)
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+            throw new TimeoutException("GDB se v 15 sekundah ni povezal z jedrom.", exception);
         }
         catch
         {
@@ -118,12 +145,39 @@ internal sealed class GdbSession : IAsyncDisposable
         }
     }
 
+    private static string WindowsArguments(IReadOnlyList<string> arguments)
+    {
+        var commandLine = new StringBuilder();
+        foreach (string argument in arguments)
+        {
+            if (argument.Contains('\r') || argument.Contains('\n') || argument.Contains('\0'))
+                throw new ArgumentException("Argumenti za GDB ne morejo vsebovati preloma vrstice.", nameof(arguments));
+            if (commandLine.Length != 0)
+                commandLine.Append(' ');
+            commandLine.Append('"');
+            int backslashes = 0;
+            foreach (char character in argument)
+            {
+                if (character == '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+                // Windows command line parsing treats backslashes before a quote differently from the rest.
+                commandLine.Append('\\', character == '"' ? backslashes * 2 + 1 : backslashes).Append(character);
+                backslashes = 0;
+            }
+            commandLine.Append('\\', backslashes * 2).Append('"');
+        }
+        return commandLine.ToString();
+    }
+
     internal async Task<int> SetBreakpointAsync(
-        string sourcePath, int line, CancellationToken cancellationToken, bool temporary = false)
+        string sourcePath, int line, CancellationToken cancellationToken, bool temporary = false, bool hardware = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(line);
-        string option = temporary ? " -t" : "";
-        var result = await SendAsync($"-break-insert{option} --source {GdbMi.Quote(GdbPath(sourcePath))} --line {line}",
+        string options = (temporary ? " -t" : "") + (hardware ? " -h" : "");
+        var result = await SendAsync($"-break-insert{options} --source {GdbMi.Quote(GdbPath(sourcePath))} --line {line}",
             cancellationToken).ConfigureAwait(false);
         GdbMiFields? location = result.Fields.Tuple("bkpt");
         if (!int.TryParse(location?.Text("number"), out int breakpoint))
@@ -135,6 +189,9 @@ internal sealed class GdbSession : IAsyncDisposable
         }
         return breakpoint;
     }
+
+    internal Task SetKernelEntryBreakpointAsync(CancellationToken cancellationToken) =>
+        SendAsync("-break-insert -h -t boot_program", cancellationToken);
 
     internal Task RemoveBreakpointAsync(int breakpoint, CancellationToken cancellationToken)
     {
@@ -239,12 +296,13 @@ internal sealed class GdbSession : IAsyncDisposable
 
     internal async Task SendLineAsync(string line, CancellationToken cancellationToken)
     {
+        NamedPipeServerStream terminal = _terminal ?? throw new InvalidOperationException("The GDB kernel target has no local terminal.");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         await _terminalConnected.Task.WaitAsync(linked.Token).ConfigureAwait(false);
         await _inputGate.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
-            await _terminal.WriteAsync(Utf8.GetBytes(line + "\r\n"), linked.Token).ConfigureAwait(false);
+            await terminal.WriteAsync(Utf8.GetBytes(line + "\r\n"), linked.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -353,7 +411,7 @@ internal sealed class GdbSession : IAsyncDisposable
                     string reason = fields.Text("reason") ?? "stopped";
                     var stop = new GdbStop(reason, frame?.Text("fullname") ?? frame?.Text("file"),
                         int.TryParse(frame?.Text("line"), out int number) ? number : null,
-                        reason is "exited" or "exited-normally" or "exited-signalled", fields.Text("exit-code"));
+                        reason is "exited" or "exited-normally" or "exited-signalled", fields.Text("exit-code"), frame?.Text("func"));
                     lock (_stateGate)
                         _activeRun?.TrySetResult(stop);
                 }
@@ -385,13 +443,13 @@ internal sealed class GdbSession : IAsyncDisposable
         }
     }
 
-    private async Task ReadTerminalAsync(CancellationToken cancellationToken)
+    private async Task ReadTerminalAsync(NamedPipeServerStream terminal, CancellationToken cancellationToken)
     {
         try
         {
-            await _terminal.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+            await terminal.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
             _terminalConnected.TrySetResult();
-            using var reader = new StreamReader(_terminal, Utf8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+            using var reader = new StreamReader(terminal, Utf8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
             var buffer = new char[2048];
             int count;
             while ((count = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
@@ -442,7 +500,7 @@ internal sealed class GdbSession : IAsyncDisposable
         }
         finally
         {
-            _terminal.Dispose();
+            _terminal?.Dispose();
             _process.Dispose();
             _lifetime.Dispose();
         }

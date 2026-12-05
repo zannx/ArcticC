@@ -93,6 +93,60 @@ public sealed class FreestandingGraphicsTests
             static bool AtButton(Screen screen) => screen.HasCursor(512, 418);
         }, "GUI result:", ["GUI result: Hi 4", "GUI result: Hi 4z"]);
 
+    [WithBootTools]
+    public Task ConstraintButtonReflowsAfterMaximizingAndClicksAtItsNewPosition() =>
+        RunGraphicsTestAsync("freestanding-visual-constraints", async (monitor, process, serial, token) =>
+        {
+            const int buttonFill = 0xCB5B2D;
+            const int panelFill = 0xE9EEF4;
+            var normalFill = new ScreenArea(603, 446, 6, 6);
+            var maximizedFill = new ScreenArea(875, 646, 6, 6);
+            int mouseX = 512, mouseY = 384;
+            Screen initial = await monitor.CaptureAsync(token);
+            Assert.Equal((1024, 768), (initial.Width, initial.Height));
+            Assert.True(initial.HasCursor(mouseX, mouseY));
+            Assert.All(initial.ColorsIn(normalFill), color => Assert.Equal(buttonFill, color));
+            Assert.DoesNotContain(buttonFill, initial.ColorsIn(maximizedFill));
+
+            await MoveToAsync(620, 459);
+            await monitor.LeftButtonAsync(down: true, token);
+            await WaitForSerialAsync(process, serial, "GUI counter: 1", token);
+            await monitor.LeftButtonAsync(down: false, token);
+
+            await MoveToAsync(689, 274);
+            await monitor.LeftButtonAsync(down: true, token);
+            await WaitForSerialAsync(process, serial, "GUI form maximized", token);
+            Screen maximized = await monitor.CaptureAsync(token);
+            Assert.All(maximized.ColorsIn(normalFill), color => Assert.Equal(panelFill, color));
+            Assert.All(maximized.ColorsIn(maximizedFill), color => Assert.Equal(buttonFill, color));
+            await monitor.LeftButtonAsync(down: false, token);
+
+            await MoveToAsync(620, 459);
+            await monitor.LeftButtonAsync(down: true, token);
+            await MoveToAsync(628, 459);
+            await monitor.LeftButtonAsync(down: false, token);
+            await MoveToAsync(892, 659);
+            Assert.DoesNotContain("GUI counter: 2", ReadSerial(serial));
+
+            await monitor.LeftButtonAsync(down: true, token);
+            await WaitForSerialAsync(process, serial, "GUI counter: 2", token);
+            await monitor.LeftButtonAsync(down: false, token);
+
+            async Task MoveToAsync(int targetX, int targetY)
+            {
+                // Keep each delta inside one signed PS/2 packet and let the guest drain it.
+                while ((mouseX, mouseY) != (targetX, targetY))
+                {
+                    int dx = Math.Clamp(targetX - mouseX, -64, 64);
+                    int dy = Math.Clamp(targetY - mouseY, -64, 64);
+                    mouseX += dx;
+                    mouseY += dy;
+                    await monitor.MovePointerAsync(dx, dy, token);
+                    await monitor.WaitForScreenAsync(screen => screen.HasCursor(mouseX, mouseY), token);
+                }
+            }
+        }, "GUI counter:", ["GUI counter: 1", "GUI counter: 2"]);
+
     private static async Task RunGraphicsTestAsync(string project,
         Func<QemuMonitor, Process, string, CancellationToken, Task> exercise, string serialPrefix, string[] expected)
     {
@@ -166,7 +220,7 @@ public sealed class FreestandingGraphicsTests
         // The only guest image is the kernel. QMP and the serial log are host-side streams.
         foreach (string argument in new[]
         {
-            "-machine", "pc,accel=tcg", "-m", "32M", "-no-user-config", "-nodefaults", "-device", FreestandingBootPreview.ReferenceDisplayDevice,
+            "-machine", "pc,accel=tcg", "-m", "32M", "-smp", "1", "-no-user-config", "-nodefaults", "-device", FreestandingBootPreview.ReferenceDisplayDevice,
             "-display", "none", "-nic", "none", "-monitor", "none", "-qmp", "stdio", "-serial", "file:serial.log",
             "-no-reboot", "-kernel", image,
         })

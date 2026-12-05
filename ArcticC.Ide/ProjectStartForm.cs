@@ -1,4 +1,4 @@
-using ArcticC.Projects;
+﻿using ArcticC.Projects;
 
 namespace ArcticC.Ide;
 
@@ -48,11 +48,11 @@ internal sealed class ProjectStartForm : Form
         var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty };
         actions.ColumnStyles.Add(new(SizeType.Percent, 50));
         actions.ColumnStyles.Add(new(SizeType.Percent, 50));
-        Button openButton = ProjectDialogStyle.Button("Odpri projekt");
+        Button openButton = ProjectDialogStyle.Button("Odpri projekt", icon: IdeIcon.OpenFile);
         openButton.AccessibleDescription = "Izberi datoteko arcticc.json v obstoječem projektu.";
         openButton.Margin = new Padding(0, 0, 6, 8);
         openButton.Click += (_, _) => BrowseProject();
-        Button createButton = ProjectDialogStyle.Button("Ustvari projekt", primary: true);
+        Button createButton = ProjectDialogStyle.Button("Ustvari projekt", primary: true, icon: IdeIcon.Project);
         createButton.Margin = new Padding(6, 0, 0, 8);
         createButton.Click += (_, _) => CreateProject();
         actions.Controls.Add(openButton, 0, 0);
@@ -100,7 +100,7 @@ internal sealed class ProjectStartForm : Form
         CancelButton = cancel;
         if (allowStandaloneEditor)
         {
-            Button standalone = ProjectDialogStyle.Button("Odpri urejevalnik", width: 168);
+            Button standalone = ProjectDialogStyle.Button("Odpri urejevalnik", width: 168, icon: IdeIcon.Xml);
             standalone.Dock = DockStyle.Left;
             standalone.DialogResult = DialogResult.OK;
             footer.Controls.Add(standalone);
@@ -284,7 +284,7 @@ internal sealed class NewProjectForm : Form
         };
         location.ColumnStyles.Add(new(SizeType.Percent, 100));
         location.ColumnStyles.Add(new(SizeType.Absolute, 114));
-        Button browse = ProjectDialogStyle.Button("Prebrskaj");
+        Button browse = ProjectDialogStyle.Button("Prebrskaj", icon: IdeIcon.OpenFile);
         browse.Margin = new Padding(8, 0, 0, 5);
         browse.Click += (_, _) => BrowseLocation();
         location.Controls.Add(directoryInput, 0, 0);
@@ -293,7 +293,7 @@ internal sealed class NewProjectForm : Form
         layout.Controls.Add(error, 0, 8);
 
         var footer = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
-        Button create = ProjectDialogStyle.Button("Ustvari projekt", primary: true, width: 142);
+        Button create = ProjectDialogStyle.Button("Ustvari projekt", primary: true, width: 142, icon: IdeIcon.Project);
         create.Dock = DockStyle.Right;
         create.Click += (_, _) => CreateProject();
         Button cancel = ProjectDialogStyle.Button("Prekliči", width: 102);
@@ -398,19 +398,17 @@ internal static class ProjectDialogStyle
         return label;
     }
 
-    internal static Button Button(string value, bool primary = false, int width = 112)
+    internal static Button Button(string value, bool primary = false, int width = 112, IdeIcon? icon = null)
     {
-        var button = new Button
-        {
-            Text = value,
-            Dock = DockStyle.Fill,
-            Width = width,
-            UseVisualStyleBackColor = false,
-            FlatStyle = FlatStyle.Flat,
-            ForeColor = primary ? AccentText : Text,
-            BackColor = primary ? Accent : Color.FromArgb(27, 38, 55),
-            Margin = Padding.Empty,
-        };
+        Button button = icon is IdeIcon glyph ? new IdeIconButton(glyph) : new Button();
+        button.Text = value;
+        button.Dock = DockStyle.Fill;
+        button.Width = width;
+        button.UseVisualStyleBackColor = false;
+        button.FlatStyle = FlatStyle.Flat;
+        button.ForeColor = primary ? AccentText : Text;
+        button.BackColor = primary ? Accent : Color.FromArgb(27, 38, 55);
+        button.Margin = Padding.Empty;
         button.FlatAppearance.BorderColor = primary ? Accent : Border;
         button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(167, 234, 213) : Selection;
         return button;

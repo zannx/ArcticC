@@ -1,0 +1,13 @@
+<Window Title="Odziven pozdrav" Width="560">
+    <ConstraintLayout Height="240">
+        <Guideline LayoutId="contentStart" Orientation="Vertical" Percent="4" />
+        <TextBlock LayoutId="heading" Text="Kako ti je ime?" FontSize="22"
+                   LeftTo="contentStart.Left" TopTo="parent.Top" TopMargin="12" />
+        <TextBox LayoutId="nameField" Name="input" Label="Ime" Placeholder="Ana" Width="Match"
+                 LeftTo="heading.Left" RightTo="parent.Right" RightMargin="12" TopTo="heading.Bottom" TopMargin="12" />
+        <Button Text="Pozdravi" Click="SayHello" Width="120" Height="44"
+                RightTo="nameField.Right" TopTo="nameField.Bottom" TopMargin="12" />
+        <TextBlock Text="Spremeni velikost okna in opazuj položaj gumba." Width="Match"
+                   LeftTo="heading.Left" RightTo="nameField.Right" BottomTo="parent.Bottom" BottomMargin="12" />
+    </ConstraintLayout>
+</Window>

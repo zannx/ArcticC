@@ -22,6 +22,8 @@ internal sealed partial class VisualDesignerControl : UserControl
     private static readonly ToolEntry[] Tools =
     [
         new(VisualWidgetKind.StackPanel, "StackPanel"),
+        new(VisualWidgetKind.ConstraintLayout, "ConstraintLayout"),
+        new(VisualWidgetKind.Guideline, "Vodilo"),
         new(VisualWidgetKind.TextBlock, "TextBlock"),
         new(VisualWidgetKind.TextBox, "TextBox"),
         new(VisualWidgetKind.TabStrip, "Zavihki"),
@@ -101,13 +103,13 @@ internal sealed partial class VisualDesignerControl : UserControl
         BackColor = ProjectDialogStyle.Canvas;
         ForeColor = ProjectDialogStyle.Text;
 
-        layout.ColumnStyles.Add(new(SizeType.Absolute, 132));
+        layout.ColumnStyles.Add(new(SizeType.Absolute, 176));
         layout.ColumnStyles.Add(new(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new(SizeType.Absolute, 228));
         layout.RowStyles.Add(new(SizeType.Percent, 100));
         layout.RowStyles.Add(new(SizeType.Absolute, 0));
-        layout.Controls.Add(CreateToolbox(), 0, 0);
-        layout.Controls.Add(viewport, 1, 0);
+        layout.Controls.Add(CreateDesignerSidebar(), 0, 0);
+        layout.Controls.Add(CreatePreviewViewport(), 1, 0);
         layout.Controls.Add(properties, 2, 0);
         properties.ShowWidget(null);
         properties.PropertyChanged += (id, property, value) => PropertyChanged?.Invoke(id, property, value);
@@ -126,6 +128,7 @@ internal sealed partial class VisualDesignerControl : UserControl
         layout.ClientSizeChanged += (_, _) => PlaceProperties();
         clockTimer.Tick += (_, _) => UpdateClockPreview();
         VisibleChanged += ClockVisibilityChanged;
+        VisibleChanged += ConstraintVisibilityChanged;
         Controls.Add(layout);
     }
 
@@ -134,6 +137,7 @@ internal sealed partial class VisualDesignerControl : UserControl
     internal event Action<int, VisualWidgetProperty, string?>? PropertyChanged;
     internal event Func<int, VisualWallpaperLayer?, bool>? WallpaperLayerChanged;
     internal bool IsEditingProperties => properties.HasTextFocus;
+    internal VisualDesignNode? SelectedWidget => selectedWidget;
 
     internal bool CommitPendingProperties() => properties.CommitPendingEdit();
     internal void ShowPropertyError(string? error) => properties.ShowError(error);
@@ -143,6 +147,7 @@ internal sealed partial class VisualDesignerControl : UserControl
     {
         displayedLayout = layout;
         root = layout?.Root;
+        VisualDesignNode? selection = RefreshWidgetHierarchy(root, selectWidget);
         bootLayout = isBootLayout;
         layoutDirectory = directory;
         terminalAvailable = supportsTerminal;
@@ -156,6 +161,10 @@ internal sealed partial class VisualDesignerControl : UserControl
         SetDropCue(null);
         rootAppend = null;
         selectionSurfaces.Clear();
+        constraintLinks.Clear();
+        constraintCanvases.Clear();
+        calculatedConstraintBounds.Clear();
+        responsivePreview.Visible = root is not null && ContainsConstraints(root);
         buttonImageTooltip.RemoveAll();
         clockTimer.Stop();
         clockPreview = null;
@@ -183,7 +192,7 @@ internal sealed partial class VisualDesignerControl : UserControl
             Control window = root.Kind == VisualWidgetKind.Form ? BuildForm(root, windowText) :
                 root.Role == VisualWidgetRole.Desktop ? BuildDesktop(root, windowText) : BuildWindow(root, windowText);
             previewPage.Controls.Add(window, 1, 0);
-            SelectWidget(selectWidget is int id && selectionSurfaces.ContainsKey(id) ? layout!.GetNode(id) : null);
+            SelectWidget(selection ?? root);
         }
         finally
         {
@@ -227,6 +236,7 @@ internal sealed partial class VisualDesignerControl : UserControl
         if (disposing)
         {
             VisibleChanged -= ClockVisibilityChanged;
+            VisibleChanged -= ConstraintVisibilityChanged;
             clockTimer.Dispose();
             buttonImageTooltip.Dispose();
         }
@@ -240,19 +250,24 @@ internal sealed partial class VisualDesignerControl : UserControl
         bool isForm = root?.Kind == VisualWidgetKind.Form;
         int maxWidth = root?.Role == VisualWidgetRole.Desktop ? 1024 : root?.Width ?? (isForm ? 520 : 624);
         int availableWidth = Math.Max(1, viewport.ClientSize.Width - viewport.Padding.Horizontal);
-        int width = isForm ? Scale(maxWidth) : root?.Workspace == true ? availableWidth : Math.Min(availableWidth, Scale(maxWidth));
+        bool hasConstraints = constraintLinks.Count != 0;
+        bool constrainArtboard = hasConstraints && !fitResponsivePreview.Checked;
+        bool keepFixedForm = isForm && !hasConstraints;
+        int width = constrainArtboard ? Scale(Math.Min(root?.Width ?? VisualMarkup.MaxWidgetSize, (int)responsiveWidth.Value)) :
+            keepFixedForm ? Scale(maxWidth) : root?.Workspace == true ? availableWidth : Math.Min(availableWidth, Scale(maxWidth));
         if (previewWidth.Width != width)
             previewWidth.Width = width;
         if (workspacePreview is { } preview)
             preview.MinimumSize = new Size(0, Math.Max(0, viewport.ClientSize.Height - viewport.Padding.Vertical));
-        Size minimum = isForm ? new Size(width + viewport.Padding.Horizontal, 0) : Size.Empty;
+        Size minimum = keepFixedForm || constrainArtboard ? new Size(width + viewport.Padding.Horizontal, 0) : Size.Empty;
         if (viewport.AutoScrollMinSize != minimum)
             viewport.AutoScrollMinSize = minimum;
+        ResizeConstraintCanvases(constrainArtboard);
     }
 
     private void PlaceProperties()
     {
-        bool below = layout.ClientSize.Width < Scale(620);
+        bool below = layout.ClientSize.Width < Scale(665);
         if (propertiesBelowPreview == below)
             return;
 
@@ -263,7 +278,7 @@ internal sealed partial class VisualDesignerControl : UserControl
             layout.SetColumnSpan(properties, 1);
             layout.SetCellPosition(properties, below ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(2, 0));
             layout.SetColumnSpan(properties, below ? 3 : 1);
-            layout.ColumnStyles[0].Width = Scale(below ? 112 : 132);
+            layout.ColumnStyles[0].Width = Scale(below ? 138 : 176);
             layout.ColumnStyles[2].Width = below ? 0 : Scale(228);
             layout.RowStyles[0].Height = below ? 56 : 100;
             layout.RowStyles[1].SizeType = below ? SizeType.Percent : SizeType.Absolute;
@@ -279,6 +294,7 @@ internal sealed partial class VisualDesignerControl : UserControl
     {
         int? previous = selectedWidget?.Id;
         selectedWidget = widget;
+        SynchronizeHierarchySelection(widget);
         if (calendarPreview is { } calendar)
         {
             calendar.Visible = widget?.Kind is VisualWidgetKind.Clock or VisualWidgetKind.Calendar;
@@ -288,11 +304,14 @@ internal sealed partial class VisualDesignerControl : UserControl
         properties.ShowWidget(widget, bootLayout, layoutDirectory, hasTextBox,
             hasDocumentPicker: hasDocumentPath && displayedLayout?.ManagedSaveHandler is not null,
             supportsTerminal: terminalAvailable,
-            inheritedLetterSpacing: widget is null ? null : displayedLayout?.GetInheritedLetterSpacing(widget.Id));
+            inheritedLetterSpacing: widget is null ? null : displayedLayout?.GetInheritedLetterSpacing(widget.Id),
+            constraintParent: widget is null ? null : displayedLayout?.GetParent(widget.Id));
         if (previous is int oldId && selectionSurfaces.TryGetValue(oldId, out Control? old))
             old.Invalidate();
         if (widget is not null && selectionSurfaces.TryGetValue(widget.Id, out Control? current))
             current.Invalidate();
+        RefreshConstraintLinks();
+        RefreshConstraintInspector();
     }
 
     private void RegisterWidgetSelection(VisualDesignNode node, Control surface, params Control[] children)
@@ -334,8 +353,8 @@ internal sealed partial class VisualDesignerControl : UserControl
             RowCount = 3,
         };
         panel.RowStyles.Add(new(SizeType.Absolute, 27));
-        panel.RowStyles.Add(new(SizeType.Absolute, 31 * Tools.Length + 5));
         panel.RowStyles.Add(new(SizeType.Percent, 100));
+        panel.RowStyles.Add(new(SizeType.AutoSize));
 
         var caption = MakeText("Gradniki", ProjectDialogStyle.Text);
         SetHeadingFont(caption, 11);
@@ -392,9 +411,11 @@ internal sealed partial class VisualDesignerControl : UserControl
         {
             VisualWidgetKind.Clock => AvailableClockTaskbar,
             VisualWidgetKind.Calendar => AvailableCalendarClock,
+            _ when selectedWidget?.Kind == VisualWidgetKind.ConstraintLayout => selectedWidget,
+            _ when selectedWidget?.Constraints is not null => displayedLayout?.GetParent(selectedWidget.Id),
             _ => root,
         };
-        if (container is not null)
+        if (container is not null && CanInsertTool(container, tool.Kind))
             WidgetDropped?.Invoke(container.Id, container.Children.Count, tool.Kind, tool.DocumentPath);
     }
 
@@ -788,7 +809,7 @@ internal sealed partial class VisualDesignerControl : UserControl
             Control widget = BuildWidget(node, inherited);
             AddContainerControl(panel, widget, horizontal);
             DropGap after = AddDropGap(panel, container.Id, index + 1, horizontal);
-            if (node.Kind != VisualWidgetKind.StackPanel)
+            if (node.Kind is not (VisualWidgetKind.StackPanel or VisualWidgetKind.ConstraintLayout))
                 RegisterWidgetDropTarget(widget, before, after, horizontal);
             before = after;
         }
@@ -835,6 +856,9 @@ internal sealed partial class VisualDesignerControl : UserControl
             node.LetterSpacing ?? inherited.LetterSpacing);
         switch (node.Kind)
         {
+            case VisualWidgetKind.ConstraintLayout:
+                return BuildConstraintPreview(node, text);
+
             case VisualWidgetKind.StackPanel:
                 var group = MakeRows(PreviewColor(node.Background, PreviewGroup));
                 bool isMenu = node.Role == VisualWidgetRole.StartMenu;
@@ -1187,6 +1211,8 @@ internal sealed partial class VisualDesignerControl : UserControl
                 return clock is not null && VisualDesignerLayout.CanInsertCalendar(clock) ? (clock.Id, 0, null) : null;
             if (resolve(args) is not { } target || tool.Kind == VisualWidgetKind.Clock && target.ContainerId != AvailableClockTaskbar?.Id)
                 return null;
+            if (displayedLayout is not { } current || !CanInsertTool(current.GetNode(target.ContainerId), tool.Kind))
+                return null;
             return (target.ContainerId, target.Index, target);
         }
     }
@@ -1203,6 +1229,8 @@ internal sealed partial class VisualDesignerControl : UserControl
     private bool CanAdd(ToolEntry tool) => root is { Terminal: false } && (tool.Kind switch
     {
         VisualWidgetKind.StackPanel or VisualWidgetKind.TextBlock => true,
+        VisualWidgetKind.ConstraintLayout => !bootLayout && root.Role == VisualWidgetRole.None && !root.ProcessWindow,
+        VisualWidgetKind.Guideline => constraintLinks.Count != 0,
         VisualWidgetKind.Button => !bootLayout,
         VisualWidgetKind.TextBox when tool.DocumentPath => displayedLayout?.HasDocumentTabs == true && !hasDocumentPath,
         VisualWidgetKind.TextBox => !bootLayout && root.Role != VisualWidgetRole.Desktop && !hasTextBox,
@@ -1214,6 +1242,19 @@ internal sealed partial class VisualDesignerControl : UserControl
         VisualWidgetKind.Calendar => AvailableCalendarClock is not null,
         _ => false,
     });
+
+    private bool CanInsertTool(VisualDesignNode container, VisualWidgetKind kind)
+    {
+        if (kind == VisualWidgetKind.Guideline)
+            return container.Kind == VisualWidgetKind.ConstraintLayout;
+        if (!terminalAvailable)
+            return true;
+        if (kind == VisualWidgetKind.ConstraintLayout)
+            return container.Id == root?.Id && container.Children.Count == 0;
+        if (container.Kind == VisualWidgetKind.ConstraintLayout)
+            return kind is VisualWidgetKind.Button or VisualWidgetKind.TextBlock;
+        return container.Id != root?.Id || container.Children.All(child => child.Kind != VisualWidgetKind.ConstraintLayout);
+    }
 
     private VisualDesignNode? AvailableClockTaskbar => root?.Children.FirstOrDefault(VisualDesignerLayout.CanInsertClock);
 

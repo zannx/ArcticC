@@ -7,7 +7,7 @@ using ArcticC.Syntax;
 
 namespace ArcticC.Projects;
 
-internal static class VisualProjectHost
+internal static partial class VisualProjectHost
 {
     private const int SourceLimit = 1024 * 1024;
     private const int InlineImageBytes = 2 * 1024 * 1024;
@@ -27,23 +27,59 @@ internal static class VisualProjectHost
 
         string layout = ProjectWorkspace.VisualFilePath(manifest.DirectoryPath, ProjectWorkspace.LayoutFileName);
         VisualMarkup markup = VisualMarkup.Load(layout);
-        if (markup.Root.Terminal)
-            throw new VisualMarkupException($"{layout}: Terminal requires the freestanding framebuffer. For browser preview, run 'arcticc serve <project> --pixels'.");
-        if (markup.HasDocumentTabs)
-            throw new VisualMarkupException($"{layout}: Document tabs run in application windows opened from the freestanding desktop.");
+        ValidateHostedMarkup(markup, layout);
         string entry = ProjectWorkspace.SourceFilePath(manifest.DirectoryPath);
         var program = Parser.Parse(Lexer.Tokenize(ReadSource(entry), entry));
         using Preview? preview = manifest.IsFreestanding
             ? await StartPreviewAsync(program, entry, layout, token).ConfigureAwait(false)
             : null;
         var visualProject = new Project(markup, entry, program, FindHandlers(markup, program, entry),
-            Convert.ToHexString(RandomNumberGenerator.GetBytes(24)), preview, LoadButtonImages(markup.Root, layout));
+            NewFormToken(), preview, LoadButtonImages(markup.Root, layout));
 
+        using InspectorPreview? inspector = AllowsInspector(binding, manifest.IsFreestanding)
+            ? new InspectorPreview(visualProject, layout)
+            : null;
         await VisualHttp.ListenAsync(binding, port, output, async (request, log, stop) =>
         {
+            string? script = request.Route switch
+            {
+                VisualConstraintBrowser.ScriptPath when markup.HasConstraintLayout => VisualConstraintBrowser.Script,
+                VisualLayoutInspector.ConstraintPath when inspector is not null => VisualConstraintBrowser.Script,
+                VisualLayoutInspector.ScriptPath when inspector is not null => VisualLayoutInspector.Script,
+                _ => null,
+            };
+            if (script is not null)
+            {
+                RequireReadMethod(request);
+                return VisualHttp.Response.Text(HttpStatusCode.OK, script, "text/javascript");
+            }
+
+            if (inspector is not null && request.Route is (VisualLayoutInspector.PagePath or VisualLayoutInspector.EventPath
+                or VisualLayoutInspector.StatePath))
+                return await inspector.ServeAsync(request, log, stop).ConfigureAwait(false);
+
             var (status, page) = await ServeAsync(request, visualProject, log, stop).ConfigureAwait(false);
-            return VisualHttp.Response.Text(status, page, "text/html");
+            return VisualHttp.Response.Text(status, page, "text/html", hostedScript: markup.HasConstraintLayout);
         }, token).ConfigureAwait(false);
+    }
+
+    internal static bool AllowsInspector(IPAddress binding, bool freestanding) =>
+        !freestanding && IPAddress.IsLoopback(binding);
+
+    private static void RequireReadMethod(VisualHttp.Request request)
+    {
+        if (request.Method is not ("GET" or "HEAD"))
+            throw new VisualHttp.RequestException(HttpStatusCode.MethodNotAllowed, "Use GET or HEAD.", "GET, HEAD");
+    }
+
+    private static string NewFormToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+
+    private static void ValidateHostedMarkup(VisualMarkup markup, string layout)
+    {
+        if (markup.Root.Terminal)
+            throw new VisualMarkupException($"{layout}: Terminal requires the freestanding framebuffer. For browser preview, run 'arcticc serve <project> --pixels'.");
+        if (markup.HasDocumentTabs)
+            throw new VisualMarkupException($"{layout}: Document tabs run in application windows opened from the freestanding desktop.");
     }
 
     private static Dictionary<string, string> LoadButtonImages(VisualDesignNode root, string layout)
@@ -134,15 +170,15 @@ internal static class VisualProjectHost
     }
 
     private static async Task<(HttpStatusCode Status, string Page)> ServeAsync(VisualHttp.Request request,
-        Project project, TextWriter log, CancellationToken token)
+        Project project, TextWriter log, CancellationToken token, long? inspectorVersion = null)
     {
         if (project.Preview is not { } preview)
-            return await ServeRequestAsync(request, project, log, token).ConfigureAwait(false);
+            return await ServeRequestAsync(request, project, log, token, inspectorVersion).ConfigureAwait(false);
 
         await preview.Gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await ServeRequestAsync(request, project, log, token).ConfigureAwait(false);
+            return await ServeRequestAsync(request, project, log, token, inspectorVersion).ConfigureAwait(false);
         }
         finally
         {
@@ -151,17 +187,17 @@ internal static class VisualProjectHost
     }
 
     private static async Task<(HttpStatusCode Status, string Page)> ServeRequestAsync(VisualHttp.Request request,
-        Project project, TextWriter log, CancellationToken token)
+        Project project, TextWriter log, CancellationToken token, long? inspectorVersion = null,
+        Dictionary<string, string>? submittedFields = null)
     {
         if (request.Route == "/" && request.Method is "GET" or "HEAD")
-            return (HttpStatusCode.OK, project.Render());
+            return (HttpStatusCode.OK, project.Render(inspectorVersion: inspectorVersion));
         if (request.Route is not ("/" or "/event"))
             throw new VisualHttp.RequestException(HttpStatusCode.NotFound, "Page not found.");
         if (request.Route != "/event" || request.Method != "POST")
             throw new VisualHttp.RequestException(HttpStatusCode.MethodNotAllowed, "Use GET / or POST /event.",
                 request.Route == "/" ? "GET, HEAD" : "POST");
-        Dictionary<string, string> fields = VisualHttp.ReadForm(request, VisualMarkup.HandlerField,
-            VisualMarkup.InputHandlerField, "token", "input");
+        Dictionary<string, string> fields = submittedFields ?? ReadEventFields(request);
         VisualHttp.RequireFormToken(fields, project.FormToken);
         bool replaceInput = fields.TryGetValue(VisualMarkup.InputHandlerField, out string? inputHandler);
         bool showFeedback = fields.TryGetValue(VisualMarkup.HandlerField, out string? feedbackHandler);
@@ -182,7 +218,7 @@ internal static class VisualProjectHost
                     execution.Token).ConfigureAwait(false);
                 execution.Token.ThrowIfCancellationRequested();
                 preview.Counter = counter;
-                return (HttpStatusCode.OK, project.Render());
+                return (HttpStatusCode.OK, project.Render(inspectorVersion: inspectorVersion));
             }
 
             string? message = await Task.Run(() => preview is null
@@ -198,31 +234,34 @@ internal static class VisualProjectHost
                 if (!replaceInput)
                     preview.Result = message;
             }
-            return (HttpStatusCode.OK, project.Render(replaceInput ? null : message, nextInput));
+            return (HttpStatusCode.OK, project.Render(replaceInput ? null : message, nextInput, inspectorVersion));
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && execution.IsCancellationRequested)
         {
-            return (HttpStatusCode.ServiceUnavailable, project.RenderFailure("Dogodek je trajal predolgo.", input));
+            return (HttpStatusCode.ServiceUnavailable, project.RenderFailure("Dogodek je trajal predolgo.", input, inspectorVersion));
         }
         catch (Exception exception) when (exception is LanguageException or ArithmeticException or IOException or
             UnauthorizedAccessException or ArgumentException)
         {
             await log.WriteLineAsync($"Visual handler '{name}' failed. {exception.Message}").ConfigureAwait(false);
-            return (HttpStatusCode.InternalServerError, project.RenderFailure("Izvajanje dogodka ni uspelo.", input));
+            return (HttpStatusCode.InternalServerError, project.RenderFailure("Izvajanje dogodka ni uspelo.", input, inspectorVersion));
         }
     }
+
+    private static Dictionary<string, string> ReadEventFields(VisualHttp.Request request) =>
+        VisualHttp.ReadForm(request, VisualMarkup.HandlerField, VisualMarkup.InputHandlerField, "token", "input");
 
     private sealed record Project(VisualMarkup Markup, string EntryPath, IReadOnlyList<Statement> Program,
         Dictionary<string, FunctionStatement> Handlers, string FormToken, Preview? Preview, Dictionary<string, string> ButtonImages)
     {
-        internal string Render(string? message = null, string? input = null) => Preview is { } preview
+        internal string Render(string? message = null, string? input = null, long? inspectorVersion = null) => Preview is { } preview
             ? Markup.Render(preview.Result, preview.Input, FormToken, freestanding: true, counter: preview.Counter, buttonImageSource: GetImage)
-            : Markup.Render(message, input, FormToken, buttonImageSource: GetImage);
+            : Markup.Render(message, input, FormToken, buttonImageSource: GetImage, inspectorVersion: inspectorVersion);
 
-        internal string RenderFailure(string notice, string input) => Preview is { } preview
+        internal string RenderFailure(string notice, string input, long? inspectorVersion) => Preview is { } preview
             ? Markup.Render(preview.Result, preview.Input, FormToken, freestanding: true, counter: preview.Counter, notice: notice,
                 buttonImageSource: GetImage)
-            : Markup.Render(notice, input, FormToken, buttonImageSource: GetImage);
+            : Markup.Render(notice, input, FormToken, buttonImageSource: GetImage, inspectorVersion: inspectorVersion);
 
         private string? GetImage(string path) => ButtonImages.GetValueOrDefault(path);
     }

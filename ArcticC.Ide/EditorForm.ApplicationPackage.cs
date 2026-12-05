@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using ArcticC.Compiler;
 using ArcticC.Projects;
 using ArcticC.Syntax;
@@ -7,9 +7,10 @@ namespace ArcticC.Ide;
 
 internal sealed partial class EditorForm
 {
-    private readonly Button applicationPackageButton = MakeButton("Aplikacija");
+    private readonly IdeIconButton applicationPackageButton = MakeCommandButton(IdeIcon.Package);
     private QemuPackageTransfer? qemuPackageTransfer;
-    private bool appPackageBuildInProgress;
+    private CancellationTokenSource? appPackageCancellation;
+    private bool appPackageBuildInProgress => appPackageCancellation is not null;
     private bool IsOsPreviewRunning => qemuPackageTransfer is not null;
     private bool CanBuildApplicationPackage => workspaceIsFreestanding && !IsDocumentLocked && !appPackageBuildInProgress &&
         (CanStartProgram || IsOsPreviewRunning) && ApplicationPackageSource is not null;
@@ -22,14 +23,14 @@ internal sealed partial class EditorForm
     private void ShowApplicationPackageMenu()
     {
         var menu = new ContextMenuStrip();
-        var build = new ToolStripMenuItem("Prevedi v .acapp …") { Enabled = CanBuildApplicationPackage };
+        var build = new IdeMenuItem("Prevedi v .acapp …", IdeIcon.Build) { Enabled = CanBuildApplicationPackage };
         build.Click += (_, _) => _ = BuildApplicationPackageAsync();
-        var install = new ToolStripMenuItem("Namesti ali posodobi v QEMU …")
+        var install = new IdeMenuItem("Namesti ali posodobi v QEMU …", IdeIcon.Download)
         {
             Enabled = CanBuildApplicationPackage && qemuPackageTransfer?.CanInstall == true,
         };
         install.Click += (_, _) => _ = BuildApplicationPackageAsync(install: true);
-        var queue = new ToolStripMenuItem("Pripravi .acapp za QEMU …") { Enabled = IsOsPreviewRunning };
+        var queue = new IdeMenuItem("Pripravi .acapp za QEMU …", IdeIcon.Upload) { Enabled = IsOsPreviewRunning };
         queue.Click += (_, _) => QueueApplicationPackage();
         menu.Items.AddRange([build, install, queue]);
         menu.Closed += (_, _) => menu.Dispose();
@@ -43,10 +44,14 @@ internal sealed partial class EditorForm
         QemuPackageTransfer? transfer = install ? qemuPackageTransfer : null;
         if (install && transfer?.CanInstall != true)
             return;
-        if (FindOpenDocument(source) is { IsDirty: true } code && !SaveDocument(code))
+        const string preparationTitle = "Gradnja aplikacije";
+        if (FindOpenDocument(source) is { IsDirty: true } code &&
+            (!SaveDocument(code) || !CheckProjectInputPath(code, source, preparationTitle)))
             return;
-        if (FindOpenDocument(ProcessWindowLayout.SidecarPath(source)) is { } layout &&
-            (!CommitVisualProperties(layout) || layout.IsDirty && !SaveDocument(layout)))
+        string layoutPath = ProcessWindowLayout.SidecarPath(source);
+        if (FindOpenDocument(layoutPath) is { } layout &&
+            (!CommitVisualProperties(layout) || layout.IsDirty &&
+                (!SaveDocument(layout) || !CheckProjectInputPath(layout, layoutPath, preparationTitle))))
             return;
         string? destination = null;
         bool replace = false;
@@ -85,7 +90,9 @@ internal sealed partial class EditorForm
             : CancellationTokenSource.CreateLinkedTokenSource(buildCancellation!.Token);
         if (ownsBuildState)
             buildCancellation = cancellation;
-        appPackageBuildInProgress = true;
+        appPackageCancellation = cancellation;
+        ClearProgramOutput(OutputChannel.Build, showOutput: !IsOsPreviewRunning);
+        ClearOperationProblems(BuildProblemSource);
         SetRunControls();
         status.Text = "Gradnja aplikacije …";
 
@@ -101,7 +108,7 @@ internal sealed partial class EditorForm
                 cancellationToken: cancellation.Token, overwriteExistingFile: replace, metadata: metadata), cancellation.Token);
             if (transfer is null)
             {
-                QueueOutput($"Paket aplikacije · {package}{Environment.NewLine}");
+                QueueOutput(OutputChannel.Build, $"Paket aplikacije · {package}{Environment.NewLine}");
                 status.Text = "Aplikacija je prevedena";
             }
             else
@@ -116,7 +123,9 @@ internal sealed partial class EditorForm
                     PackageInstallResult.StorageUnavailable => "Namestitev zahteva ArcticFS v2. V gostu zaženi convert C: /fs:arcticfs2.",
                     _ => "Paketa ni bilo mogoče zapisati. Preveri prosti prostor in dovoljenja v /apps.",
                 };
-                QueueOutput(message + Environment.NewLine);
+                QueueOutput(OutputChannel.Build, message + Environment.NewLine);
+                if (result != PackageInstallResult.Installed)
+                    ReportOperationProblem(BuildProblemSource, message);
                 status.Text = result == PackageInstallResult.Installed ? "Aplikacija je nameščena" : "Namestitev ni uspela";
             }
         }
@@ -126,13 +135,12 @@ internal sealed partial class EditorForm
         }
         catch (LanguageException exception)
         {
-            SourceSpan span = exception.Span;
-            QueueOutput($"{span.FilePath ?? source}:{span.Line}:{span.Column} · {exception.Message}{Environment.NewLine}");
+            ReportLanguageProblem(BuildProblemSource, OutputChannel.Build, exception, source);
             status.Text = install ? "Namestitev ni uspela" : "Gradnja aplikacije ni uspela";
         }
         catch (Exception exception) when (IsFileError(exception) || exception is NativeCompilationException or Win32Exception)
         {
-            QueueOutput(exception.Message + Environment.NewLine);
+            ReportToolProblem(BuildProblemSource, OutputChannel.Build, exception);
             status.Text = install ? "Namestitev ni uspela" : "Gradnja aplikacije ni uspela";
         }
         finally
@@ -142,17 +150,17 @@ internal sealed partial class EditorForm
                 try { FreestandingBootPreview.DeleteWorkspace(scratch); }
                 catch (Exception exception) when (IsFileError(exception))
                 {
-                    QueueOutput(exception.Message + Environment.NewLine);
+                    QueueOutput(OutputChannel.Build, exception.Message + Environment.NewLine);
                 }
             }
-            appPackageBuildInProgress = false;
+            appPackageCancellation = null;
             if (ownsBuildState)
                 buildCancellation = null;
             if (!IsDisposed && !Disposing)
             {
                 FlushOutput();
                 SetRunControls();
-                if (ownsBuildState && closeWhenStopped)
+                if (closeWhenStopped && !IsProgramActive)
                     BeginInvoke(Close);
             }
         }
@@ -174,7 +182,7 @@ internal sealed partial class EditorForm
         {
             transfer.Queue(ProcessPackage.Read(dialog.FileName));
             status.Text = "Paket čaka na ukaz PROC RECEIVE v QEMU";
-            QueueOutput($"V terminalu QEMU vnesi PROC RECEIVE \"C:\\{Path.GetFileName(dialog.FileName)}\"{Environment.NewLine}");
+            QueueOutput(OutputChannel.Preview, $"V terminalu QEMU vnesi PROC RECEIVE \"C:\\{Path.GetFileName(dialog.FileName)}\"{Environment.NewLine}");
         }
         catch (Exception exception) when (IsFileError(exception) || exception is NativeCompilationException)
         {

@@ -7,6 +7,32 @@ namespace ArcticC.Tests;
 
 public sealed class FreestandingProjectImageTests
 {
+    [Theory]
+    [InlineData("system.bin", false, false)]
+    [InlineData("system.bin", false, true)]
+    [InlineData("system.elf", true, false)]
+    [InlineData("system.elf", true, true)]
+    public void BootImageExportCannotReplaceItsProjectStorage(string fileName, bool elf, bool storageExists)
+    {
+        using var scratch = new ProjectDirectory();
+        scratch.Write("arcticc.json", $$"""{"target":"freestanding","storage":"{{fileName}}","dependencies":{} }""");
+        scratch.Write("main.arcticc", "print(42);");
+        string storagePath = Path.Combine(scratch.Path, fileName);
+        byte[]? original = storageExists ? "Existing guest data"u8.ToArray() : null;
+        if (original is not null)
+            File.WriteAllBytes(storagePath, original);
+
+        var exception = Assert.Throws<NativeCompilationException>(() => FreestandingProjectImage.Build(scratch.Path, storagePath,
+            gccPath: Path.Combine(scratch.Path, "missing-gcc"), overwriteExistingFile: storageExists,
+            format: elf ? BootImageFormat.Elf : BootImageFormat.Multiboot));
+
+        Assert.Contains("ArcticFS disk image", exception.Message, StringComparison.Ordinal);
+        if (original is null)
+            Assert.False(File.Exists(storagePath));
+        else
+            Assert.Equal(original, File.ReadAllBytes(storagePath));
+    }
+
     [Fact]
     public void NewSystemCreatesTheDesignerTemplateWithoutReplacingAnExistingProject()
     {
@@ -118,6 +144,15 @@ public sealed class FreestandingProjectImageTests
         byte[] elf = File.ReadAllBytes(elfPath);
         Assert.Equal(0x1BADB002u, ReadUInt32LittleEndian(raw));
         Assert.True(elf.AsSpan().StartsWith("\u007fELF"u8));
+
+        BootImageInspection rawInfo = BootImageInspector.Inspect(rawPath);
+        BootImageInspection elfInfo = BootImageInspector.Inspect(elfPath);
+        Assert.Equal(BootImageFormat.Multiboot, rawInfo.Format);
+        Assert.Equal(BootImageFormat.Elf, elfInfo.Format);
+        Assert.Equal(rawInfo.EntryAddress, elfInfo.EntryAddress);
+        Assert.Equal(Assert.Single(rawInfo.LoadSegments).PhysicalAddress, Assert.Single(elfInfo.LoadSegments).PhysicalAddress);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(raw)), rawInfo.Sha256);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(elf)), elfInfo.Sha256);
     }
 
     [WithBootCompiler]
@@ -143,6 +178,9 @@ public sealed class FreestandingProjectImageTests
         Assert.Equal(1024u, ReadUInt32LittleEndian(image.AsSpan(36)));
         Assert.Equal(768u, ReadUInt32LittleEndian(image.AsSpan(40)));
         Assert.Equal(32u, ReadUInt32LittleEndian(image.AsSpan(44)));
+        BootImageInspection inspection = BootImageInspector.Inspect(Path.Combine(project, "Polarni sistem-hardware-preview.bin"));
+        Assert.Equal(flags, inspection.MultibootFlags);
+        Assert.Equal(new BootImageFramebufferRequest(0, 1024, 768, 32), inspection.Framebuffer);
         Assert.False(File.Exists(Path.Combine(project, "Polarni sistem.bin")));
     }
 

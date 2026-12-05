@@ -7,6 +7,69 @@ public sealed class VisualDesignerLayoutTests
     private const string LayoutPath = "layout.arcticui";
 
     [Fact]
+    public void DesignerInsertsAConstrainedWidgetAndEditsAnchorAndSizing()
+    {
+        var empty = VisualDesignerLayout.Parse("<Window><ConstraintLayout /></Window>", LayoutPath);
+        var added = VisualDesignerLayout.Parse(empty.Insert(1, 0, VisualWidgetKind.Button), LayoutPath);
+        VisualDesignNode button = added.GetNode(2);
+        Assert.Equal(new VisualConstraintAnchor(null, VisualConstraintEdge.Left), button.Constraints!.LeftTo);
+        Assert.Equal(12, button.Constraints.TopMargin);
+
+        var anchored = VisualDesignerLayout.Parse(added.UpdateProperty(2, VisualWidgetProperty.RightTo, "parent.Right"), LayoutPath);
+        var updated = VisualDesignerLayout.Parse(anchored.UpdateProperty(2, VisualWidgetProperty.ConstraintWidth, "Match"), LayoutPath);
+        Assert.True(updated.GetNode(2).Constraints!.MatchWidth);
+        var plan = Assert.IsType<VisualConstraintLayout>(updated.GetNode(1).ConstraintLayout);
+        Assert.Equal(308, Assert.Single(plan.Arrange(320, 240, (_, _) => new(70, 32))).Width);
+    }
+
+    [Fact]
+    public void DesignerRenamesLayoutIdAcrossAnchorsBarriersAndChainsAtomically()
+    {
+        const string source = """
+            <Window><ConstraintLayout>
+                <TextBlock LayoutId='reference' Text='Referenca' LeftTo='parent.Left' TopTo='parent.Top' />
+                <Button LayoutId='first' Text='Prvi' Width='60' Height='25' TopTo='parent.Top' />
+                <Button LayoutId='second' Text='Drugi' Width='60' Height='25' TopTo='parent.Top' />
+                <!-- Keep this formatting and comment. -->
+                <Chain Orientation='Horizontal' References='first,second' StartTo='reference.Right' />
+                <Barrier LayoutId='after' Edge='Right' References='first,second' />
+                <TextBlock Text='Rezultat' LeftTo='first.Right' TopTo='first.Bottom' />
+            </ConstraintLayout></Window>
+            """;
+        var layout = VisualDesignerLayout.Parse(source, LayoutPath);
+        Assert.Throws<VisualMarkupException>(() => layout.UpdateConstraintProperty(3, "LayoutId", null));
+
+        string renamed = layout.UpdateProperty(3, VisualWidgetProperty.LayoutId, "primary");
+        Assert.Contains("LayoutId='primary'", renamed, StringComparison.Ordinal);
+        Assert.Contains("<!-- Keep this formatting and comment. -->", renamed, StringComparison.Ordinal);
+        Assert.Contains("<Chain Orientation='Horizontal' References='primary,second' StartTo='reference.Right' />", renamed, StringComparison.Ordinal);
+        Assert.Contains("<Barrier LayoutId='after' Edge='Right' References='primary,second' />", renamed, StringComparison.Ordinal);
+        Assert.Contains("LeftTo='primary.Right' TopTo='primary.Bottom'", renamed, StringComparison.Ordinal);
+
+        var updated = VisualDesignerLayout.Parse(renamed, LayoutPath);
+        Assert.Contains("StartTo='origin.Right'", updated.UpdateConstraintProperty(2, "LayoutId", "origin"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DesignerChangesGuidePositionModeWithoutLeavingBothAttributes()
+    {
+        const string source = """
+            <Window><ConstraintLayout>
+                <Guideline LayoutId='guide' Orientation='Vertical' Percent='40' />
+            </ConstraintLayout></Window>
+            """;
+        var layout = VisualDesignerLayout.Parse(source, LayoutPath);
+        Assert.Throws<VisualMarkupException>(() => layout.UpdateProperty(2, VisualWidgetProperty.GuidePosition, "Percent:140"));
+
+        string updated = layout.UpdateProperty(2, VisualWidgetProperty.GuidePosition, "EndOffset:24");
+        Assert.DoesNotContain("Percent=", updated, StringComparison.Ordinal);
+        Assert.Contains("LayoutId='guide' Orientation='Vertical' EndOffset=\"24\"", updated, StringComparison.Ordinal);
+        var parsed = VisualDesignerLayout.Parse(updated, LayoutPath);
+        Assert.Equal(new VisualConstraintGuide(VisualOrientation.Vertical, VisualGuidePositionKind.EndOffset, 24),
+            parsed.GetNode(2).ConstraintGuide);
+    }
+
+    [Fact]
     public void DesignerUpdatesWallpaperCanvasWithoutRescalingLayerCoordinates()
     {
         const string path = "desktop.arcticui";

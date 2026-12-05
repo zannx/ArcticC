@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace ArcticC.Ide;
 
 internal sealed partial class EditorForm
@@ -18,7 +16,7 @@ internal sealed partial class EditorForm
     {
         documentTabs.Selecting += (_, args) =>
         {
-            if (IsDocumentLocked && args.TabPage != activeDocument.Page)
+            if (IsDocumentLocked && !selectingKernelDebugSource && args.TabPage != activeDocument.Page)
                 args.Cancel = true;
         };
         documentTabs.SelectedIndexChanged += (_, _) =>
@@ -35,12 +33,15 @@ internal sealed partial class EditorForm
 
     private void NewDocument() => AddDocument(string.Empty, path: null);
 
-    private void AddDocument(string source, string? path, bool initial = false)
+    private EditorDocument AddDocument(string source, string? path, bool initial = false, string? restoredName = null,
+        bool forceVisualLayout = false, DiskDocumentStamp? diskBaseline = null, bool activate = true)
     {
         string untitledName = "Brez naslova";
         if (path is null && ++untitledDocumentNumber > 1)
             untitledName += $" {untitledDocumentNumber}";
-        var document = new EditorDocument(source, path, untitledName, initial);
+        var document = new EditorDocument(source, path, restoredName ?? untitledName, initial, forceVisualLayout);
+        if (diskBaseline is not null)
+            documentDiskBaselines[document] = diskBaseline;
         AttachEditorModuleHints(document.Editor);
         document.DesignerSelected += () => RefreshVisualDesigner(document);
         document.WidgetDropped += (container, index, kind, documentPath) => AddVisualWidget(document, container, index, kind, documentPath);
@@ -54,6 +55,7 @@ internal sealed partial class EditorForm
                 document.IsDirty = true;
                 UpdateDocumentLabel(document);
             }
+            TrackRecoveryChange(document);
             if (document != activeDocument)
                 return;
 
@@ -77,7 +79,9 @@ internal sealed partial class EditorForm
         };
 
         documentTabs.TabPages.Add(document.Page);
-        SelectDocumentTab(document);
+        if (activate)
+            SelectDocumentTab(document);
+        return document;
     }
 
     private void SelectDocumentTab(EditorDocument document)
@@ -98,7 +102,8 @@ internal sealed partial class EditorForm
         HideModuleHints();
         activeDocument?.Editor.SetDiagnosticRange(0, 0);
         activeDocument = document;
-        HideDebugView();
+        if (!selectingKernelDebugSource)
+            HideDebugView();
         UpdateDebugGutter();
         UpdateDocumentLabel(document);
         UpdatePosition();
@@ -143,6 +148,8 @@ internal sealed partial class EditorForm
 
     private void RemoveDocument(EditorDocument document)
     {
+        ForgetRecovery(document);
+        documentDiskBaselines.Remove(document);
         documentTabs.TabPages.Remove(document.Page);
         document.Page.Dispose();
     }
@@ -177,10 +184,10 @@ internal sealed partial class EditorForm
                 return true;
             }
 
-            string source = File.ReadAllText(fullPath);
+            DiskDocumentContents contents = ReadDiskDocument(fullPath);
             EditorDocument? starter = documentTabs.TabPages.Count == 1 &&
                 activeDocument is { IsInitial: true, IsDirty: false, FilePath: null } ? activeDocument : null;
-            AddDocument(source, fullPath);
+            AddDocument(contents.Source, fullPath, diskBaseline: contents.Stamp);
             if (starter is not null)
                 RemoveDocument(starter);
             return true;
@@ -199,63 +206,94 @@ internal sealed partial class EditorForm
         if (!CommitVisualProperties(document))
             return false;
 
-        string? path = document.FilePath;
-        if (path is null)
-        {
-            using var dialog = new SaveFileDialog
-            {
-                Filter = document.IsVisualLayout ? "Vizualna postavitev (*.arcticui)|*.arcticui" : FileFilter,
-                Title = "Shrani datoteko ArcticC",
-                InitialDirectory = explorer.RootPath ?? string.Empty,
-                DefaultExt = document.IsVisualLayout ? "arcticui" : "arcticc",
-                AddExtension = true,
-            };
-            if (dialog.ShowDialog(this) != DialogResult.OK)
-                return false;
-            path = dialog.FileName;
-        }
-
-        string? temporary = null;
         try
         {
-            path = Path.GetFullPath(path);
-            if (FindOpenDocument(path) is { } other && other != document)
+            if (document.FilePath is not { } path)
+                return SaveDocumentAs(document);
+
+            DiskDocumentStamp observed = ReadDiskStamp(path);
+            if (!documentDiskBaselines.TryGetValue(document, out DiskDocumentStamp? expected) || expected.Hash != observed.Hash)
+                return ResolveDocumentConflict(document, path, observed);
+
+            if (document.IsDirty || observed.Hash is null)
             {
-                MessageBox.Show(this, "Datoteka je že odprta v drugem zavihku. Izberi drugo ime.",
-                    "Shrani datoteko ArcticC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
+                string text = document.Editor.Text.ReplaceLineEndings(document.Newline);
+                if (!TryPublishDocument(path, text, expected, observed.Encoding ?? DocumentUtf8, out DiskDocumentStamp saved))
+                    return ResolveDocumentConflict(document, path, saved);
+                documentDiskBaselines[document] = saved;
             }
-            temporary = Path.Combine(Path.GetDirectoryName(path)!, $".arcticc-{Guid.NewGuid():N}.tmp");
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
-            using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
-                writer.Write(document.Editor.Text.ReplaceLineEndings(document.Newline));
-            File.Move(temporary, path, overwrite: true);
-            document.FilePath = path;
-            document.IsDirty = false;
-            UpdateDocumentLabel(document);
-            if (document == activeDocument)
-            {
-                ScheduleDiagnostics();
-                SyncExplorer(path);
-                RefreshVisualDesigner(document);
-                SetRunControls();
-                status.Text = "Shranjeno";
-            }
-            return true;
+            return CompleteDocumentSave(document, path);
         }
         catch (Exception exception) when (IsFileError(exception))
         {
             ShowFileError("Datoteke ni bilo mogoče shraniti.", exception);
             return false;
         }
-        finally
+    }
+
+    private bool SaveDocumentAs(EditorDocument document, string? copyOf = null)
+    {
+        string title = copyOf is null ? "Shrani datoteko ArcticC" : "Shrani kopijo";
+        string extension = copyOf is null ? document.IsVisualLayout ? "arcticui" : "arcticc" :
+            Path.GetExtension(copyOf).TrimStart('.');
+        using var dialog = new SaveFileDialog
         {
-            if (temporary is not null)
-            {
-                try { File.Delete(temporary); }
-                catch (Exception exception) when (IsFileError(exception)) { }
-            }
+            Filter = document.IsVisualLayout ? "Vizualna postavitev (*.arcticui)|*.arcticui" :
+                extension.Equals("json", StringComparison.OrdinalIgnoreCase) ? "JSON (*.json)|*.json" : FileFilter,
+            Title = title,
+            InitialDirectory = copyOf is null ? explorer.RootPath ?? string.Empty : Path.GetDirectoryName(copyOf)!,
+            DefaultExt = extension,
+            FileName = copyOf is null ? string.Empty : Path.GetFileNameWithoutExtension(copyOf) + "-kopija" + Path.GetExtension(copyOf),
+            AddExtension = true,
+            OverwritePrompt = false,
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return false;
+
+        string path = Path.GetFullPath(dialog.FileName);
+        if (FindOpenDocument(path) is { } other && other != document)
+        {
+            MessageBox.Show(this, "Datoteka je že odprta v drugem zavihku. Izberi drugo ime.",
+                title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
         }
+
+        DiskDocumentStamp observed = ReadDiskStamp(path);
+        if (copyOf is not null && (observed.Hash is not null || string.Equals(path, copyOf, StringComparison.OrdinalIgnoreCase)))
+        {
+            MessageBox.Show(this, "Za kopijo izberi novo ime. Zavihek in datoteka na disku sta ohranjena.",
+                title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        if (observed.Hash is not null &&
+            MessageBox.Show(this, $"Ali želiš zamenjati obstoječo datoteko?\n\n{path}", title,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return false;
+
+        string text = document.Editor.Text.ReplaceLineEndings(document.Newline);
+        var encoding = documentDiskBaselines.GetValueOrDefault(document)?.Encoding ?? observed.Encoding ?? DocumentUtf8;
+        if (!TryPublishDocument(path, text, observed, encoding, out DiskDocumentStamp saved))
+            throw new IOException("Med shranjevanjem se je ciljna datoteka spremenila ali je bila izbrisana. Zavihek je ohranjen.");
+
+        documentDiskBaselines[document] = saved;
+        return CompleteDocumentSave(document, path);
+    }
+
+    private bool CompleteDocumentSave(EditorDocument document, string path, string message = "Shranjeno")
+    {
+        document.FilePath = path;
+        document.IsDirty = false;
+        ForgetRecovery(document);
+        UpdateDocumentLabel(document);
+        if (document == activeDocument)
+        {
+            ScheduleDiagnostics();
+            SyncExplorer(path);
+            SetRunControls();
+            status.Text = message;
+        }
+        RefreshVisualDesigner(document);
+        return true;
     }
 
     private bool ConfirmSave(EditorDocument document)

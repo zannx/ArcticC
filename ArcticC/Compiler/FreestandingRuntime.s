@@ -52,6 +52,7 @@ entry:
 .endif
     call boot_memory_init
     call boot_driver_registry_initialize
+    call boot_timer_install_idt
 .ifdef ARCTICC_BOOT_BOOT_POLICY
     call boot_guest_policy_load
 .endif

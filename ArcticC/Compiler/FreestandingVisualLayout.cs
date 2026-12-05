@@ -135,6 +135,8 @@ internal sealed partial class FreestandingVisualLayout
                 ValidateStaticLayout(markup.Root, path, bootScreen: true);
             }
             ValidateBootOptions(markup.Root, path, bootScreen);
+            if (!bootScreen)
+                ValidateConstraintLayouts(markup.Root, path);
             if (!bootScreen && markup.StarFlight is not null)
                 throw new NativeCompilationException($"{path}: StarFrom and StarTo are only supported on the boot screen.");
             BootMedia? media = bootScreen ? BootMedia.Load(path, markup.Root) : null;
@@ -180,6 +182,8 @@ internal sealed partial class FreestandingVisualLayout
     private static void ValidateStaticLayout(VisualDesignNode widget, string path, bool bootScreen)
     {
         string layout = bootScreen ? "boot screen" : "desktop";
+        if (widget.Kind == VisualWidgetKind.ConstraintLayout)
+            throw new NativeCompilationException($"{path}: ConstraintLayout is not supported on the {layout}. Use it as the content of an ordinary Window or Form.");
         if (bootScreen && widget.Kind is not (VisualWidgetKind.Window or VisualWidgetKind.StackPanel or VisualWidgetKind.TextBlock))
             throw new NativeCompilationException($"{path}: The boot screen supports Window, StackPanel and TextBlock.");
         if (!bootScreen && widget.Kind == VisualWidgetKind.TextBox)
@@ -299,15 +303,21 @@ internal sealed partial class FreestandingVisualLayout
                     throw Error($"The {node.Kind} is too narrow for its content.");
 
                 bool horizontal = node.Orientation == VisualOrientation.Horizontal;
-                Widget[] children = horizontal
-                    ? MeasureHorizontalChildren(node, innerWidth, foreground, preferredFont, preferredSpacing)
-                    : node.Children.Select(child => Measure(child, innerWidth, foreground, preferredFont, preferredSpacing)).ToArray();
                 bool bodyCaption = !isForm && caption is not null;
+                int titleHeight = isForm ? FormHeaderHeight : bodyCaption ? CellHeight * scale : 0;
+                Widget[] children = node.Children is [{ ConstraintLayout: not null } constrained]
+                    ? [MeasureConstraintPanel(constrained, innerWidth,
+                        node.Height is int authoredHeight
+                            ? Math.Max(0, authoredHeight - 2 * padding - titleHeight - (bodyCaption ? WidgetGap : 0))
+                            : null,
+                        foreground, preferredFont, preferredSpacing)]
+                    : horizontal
+                        ? MeasureHorizontalChildren(node, innerWidth, foreground, preferredFont, preferredSpacing)
+                        : node.Children.Select(child => Measure(child, innerWidth, foreground, preferredFont, preferredSpacing)).ToArray();
                 int rows = (horizontal ? Math.Min(1, children.Length) : children.Length) + (bodyCaption ? 1 : 0);
                 int childrenHeight = horizontal
                     ? children.Select(child => child.Height).DefaultIfEmpty().Max()
                     : children.Sum(child => child.Height);
-                int titleHeight = isForm ? FormHeaderHeight : bodyCaption ? CellHeight * scale : 0;
                 int naturalHeight = padding * 2 + childrenHeight + Math.Max(0, rows - 1) * WidgetGap +
                     titleHeight;
                 int height = isForm && node.Terminal ? FitHeight(node, 196, 576) : FitHeight(node, naturalHeight);
@@ -546,6 +556,7 @@ internal sealed partial class FreestandingVisualLayout
                 EmitWindowFullModeActions();
                 EmitApplicationViewports();
             }
+            EmitConstraintData();
             EmitRuntimeActionIcons();
             EmitIconHintRoutines();
             EmitDesktopShortcutActions();
@@ -1236,10 +1247,10 @@ internal sealed partial class FreestandingVisualLayout
                 EmitFormHitTests(titlebar, taskbarEntry);
             if (inputField is { } field)
                 EmitEditFieldHitTest(field.Bounds, "boot_view_press_field", "boot_view_redraw_field");
-            foreach ((ButtonTarget button, int index) in buttons.Select((button, index) => (button, index)))
+            foreach ((ButtonTarget button, int index) in ButtonHitOrder(buttons).Select((button, index) => (button, index)))
             {
                 string next = FormattableString.Invariant($"boot_view_next_{index}");
-                EmitHitTest(button.Bounds, next);
+                EmitButtonHitTest(button, next, ScreenAnchor.Center);
                 EmitSubmit(button);
                 Format($"{next}:");
             }
@@ -1785,18 +1796,19 @@ internal sealed partial class FreestandingVisualLayout
             }
             else
             {
-                if (boundCaptions.Count != 0)
+                if (boundCaptions.Count != 0 || mainConstraintCaptions.Count != 0)
                     Format($"    cmpl %eax, {Address("boot_view_counter")}");
                 Format($"    movl %eax, {Address("boot_view_counter")}");
             }
 
-            if (boundCaptions.Count != 0)
+            if (boundCaptions.Count != 0 || mainConstraintCaptions.Count != 0)
             {
                 Line("    je boot_view_result_saved");
                 Format($"    cmpl $0, {Address("boot_gui_display_repaint")}");
                 Line("    jne boot_view_result_saved");
                 foreach (Bounds bounds in boundCaptions)
                     EmitRegionUpdate(bounds);
+                EmitConstraintCaptionUpdates(mainConstraintCaptions);
                 Line("boot_view_result_saved:");
             }
             Line("    ret");
@@ -1804,6 +1816,11 @@ internal sealed partial class FreestandingVisualLayout
 
         private void DrawWidget(Widget widget, int x, int y)
         {
+            if (widget.Constraints is { } constraints)
+            {
+                DrawConstraintPanel(widget, constraints, x, y);
+                return;
+            }
             if (widget.Design?.Kind == VisualWidgetKind.InstalledApps)
             {
                 DrawInstalledApps(widget, x, y);
@@ -1867,7 +1884,8 @@ internal sealed partial class FreestandingVisualLayout
             {
                 foreach (Widget child in widget.Children)
                 {
-                    DrawWidget(child, x + (widget.Width - child.Width) / 2, contentY);
+                    int childX = child.Constraints is not null ? x + widget.Padding : x + (widget.Width - child.Width) / 2;
+                    DrawWidget(child, childX, contentY);
                     contentY += child.Height + WidgetGap;
                 }
             }
@@ -2128,7 +2146,10 @@ internal sealed partial class FreestandingVisualLayout
             }
         }
 
-        private void DrawText(string text, int y, int color, int scale, string x, int spacing = 0)
+        private void DrawText(string text, int y, int color, int scale, string x, int spacing = 0) =>
+            DrawText(text, FormattableString.Invariant($"${y}"), color, scale, x, spacing);
+
+        private void DrawText(string text, string y, int color, int scale, string x, int spacing = 0)
         {
             if (!textLabels.TryGetValue(text, out string? label))
             {
@@ -2140,7 +2161,7 @@ internal sealed partial class FreestandingVisualLayout
                 Push(spacing);
             Push(scale, color);
             Format($"    pushl ${Address(label)}");
-            Push(y);
+            Format($"    pushl {y}");
             Format($"    pushl {x}");
             Line(spacing == 0 ? "    call boot_gui_text" : "    call boot_gui_text_spaced");
             Line(spacing == 0 ? "    addl $20, %esp" : "    addl $24, %esp");
@@ -2186,7 +2207,7 @@ internal sealed partial class FreestandingVisualLayout
         CalendarStyle? Calendar = null, string? OpenLayout = null, VisualOrientation Orientation = VisualOrientation.Vertical,
         bool ResultTargetInput = false, IReadOnlyList<string>? TabLabels = null, string? SaveDocument = null,
         int? CornerRadius = null, WidgetImage? Image = null, VisualFileDialog FileDialog = VisualFileDialog.None,
-        WidgetImage? ShortcutImage = null, int LetterSpacing = 0, int? PreferredLetterSpacing = null, WidgetImage? TaskbarImage = null);
+        WidgetImage? ShortcutImage = null, int LetterSpacing = 0, int? PreferredLetterSpacing = null, WidgetImage? TaskbarImage = null, ConstraintPanel? Constraints = null);
     private sealed record DesktopScene(int Background, Widget Wallpaper, Widget Taskbar, Widget StartMenu,
         IReadOnlyList<ApplicationScreen> Applications, bool ContextMenu, DesktopWallpaper? BackgroundImage,
         string? TerminalRoute, bool ShowShortcuts, DesktopWallpaperAnimation? WallpaperAnimation)
@@ -2204,6 +2225,6 @@ internal sealed partial class FreestandingVisualLayout
     private sealed record FieldPlacement(Bounds Bounds, TextField Field, int Scale);
     private sealed record Bounds(int X, int Y, int Width, int Height);
     private sealed record ButtonTarget(Bounds Bounds, string? Handler, bool ResultTargetInput,
-        VisualFileDialog FileDialog = VisualFileDialog.None, string? OpenLayout = null);
+        VisualFileDialog FileDialog = VisualFileDialog.None, string? OpenLayout = null, ConstraintHit? Constraint = null);
     private sealed record DesktopButtonTarget(Bounds Bounds, string? Handler, DesktopLayer Layer, string? OpenLayout = null);
 }
