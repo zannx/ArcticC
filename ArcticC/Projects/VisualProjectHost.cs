@@ -1,0 +1,240 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using ArcticC.Compiler;
+using ArcticC.Runtime;
+using ArcticC.Syntax;
+
+namespace ArcticC.Projects;
+
+internal static class VisualProjectHost
+{
+    private const int SourceLimit = 1024 * 1024;
+    private const int InlineImageBytes = 2 * 1024 * 1024;
+    private const int InlineImageDimension = 1024;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    internal static async Task RunAsync(string rootPath, string address, int port, TextWriter output, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(port, IPEndPoint.MinPort);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, IPEndPoint.MaxPort);
+        IPAddress binding = VisualHttp.ParseAddress(address);
+        token.ThrowIfCancellationRequested();
+
+        ProjectManifest manifest = ProjectManifest.Load(Path.Combine(rootPath, ProjectManifest.ManifestFileName));
+        if (manifest.IsFreestanding && !IPAddress.IsLoopback(binding))
+            throw new ArgumentException("The freestanding browser preview only listens on a loopback IPv4 address.", nameof(address));
+
+        string layout = ProjectWorkspace.VisualFilePath(manifest.DirectoryPath, ProjectWorkspace.LayoutFileName);
+        VisualMarkup markup = VisualMarkup.Load(layout);
+        if (markup.Root.Terminal)
+            throw new VisualMarkupException($"{layout}: Terminal requires the freestanding framebuffer. For browser preview, run 'arcticc serve <project> --pixels'.");
+        if (markup.HasDocumentTabs)
+            throw new VisualMarkupException($"{layout}: Document tabs run in application windows opened from the freestanding desktop.");
+        string entry = ProjectWorkspace.SourceFilePath(manifest.DirectoryPath);
+        var program = Parser.Parse(Lexer.Tokenize(ReadSource(entry), entry));
+        using Preview? preview = manifest.IsFreestanding
+            ? await StartPreviewAsync(program, entry, layout, token).ConfigureAwait(false)
+            : null;
+        var visualProject = new Project(markup, entry, program, FindHandlers(markup, program, entry),
+            Convert.ToHexString(RandomNumberGenerator.GetBytes(24)), preview, LoadButtonImages(markup.Root, layout));
+
+        await VisualHttp.ListenAsync(binding, port, output, async (request, log, stop) =>
+        {
+            var (status, page) = await ServeAsync(request, visualProject, log, stop).ConfigureAwait(false);
+            return VisualHttp.Response.Text(status, page, "text/html");
+        }, token).ConfigureAwait(false);
+    }
+
+    private static Dictionary<string, string> LoadButtonImages(VisualDesignNode root, string layout)
+    {
+        var images = new Dictionary<string, string>(StringComparer.Ordinal);
+        int remaining = InlineImageBytes;
+        foreach (string image in ButtonImages(root).Distinct(StringComparer.Ordinal))
+        {
+            if (!VisualMarkup.TryResolveButtonImagePath(Path.GetDirectoryName(layout)!, image, out string? fullPath))
+                throw new VisualMarkupException($"{layout}: Cannot read button PNG '{image}' from the project.");
+            try
+            {
+                BootPng.Load(fullPath, remaining, InlineImageDimension, out byte[] bytes);
+                remaining -= bytes.Length;
+                images.Add(image, "data:image/png;base64," + Convert.ToBase64String(bytes));
+            }
+            catch (NativeCompilationException exception)
+            {
+                throw new VisualMarkupException(exception.Message, exception);
+            }
+        }
+        return images;
+
+        static IEnumerable<string> ButtonImages(VisualDesignNode widget)
+        {
+            if (widget.ButtonImage is { } image)
+                yield return image;
+            foreach (string nested in widget.Children.SelectMany(ButtonImages))
+                yield return nested;
+        }
+    }
+
+    private static async Task<Preview> StartPreviewAsync(IReadOnlyList<Statement> program, string entry,
+        string layout, CancellationToken token)
+    {
+        try
+        {
+            // Validate the guest profile before running any code in the host interpreter.
+            FreestandingEmitter.Emit(program, FreestandingVisualLayout.Load(layout));
+        }
+        catch (NativeCompilationException exception)
+        {
+            throw new VisualMarkupException(exception.Message, exception);
+        }
+
+        using var execution = CancellationTokenSource.CreateLinkedTokenSource(token);
+        execution.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            var runtime = await Task.Run(() => new Interpreter.VisualSession(program, entry, execution.Token),
+                execution.Token).ConfigureAwait(false);
+            execution.Token.ThrowIfCancellationRequested();
+            return new Preview(runtime);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && execution.IsCancellationRequested)
+        {
+            throw new LanguageException(new SourceSpan(1, 1) { FilePath = entry },
+                "The visual project took too long to start.");
+        }
+    }
+
+    private static string ReadSource(string path)
+    {
+        using var reader = new StreamReader(path, StrictUtf8);
+        var buffer = new char[SourceLimit + 1];
+        int length = reader.ReadBlock(buffer, 0, buffer.Length);
+        if (length > SourceLimit)
+            throw new IOException("Visual projects support main.arcticc files up to one million characters.");
+        return new string(buffer, 0, length);
+    }
+
+    private static Dictionary<string, FunctionStatement> FindHandlers(VisualMarkup markup,
+        IReadOnlyList<Statement> program, string entry)
+    {
+        var handlers = new Dictionary<string, FunctionStatement>(StringComparer.Ordinal);
+        foreach (string name in markup.Handlers)
+        {
+            FunctionStatement[] declarations = program.OfType<FunctionStatement>()
+                .Where(function => function.Name == name).Take(2).ToArray();
+            if (declarations.Length != 1 || declarations[0].Parameters.Count != 1)
+            {
+                SourceSpan span = declarations.Length == 0 ? new SourceSpan(1, 1) { FilePath = entry } : declarations[0].Span;
+                throw new LanguageException(span, $"Declare visual handler '{name}' once in main.arcticc with one input parameter.");
+            }
+            handlers.Add(name, declarations[0]);
+        }
+        return handlers;
+    }
+
+    private static async Task<(HttpStatusCode Status, string Page)> ServeAsync(VisualHttp.Request request,
+        Project project, TextWriter log, CancellationToken token)
+    {
+        if (project.Preview is not { } preview)
+            return await ServeRequestAsync(request, project, log, token).ConfigureAwait(false);
+
+        await preview.Gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            return await ServeRequestAsync(request, project, log, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            preview.Gate.Release();
+        }
+    }
+
+    private static async Task<(HttpStatusCode Status, string Page)> ServeRequestAsync(VisualHttp.Request request,
+        Project project, TextWriter log, CancellationToken token)
+    {
+        if (request.Route == "/" && request.Method is "GET" or "HEAD")
+            return (HttpStatusCode.OK, project.Render());
+        if (request.Route is not ("/" or "/event"))
+            throw new VisualHttp.RequestException(HttpStatusCode.NotFound, "Page not found.");
+        if (request.Route != "/event" || request.Method != "POST")
+            throw new VisualHttp.RequestException(HttpStatusCode.MethodNotAllowed, "Use GET / or POST /event.",
+                request.Route == "/" ? "GET, HEAD" : "POST");
+        Dictionary<string, string> fields = VisualHttp.ReadForm(request, VisualMarkup.HandlerField,
+            VisualMarkup.InputHandlerField, "token", "input");
+        VisualHttp.RequireFormToken(fields, project.FormToken);
+        bool replaceInput = fields.TryGetValue(VisualMarkup.InputHandlerField, out string? inputHandler);
+        bool showFeedback = fields.TryGetValue(VisualMarkup.HandlerField, out string? feedbackHandler);
+        string? name = replaceInput ? inputHandler : feedbackHandler;
+        if (replaceInput == showFeedback || name is null || !project.Markup.AllowsHandler(name, replaceInput) ||
+            !project.Handlers.TryGetValue(name, out FunctionStatement? handler))
+            throw new VisualHttp.RequestException(HttpStatusCode.BadRequest, "This action is not declared in the visual project.");
+
+        string input = fields.GetValueOrDefault("input", "");
+        using var execution = CancellationTokenSource.CreateLinkedTokenSource(token);
+        execution.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            Preview? preview = project.Preview;
+            if (preview is not null && !project.Markup.HasTextBox)
+            {
+                int counter = await Task.Run(() => preview.Runtime.InvokeCounter(handler, preview.Counter, execution.Token),
+                    execution.Token).ConfigureAwait(false);
+                execution.Token.ThrowIfCancellationRequested();
+                preview.Counter = counter;
+                return (HttpStatusCode.OK, project.Render());
+            }
+
+            string? message = await Task.Run(() => preview is null
+                ? Interpreter.InvokeVisualHandler(project.Program, project.EntryPath, handler, input, execution.Token)
+                : preview.Runtime.InvokeText(handler, input, execution.Token, requireText: !replaceInput), execution.Token).ConfigureAwait(false);
+            if (message is { Length: > 32_768 })
+                throw new LanguageException(handler.Span, "The visual handler response exceeds 32,768 characters.");
+            string nextInput = replaceInput ? message ?? input : input;
+            if (preview is not null)
+            {
+                execution.Token.ThrowIfCancellationRequested();
+                preview.Input = nextInput;
+                if (!replaceInput)
+                    preview.Result = message;
+            }
+            return (HttpStatusCode.OK, project.Render(replaceInput ? null : message, nextInput));
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && execution.IsCancellationRequested)
+        {
+            return (HttpStatusCode.ServiceUnavailable, project.RenderFailure("Dogodek je trajal predolgo.", input));
+        }
+        catch (Exception exception) when (exception is LanguageException or ArithmeticException or IOException or
+            UnauthorizedAccessException or ArgumentException)
+        {
+            await log.WriteLineAsync($"Visual handler '{name}' failed. {exception.Message}").ConfigureAwait(false);
+            return (HttpStatusCode.InternalServerError, project.RenderFailure("Izvajanje dogodka ni uspelo.", input));
+        }
+    }
+
+    private sealed record Project(VisualMarkup Markup, string EntryPath, IReadOnlyList<Statement> Program,
+        Dictionary<string, FunctionStatement> Handlers, string FormToken, Preview? Preview, Dictionary<string, string> ButtonImages)
+    {
+        internal string Render(string? message = null, string? input = null) => Preview is { } preview
+            ? Markup.Render(preview.Result, preview.Input, FormToken, freestanding: true, counter: preview.Counter, buttonImageSource: GetImage)
+            : Markup.Render(message, input, FormToken, buttonImageSource: GetImage);
+
+        internal string RenderFailure(string notice, string input) => Preview is { } preview
+            ? Markup.Render(preview.Result, preview.Input, FormToken, freestanding: true, counter: preview.Counter, notice: notice,
+                buttonImageSource: GetImage)
+            : Markup.Render(notice, input, FormToken, buttonImageSource: GetImage);
+
+        private string? GetImage(string path) => ButtonImages.GetValueOrDefault(path);
+    }
+
+    private sealed class Preview(Interpreter.VisualSession runtime) : IDisposable
+    {
+        internal Interpreter.VisualSession Runtime { get; } = runtime;
+        internal SemaphoreSlim Gate { get; } = new(1, 1);
+        internal int Counter { get; set; }
+        internal string? Input { get; set; }
+        internal string? Result { get; set; }
+
+        public void Dispose() => Gate.Dispose();
+    }
+}

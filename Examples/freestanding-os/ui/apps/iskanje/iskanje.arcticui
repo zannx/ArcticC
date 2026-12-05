@@ -1,0 +1,10 @@
+<Form Title="Iskanje datotek" Width="860" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBox Name="input" Label="Del imena ali poti" Placeholder="belezka" FontSize="16" Background="#FFFFFF" />
+        <StackPanel Orientation="Horizontal" Background="#172C42">
+            <Button Text="Prvi zadetek" Image="icons/action-search.png" Click="IskanjePrvi" Width="76" FontSize="16" Background="#146459" />
+            <Button Text="Naslednji zadetek" Image="icons/action-next.png" Click="IskanjeNaslednji" Width="76" FontSize="16" Background="#245267" />
+        </StackPanel>
+        <TextBlock Text="{result}" FontSize="16" Height="32" />
+    </StackPanel>
+</Form>

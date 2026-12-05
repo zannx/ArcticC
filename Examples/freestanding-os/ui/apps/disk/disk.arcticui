@@ -1,0 +1,10 @@
+<Form Title="Upravljanje diska" Width="766" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBox Name="input" Label="Poročilo nosilca C:" Multiline="true" FontSize="12" Background="#FFFFFF" />
+        <StackPanel Orientation="Horizontal" Background="#172C42">
+            <Button Text="Prostor" Image="icons/disk.png" Click="StanjeDiska" ResultTarget="Input" Width="76" FontSize="16" Background="#345D91" />
+            <Button Text="Oznaka nosilca" Image="icons/action-info.png" Click="OznakaDiska" ResultTarget="Input" Width="76" FontSize="16" Background="#465783" />
+            <Button Text="Preveri imenik" Image="icons/action-check.png" Click="PreveriDisk" ResultTarget="Input" Width="76" FontSize="16" Background="#28705A" />
+        </StackPanel>
+    </StackPanel>
+</Form>

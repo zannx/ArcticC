@@ -1,0 +1,4 @@
+<Window Title="ArcticC OS" Width="480" FontSize="40" Background="#08121C" Foreground="#E5F0F6"
+        Accent="#279488" OnReady="SistemPripravljen">
+    <TextBlock Text="Zagon sistema" FontSize="16" />
+</Window>

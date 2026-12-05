@@ -1,0 +1,133 @@
+racunLevo = 0;
+racunOperacija = 0;
+racunNovVnos = true;
+racunZnakVnosa = 1;
+
+export func stevka(vrednost, cifra) {
+    if (racunNovVnos || vrednost == 0) {
+        racunNovVnos = false;
+        return racunZnakVnosa * cifra;
+    }
+    if (vrednost < -99999999 || vrednost > 99999999) {
+        izpisi("Računalo: vnos je omejen na devet števk.\n");
+        return vrednost;
+    }
+    if (vrednost < 0) {
+        return vrednost * 10 - cifra;
+    }
+    return vrednost * 10 + cifra;
+}
+
+export func izberi(vrednost, znak) {
+    if (racunOperacija != 0) {
+        if (racunNovVnos) {
+            vrednost = racunLevo;
+        } else {
+            vrednost = koncajPreracun(vrednost);
+        }
+    }
+    racunLevo = vrednost;
+    racunOperacija = znak;
+    racunNovVnos = true;
+    racunZnakVnosa = 1;
+    return vrednost;
+}
+
+export func rezultat(vrednost) {
+    if (racunOperacija != 0) {
+        if (racunNovVnos) {
+            vrednost = racunLevo;
+        } else {
+            vrednost = koncajPreracun(vrednost);
+        }
+    }
+    racunOperacija = 0;
+    racunNovVnos = true;
+    racunZnakVnosa = 1;
+    return vrednost;
+}
+
+export func pocisti() {
+    racunLevo = 0;
+    racunOperacija = 0;
+    racunNovVnos = true;
+    racunZnakVnosa = 1;
+    return 0;
+}
+
+export func predznak(vrednost) {
+    if ((racunNovVnos && racunOperacija != 0) || vrednost == 0) {
+        racunZnakVnosa = -racunZnakVnosa;
+        return 0;
+    }
+    if (vrednost == -2147483647 - 1) {
+        porocajPreliv();
+        return vrednost;
+    }
+    racunNovVnos = false;
+    if (vrednost < 0) {
+        racunZnakVnosa = 1;
+    } else {
+        racunZnakVnosa = -1;
+    }
+    return -vrednost;
+}
+
+export func izbrisi(vrednost) {
+    if (racunNovVnos && racunOperacija != 0) {
+        return vrednost;
+    }
+    racunNovVnos = false;
+    return vrednost / 10;
+}
+
+func koncajPreracun(desno) {
+    vrednost = izracun(racunLevo, desno, racunOperacija);
+    if (vrednost == null) {
+        return racunLevo;
+    }
+    return vrednost;
+}
+
+func porocajPreliv() {
+    izpisi("Računalo: rezultat presega obseg 32-bitnega celega števila.\n");
+    return null;
+}
+
+func izracun(levo, desno, znak) {
+    najmanj = -2147483647 - 1;
+    najvec = 2147483647;
+    if (znak == 1) {
+        if ((desno > 0 && levo > najvec - desno) || (desno < 0 && levo < najmanj - desno)) {
+            return porocajPreliv();
+        }
+        return levo + desno;
+    }
+    if (znak == 2) {
+        if ((desno > 0 && levo < najmanj + desno) || (desno < 0 && levo > najvec + desno)) {
+            return porocajPreliv();
+        }
+        return levo - desno;
+    }
+    if (znak == 3) {
+        if (levo > 0) {
+            if ((desno > 0 && levo > najvec / desno) || (desno < 0 && desno < najmanj / levo)) {
+                return porocajPreliv();
+            }
+        }
+        if (levo < 0) {
+            if ((desno > 0 && levo < najmanj / desno) || (desno < 0 && levo < najvec / desno)) {
+                return porocajPreliv();
+            }
+        }
+        return levo * desno;
+    }
+    if (desno == 0) {
+        izpisi("Računalo: deljenje z nič ni mogoče.\n");
+        return null;
+    }
+    if (levo == najmanj && desno == -1) {
+        return porocajPreliv();
+    }
+    return levo / desno;
+}

@@ -1,0 +1,6 @@
+<Form Title="Diagnostika" Width="480" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBlock Text="Meritve v tej seji: {counter}" FontSize="16" />
+        <Button Text="Zabeleži utripe" Image="icons/diagnostics.png" Click="ZazeniMeritev" Width="232" FontSize="16" Background="#275C71" />
+    </StackPanel>
+</Form>

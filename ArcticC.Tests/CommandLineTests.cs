@@ -127,6 +127,87 @@ public sealed class CommandLineTests
     }
 
     [Fact]
+    public void ApiListsExplicitExportsInOrderWithoutLoadingOrRunningSource()
+    {
+        var result = Run(["api", "-"], """
+            import "missing.arcticc" as missing;
+            izpisi("wrong");
+            func helper() { return 1; }
+            export type Empty {}
+            export func sestej(a, b) { return a + b; }
+            type Hidden { value; }
+            export type Point { x; y; }
+            """);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            "export type Empty {}\nexport func sestej(a, b)\nexport type Point { x; y; }\n",
+            result.Output.ReplaceLineEndings("\n"));
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public void ApiListsLegacyTopLevelCallablesFromAFile()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("arcticc-api-tests-");
+        try
+        {
+            string path = Path.Combine(directory.FullName, "legacy.arcticc");
+            File.WriteAllText(path, """
+                func outer() { func inner() {} }
+                type Pair { first; second; }
+                value = 42;
+                """);
+
+            var result = Run(["api", path]);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("func outer()\ntype Pair { first; second; }\n", result.Output.ReplaceLineEndings("\n"));
+            Assert.Empty(result.Error);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ApiReportsSourceErrorsWithoutPartialOutput()
+    {
+        var result = Run(["api", "-"], "export func good() {}\nexport type Broken { value }");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains("<stdin>:2:", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Expected ';'", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CheckFromStdinValidatesSyntaxAndImportsWithoutRunningCode()
+    {
+        var result = Run(["check", "-"], """
+            import "std:math" as math;
+            izpisi("wrong");
+            assert(false);
+            """);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("Syntax and imports OK.\n", result.Output.ReplaceLineEndings("\n"));
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public void CheckReportsSyntaxErrorsAtTheSourcePosition()
+    {
+        var result = Run(["check", "-"], "x = 1;\nizpisi(\"oops);");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains("<stdin>:2:8: error:", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Unterminated string literal", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AstDisplaysWhileAndEscapesTerminalControls()
     {
         var result = Run(["ast", "-"], """while (false) { izpisi("\e[H"); }""");
@@ -177,6 +258,8 @@ public sealed class CommandLineTests
     [Theory]
     [InlineData("unknown")]
     [InlineData("run")]
+    [InlineData("api")]
+    [InlineData("check")]
     public void RejectsInvalidCommandLine(string command)
     {
         var result = Run([command]);
@@ -186,10 +269,12 @@ public sealed class CommandLineTests
         Assert.Contains("--help", result.Error);
     }
 
-    [Fact]
-    public void ReportsMissingFile()
+    [Theory]
+    [InlineData("run")]
+    [InlineData("check")]
+    public void ReportsMissingFile(string command)
     {
-        var result = Run(["run", Path.Combine(AppContext.BaseDirectory, "missing.arcticc")]);
+        var result = Run([command, Path.Combine(AppContext.BaseDirectory, "missing.arcticc")]);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Output);

@@ -16,6 +16,7 @@ static AcAllocation *ac_gc_pending;
 static AcRootFrame *ac_gc_roots;
 static size_t ac_heap_bytes;
 static size_t ac_heap_threshold = AC_HEAP_MIN_THRESHOLD;
+static int ac_gc_collection_due;
 
 static void *ac_heap_allocate(size_t size, AcHeapKind kind, AcSpan span)
 {
@@ -38,6 +39,7 @@ static void *ac_heap_allocate(size_t size, AcHeapKind kind, AcSpan span)
     allocation->next = ac_heap_allocations;
     ac_heap_allocations = allocation;
     ac_heap_bytes += bytes;
+    ac_gc_collection_due = ac_heap_bytes >= ac_heap_threshold;
     return allocation->storage;
 }
 
@@ -62,6 +64,7 @@ static void ac_heap_account_resize(void *owner, size_t old_bytes, size_t new_byt
         allocation->bytes -= difference;
         ac_heap_bytes -= difference;
     }
+    ac_gc_collection_due = ac_heap_bytes >= ac_heap_threshold;
 }
 
 static void ac_heap_release(AcAllocation *allocation)
@@ -84,6 +87,7 @@ static void ac_heap_dispose(void)
     ac_gc_roots = NULL;
     ac_heap_bytes = 0;
     ac_heap_threshold = AC_HEAP_MIN_THRESHOLD;
+    ac_gc_collection_due = 0;
 }
 
 static void ac_gc_mark(AcValue value)
@@ -171,6 +175,7 @@ static void ac_gc_collect(void)
     ac_heap_threshold = ac_heap_bytes > SIZE_MAX / 2 ? SIZE_MAX : ac_heap_bytes * 2;
     if (ac_heap_threshold < AC_HEAP_MIN_THRESHOLD)
         ac_heap_threshold = AC_HEAP_MIN_THRESHOLD;
+    ac_gc_collection_due = ac_heap_bytes >= ac_heap_threshold;
 }
 
 static void ac_gc_enter(AcRootFrame *frame, AcScope *scope, AcValue *slots, size_t slot_count)
@@ -188,10 +193,10 @@ static AcFlow ac_gc_leave(AcRootFrame *frame, AcFlow flow)
     return flow;
 }
 
-static void ac_gc_safepoint(AcRootFrame *frame)
+static inline void ac_gc_safepoint(AcRootFrame *frame)
 {
     if (frame->slot_count != 0)
         memset(frame->slots, 0, frame->slot_count * sizeof(*frame->slots));
-    if (ac_heap_bytes >= ac_heap_threshold)
+    if (ac_gc_collection_due)
         ac_gc_collect();
 }

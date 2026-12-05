@@ -29,6 +29,40 @@ characters is ignored and may span lines; comments do not nest:
 answer = 42;
 ~~~
 
+### Slovenian keyword aliases
+
+Place `#jezik sl` on its own line before any code to enable Slovenian
+keyword aliases in that source. Whitespace and degree-sign comments may
+precede the directive. Use the directive once per source. English keywords
+remain available alongside the aliases. Use `func` and `xor` in either mode.
+
+The directive reserves the spellings in the right column as keywords. In
+sources without the directive, those spellings can be used as identifiers.
+Each imported source controls its own keyword aliases.
+
+| English keyword | Slovenian alias |
+| --- | --- |
+| `if` | `če` |
+| `else` | `sicer` |
+| `while` | `dokler` |
+| `for` | `za` |
+| `switch` | `izberi` |
+| `case` | `primer` |
+| `default` | `privzeto` |
+| `break` | `prekini` |
+| `continue` | `nadaljuj` |
+| `fallthrough` | `preidi` |
+| `import` | `uvozi` |
+| `as` | `kot` |
+| `type` | `tip` |
+| `return` | `vrni` |
+| `true` | `res` |
+| `false` | `neres` |
+| `null` | `nič` |
+| `and` | `in` |
+| `or` | `ali` |
+| `not` | `ne` |
+
 ## Imports
 
 Imports are allowed only at the top level of a source file. The loader
@@ -41,9 +75,9 @@ import "./other.arcticc";
 izpisi(math.clamp(12, 0, 10));
 ~~~
 
-ArcticC bundles `std:math`, `std:string`, and `std:fs`. Their source is embedded
-in the application and .NET tool package. An unknown `std:` name produces a
-diagnostic. Bundled modules may import other bundled modules.
+The [standard library](standard-library.md) is embedded in the application and
+.NET tool package. An unknown `std:` name produces a diagnostic. Bundled
+modules may import other bundled modules.
 
 Other import strings are filesystem paths to ArcticC source; local module
 filenames should use the `.arcticc` extension. Relative paths are resolved from
@@ -52,8 +86,9 @@ Source read from standard input and code entered in the REPL resolve relative
 imports from the process's current working directory. The path must be a
 nonempty, non-whitespace string literal and supports the usual string escapes.
 
-An import with `as` executes the imported file in its own scope. Access module
-variables, functions, types, and nested aliases with `alias.name`. Module
+An import with `as` executes the imported file in its own scope. For a module
+with the default visibility, access variables, functions, types, and nested
+aliases with `alias.name`. Module
 functions can update their own state. The caller can read namespace members
 and mutate an array or instance obtained from one, while direct assignment to
 a namespace member is an error. Multiple aliases for the same resolved module
@@ -68,6 +103,40 @@ language diagnostic.
 
 The `run` command resolves and executes imports. `tokens` and `ast` inspect only
 the requested source and do not load imported files.
+
+### Public module interface
+
+Use `export func` and `export type` at the top level to declare public
+functions and constructors. A file with at least one export has an explicit
+public interface and is imported with `as`. Within the module, code can use
+private functions, types, variables, and nested aliases. An importer gets a
+diagnostic when it tries to access one of those private members.
+
+~~~arcticc
+° racun.arcticc °
+export type Cena { znesek; valuta; }
+export func sestej(a, b) {
+    return a + b;
+}
+~~~
+
+~~~arcticc
+import "./racun.arcticc" as racun;
+cena = racun.Cena(racun.sestej(2, 3), "EUR");
+izpisi(cena.znesek);
+~~~
+
+The interpreter and hosted GCC target enforce the same visibility rules.
+Modules with zero export declarations use the default visibility. The
+`export` spelling is recognized before `func` and `type` and is available as
+an identifier elsewhere. With `#jezik sl`, `export tip` is also valid.
+
+`arcticc api <file|->` parses one source file and prints its public function
+signatures and type fields in source order. Fields are listed in the order
+that the constructor accepts them. For the default visibility, it lists the
+top-level function and type declarations in that source. It reads declarations
+directly from the supplied source and leaves imports as declarations. Output
+uses the `func` and `type` spellings in both keyword modes.
 
 ### Project dependencies
 
@@ -424,15 +493,15 @@ A function declaration becomes available when execution reaches it. Calling a
 function before its declaration has executed is therefore an error. Using
 `return` outside a function is also an error. A function uses lexical scope: it
 remembers the scope in which its declaration executed. An executed user-defined
-function declaration shadows a math or timing built-in with the same name, so
-programs remain free to define names such as `sin` and `pow`. The built-in
-`izpisi` is reserved and cannot be redefined.
+function declaration shadows a fallback built-in with the same name, such as
+`sin`, `pow`, or `print`.
+The console output name `izpisi` is reserved.
 
 Calls may be used as expressions or as standalone statements:
 
 ~~~arcticc
 func announce(message) {
-    izpisi(message);
+    print(message);
     return;
 }
 
@@ -442,33 +511,37 @@ value = twice(5);
 
 ## Console input and output
 
-`izpisi(value)` accepts exactly one argument and writes its formatted value to
-standard output. It does not append a newline:
+Use `print(value)` in English sources and `izpisi(value)` in sources with
+`#jezik sl`. English sources also accept `izpisi(value)` for compatibility.
+Both spellings take exactly one argument and write its formatted value to
+standard output. Include `\n` explicitly to end a line. It always represents LF,
+independently of the host operating system.
 
 ~~~arcticc
-izpisi("first line\n");
-izpisi("second line\n");
+print("Hello, ArcticC!\n");
 ~~~
 
-Use `\n` when a newline is required. It always represents LF, independently of
-the host operating system.
+~~~arcticc
+#jezik sl
+izpisi("Živjo, ArcticC!\n");
+~~~
 
-`preberi()` takes no arguments and reads one line from standard input. It
-flushes pending output before reading so prompts are visible. The return
-value is a string with the line ending removed. An empty line returns `""`.
-End of input returns `null`. The interpreter and hosted GCC target both
-support this function.
+The interpreter and hosted GCC target provide `readLine()` and its Slovenian
+alias `preberi()`. Both take zero arguments, flush pending output so prompts
+are visible, and read one line from standard input. The result is a string
+with the line ending removed. An empty line returns `""`. End of input returns
+`null`.
 
 ~~~arcticc
-izpisi("Ime: ");
-ime = preberi();
-if (ime != null) {
-    izpisi("Zivjo, " + ime + "!\n");
+print("Name: ");
+name = readLine();
+if (name != null) {
+    print("Hello, " + name + "!\n");
 }
 ~~~
 
 Use `run <file>` for a program that needs standard input. `run -` reads its
-source from standard input to EOF, so `preberi()` returns `null` in that mode.
+source from standard input to EOF, so line input returns `null` in that mode.
 The tic-tac-toe example reads moves from a terminal or redirected input.
 [Example source](../Examples/tic-tac-toe.arcticc)
 
@@ -569,13 +642,16 @@ example exposes `donut(frameCount)` and its bundled `donut(20);` call ends after
 
 ## Grammar
 
-The following EBNF summarizes the supported syntax. `identifier` and literal
-lexing follow the rules described above.
+The following EBNF summarizes the supported syntax using English keyword
+spellings. `identifier`, literal, and directive lexing follow the source
+text rules above.
 
 ~~~ebnf
-program              = { import-statement | statement } ;
+program              = [ language-directive ], { import-statement | export-declaration | statement } ;
+language-directive   = "#jezik sl" ;
 
 import-statement     = "import", string, [ "as", identifier ], ";" ;
+export-declaration   = "export", ( function-declaration | type-declaration ) ;
 
 statement            = assignment
                      | function-declaration
@@ -677,8 +753,13 @@ the `arcticc` .NET tool.
 | `run --trace <source> [-- <args...>]` | Show the lexer/parser trace, then execute the source. |
 | `tokens <source>` | Print tokens without execution. |
 | `ast <source>` | Print the parsed representation without execution. |
+| `api <source>` | Print public function signatures and type fields declared in the source. |
+| `check <source>` | Check syntax and resolve imports, including dependencies. |
 | `compile <file> [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
-| `compile --target freestanding <file> [-o <image>] [--gcc <path>]` | Build a raw Multiboot image. |
+| `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
+| `new-system <destination>` | Create a freestanding project using the operating-system template. |
+| `disk init <image>` | Create a blank, 1 MiB ArcticC storage image. |
+| `image <project> [--format bin\|elf] [--hardware-preview] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build all sources and layouts into one Multiboot image. |
 | `test [<file\|directory>]` | Run test scripts in the interpreter. |
 | `fmt [--check] <file\|directory>` | Format source files or check their formatting. |
 | `repl` | Start an interactive session. |
@@ -686,7 +767,7 @@ the `arcticc` .NET tool.
 Use `--help`/`-h` for usage and `--version`/`-V` for the installed version.
 Invoking ArcticC with no arguments starts the REPL. For `run`, `--trace` may
 appear on either side of the source argument before the `--` separator.
-For `compile`, `-o`, `--gcc`, and
+For `compile`, `--layout`, `-o`, `--gcc`, and
 `--target freestanding` may appear before or after the source file.
 
 `args()` returns a fresh array of strings for every call. With `run`, it holds
@@ -701,12 +782,21 @@ standard error. ArcticC uses these process exit codes:
 | Code | Meaning |
 | --- | --- |
 | `0` | The command completed successfully. |
-| `1` | Lexing, parsing, or evaluation produced a language diagnostic. |
+| `1` | Lexing, parsing, import resolution, or evaluation produced a language diagnostic. |
 | `2` | Invalid usage, source-file I/O, or native GCC/toolchain/output failure. |
 
 Diagnostics use `<source>:<line>:<column>: error: <message>` with one-based
 positions. Standard input is named `<stdin>` and buffered REPL source is named
 `<repl>`.
+
+### Syntax and import checks
+
+`arcticc check <file|->` parses source from a file or standard input and resolves
+imports using the same rules as `run`. It checks the syntax and imports of each
+dependency. A successful check prints `Syntax and imports OK.`. On failure it
+reports the first diagnostic at its source location, including locations in
+imported files. The command stops after resolving imports. Use `run` and `test`
+to check program behavior.
 
 ### Tests
 
@@ -758,9 +848,10 @@ locations without changing the user's `PATH`; the confirmed UCRT64 compiler is
 `C:\msys64\ucrt64\bin\gcc.exe`, targeting `x86_64-w64-mingw32`. Use
 `--gcc <path-to-gcc>` to select another GCC executable. GCC is a trusted
 toolchain component, must target the current platform, and runs with the current
-user's permissions, so provide only a compiler you trust. Linux compilation is
-static and therefore also needs the selected GCC toolchain's static C
-development libraries at build time.
+user's permissions, so provide only a compiler you trust. Linux compilation
+uses the selected GCC toolchain's static C development libraries for regular
+programs. Programs using `std:http` or `std:crypto` link against the
+corresponding system libraries. [Standard library build dependencies](standard-library.md#network-and-http)
 
 The resulting executable does not need ArcticC, .NET, or GCC at runtime. It
 uses the platform's standard operating-system runtime libraries. Native numeric
@@ -793,7 +884,7 @@ native loop: 0 1 2
 #### Freestanding target
 
 ~~~text
-arcticc compile --target freestanding <file.arcticc> [-o <image>] [--gcc <path-to-gcc>]
+arcticc compile --target freestanding <file.arcticc> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [-o <image>] [--gcc <path-to-gcc>]
 ~~~
 
 This target produces a raw x86-32 Multiboot v1 kernel image. Without `-o`, its
@@ -801,41 +892,959 @@ path is the source path with a `.bin` extension; a custom output path must also
 end in `.bin`. As with hosted compilation, the parent directory must exist and
 ArcticC refuses to replace an existing file or directory.
 
-The first freestanding profile accepts only top-level `izpisi` statements. Each
-call must have exactly one string or character literal argument. Variables,
-expressions, control flow, functions, imports, and other syntax receive an
-explicit compilation diagnostic rather than being silently omitted.
+The profile supports assignments, top-level functions with positional
+parameters and return values, `if`/`else`, `while`, `for`, `break`, and
+`continue`. Top-level functions can be called anywhere in the program.
+Names assigned at the top level have global storage. A function's parameters
+are local and can shadow globals. Assignments to other names inside the
+function use local storage unless a matching global exists. Reading a name
+before it receives a value produces a runtime diagnostic.
+
+Values include signed 32-bit integers, Booleans, character and string
+literals, and `null`. Addition, subtraction, and multiplication wrap at 32
+bits. Division truncates toward zero. Division and remainder detect zero
+divisors and signed overflow. Conditions require Boolean values.
+
+`print(value)` and `izpisi(value)` write to the QEMU debug console and to the
+first serial port when present. Use ASCII for serial commands. CR, LF, and CRLF
+each produce a single newline character at input. For redirected QEMU
+standard input on Windows, send commands with LF or CRLF.
+
+| Freestanding kernel function | Slovenian alias | Result |
+| --- | --- | --- |
+| `readChar()` | `preberiZnak()` | Reads one character from the first serial port. Returns `null` when the port is absent. |
+| `printMemoryMap()` | `izpisiPomnilnik()` | Writes the Multiboot memory map to the consoles. Each hexadecimal range includes its start address and excludes its end address. |
+| `allocateMemory(bytes)` | `dodeliPomnilnik(bajti)` | Reserves a block in available guest RAM and returns its address as a signed integer. Returns `null` for an invalid size, unavailable RAM, or insufficient space. |
+| `ticks()` | `utripi()` | Starts the PIT on the first call and returns the counter advanced by IRQ0 at about 100 Hz. The counter returns to zero after 2,147,483,647. |
+
+Allocation uses a single contiguous region below the signed 32-bit address
+limit and aligns blocks to 16 bytes. The kernel image and boot data are
+reserved. Allocations last until the kernel exits. The firmware map printed
+by `printMemoryMap()` describes the boot layout, so its entries stay the
+same after allocation.
 
 The compiler asks the trusted GCC toolchain to assemble x86-32 source with
 `-m32 -x assembler`, then uses the matching GNU `objcopy` to create the raw
 image. Both tools are build-time requirements; neither is needed by the image.
 The hosted target remains the default when `--target freestanding` is absent.
 
-Use QEMU only—do not attach a physical disk, create a disk image, or write this
-image to physical media. This PowerShell example creates an isolated output
-directory and starts the emulator only if compilation succeeds:
+#### Operating-system projects
+
+Create a project with **Operacijski sistem** in ArcticC IDE or run
+`arcticc new-system <destination>`. **F5** opens the graphical preview in
+QEMU. **Zgradi sliko OS** (**Ctrl+Shift+B**) exports `.bin` or `.elf` from
+any tab. The CLI accepts the project directory or its `arcticc.json`.
+
+~~~powershell
+arcticc new-system .\MojOS
+arcticc disk init .\MojOS\system.img
+arcticc image .\MojOS --format elf
+$disk = (Resolve-Path .\MojOS\system.img).Path.Replace(',', ',,')
+$drive = "file=$disk,format=raw,if=ide,index=0"
+& $env:ARCTICC_QEMU -machine pc,accel=tcg -m 32M -no-user-config -nodefaults -nic none -device VGA -rtc base=localtime,clock=host -drive $drive -kernel .\MojOS\MojOS.elf
+~~~
+
+Set `ARCTICC_QEMU` to the full executable path before using the example
+command. The default CLI image format is `.bin`. Both outputs are x86-32
+Multiboot kernels and can be loaded by QEMU with `-kernel`. The ELF32 format
+also describes its load segment and entry point for a Multiboot loader.
+
+Use `image <project> --hardware-preview` to build a separate raw Multiboot
+kernel for an external bootloader. The hardware preview requests a
+1024 × 768, 32-bit framebuffer and disables ATA storage access. Keyboard
+and mouse input still depend on PS/2-compatible hardware.
+
+In the [reference project](../Examples/freestanding-os), edit
+`ui/boot.arcticui` for the splash, `ui/desktop.arcticui` for the shell, and
+`ui/layout.arcticui` for the system terminal. Each desktop application has
+a folder in `ui/apps/` for its layouts, ArcticC code, and local images.
+The OS entry point `src/main.arcticc` imports the app handlers and the
+shared modules. For layouts with an adjacent, same-name `.arcticc` file,
+import that file from the entry point without an alias to let the Designer
+open or create button handlers there. The reference terminal uses a
+`<Form Title="Terminal" Terminal="true" />` with the console below its title
+bar. Resizing rewraps the transcript and preserves the command history.
+Open it from its taskbar pin or **Start → Nadzorna plošča → Terminal**. Use **Enter** to
+run a command, **Up/Down** to recall commands, and **Page Up/Page Down** to
+scroll through output.
+
+The prompt uses `C:\` to represent the guest's ArcticFS volume. Paths accept
+forward slashes or backslashes and double quotes around names with spaces.
+Run `help` in the terminal for the implemented command list. For example,
+with a guest disk attached, these commands create and display a text file.
+
+~~~bat
+md Zapisi
+cd Zapisi
+echo Zivjo iz ArcticC > pozdrav.txt
+type pozdrav.txt
+dir
+exit
+~~~
+
+Use `|` to pass the text output of one command into the next. `find` without
+a file reads the result of the previous stage. `more` sends the stream to
+the terminal's scrollback. A pipeline can contain up to eight stages, with
+4096 bytes of intermediate output per stage. Diagnostics stay visible even
+when the next stage filters the text.
+
+~~~bat
+type pozdrav.txt | find /i "arcticc" | more
+~~~
+
+Save a `.bat` text file on ArcticFS and enter its filename in the terminal.
+For example, save this as `pozdrav.bat` and run `pozdrav.bat ArcticC`.
+
+~~~bat
+@echo off
+echo Zivjo %1 | find "Zivjo"
+exit /b
+~~~
+
+Batch files support `rem`, `@echo off` and `@echo on`, `%0` through `%9`,
+`%*`, `%%`, `goto` labels, `call` for other guest `.bat` files, and `exit /b`.
+Use `set NAME=value` to assign a session variable, `set NAME=` to remove it,
+and `%NAME%` to expand it. `setlocal` and `endlocal` scope changes to a batch
+file. Any open local scopes are restored when the script ends.
+
+`if` supports `exist`, `defined`, and string equality with optional `not`
+and ASCII case folding with `/I`. A parenthesized `else` can select between
+two single commands. `for` iterates a literal list, or a signed integer range
+with `/L`. Use `%i` at the terminal and `%%i` in a batch file. For example:
+
+~~~bat
+@echo off
+setlocal
+set NAME=ArcticC
+if defined NAME echo %NAME%
+for /L %%i in (1,1,3) do echo %%i
+endlocal
+~~~
+
+`tree /F` displays files and directories, `fc /C` compares text without
+ASCII letter case, and `findstr /L` matches literal text in a file or pipe.
+`sort /R` sorts file or pipe input in reverse. Use `pushd` to store the
+current directory while changing to another, and `popd` to restore it.
+
+| Command | Freestanding ArcticC OS behavior |
+| --- | --- |
+| `shift [ /0–/8 ]` | Advance positional arguments inside the current batch file. `%*` remains the original argument list. |
+| `cmd /c command`, `cmd /k [command]` | Run in a child command environment. `/C` returns immediately after the command. `/K` stays open in the current terminal until `exit`. |
+| `path [directories]` | Set a semicolon-separated search path for guest `.bat` filenames. The current directory is searched first. `path ;` clears the extra directories. |
+| `comp file1 file2` | Compare two ArcticFS files byte for byte and report the first difference. |
+| `replace /y source destination` | Replace one existing guest file with the contents of another. `/Y` confirms the replacement. |
+| `xcopy source destination [/s] [/e]` | Copy ArcticFS files and directory trees. `/S` copies nonempty folders and `/E` includes empty folders. Existing destination files cause a preflight error. |
+| `chkdsk [C:]` | Reread and validate the ArcticFS catalog and display usage counts. |
+| `verify [on\|off]` | Show or set readback verification for writes to ArcticFS. |
+| `systeminfo` | Show the guest architecture, available allocator memory, display dimensions, uptime ticks and storage availability. |
+| `shutdown /s /t 0`, `shutdown /r /t 0` | Power off or restart the local QEMU reference PC detected by the kernel. |
+| `color [hh]`, `prompt [text]`, `title [text]` | Change the terminal palette, prompt or title. With no arguments the command restores its default. |
+| `pause`, `doskey /history` | Wait for a key or show session command history. The `pause` wait is capped at 60 seconds. |
+| `chcp [65001]`, `mode [con]` | Display the UTF-8 code page or the current console grid dimensions. |
+| `attrib [+R\|-R] [+A\|-A] file` | View or change persistent ArcticFS read-only and archive flags. Read-only files cannot be overwritten, moved or deleted through the filesystem APIs. |
+| `fsutil volume diskfree C:`, `fsutil fsinfo volumeinfo C:` | Report available record capacity and ArcticFS volume information. |
+| `subst [X: path]`, `subst X: /d` | List, add or remove a session drive alias. Explicit paths on the alias stay inside its mapped root. Entering `X:` switches to the mapped directory and the prompt shows its canonical `C:` path. |
+| `label [C: [name\|/d]]` | Display, persist or clear the private guest volume label. Label changes are available on the reference QEMU platform. |
+| `diskpart /s file` | Run read-only `list`, `select` and `detail` statements for the private ArcticFS disk and volume. The guest image uses an unpartitioned layout. |
+| `format C: /q /y` | Explicitly empty the catalog of the private ArcticFS volume on the reference QEMU platform. The volume header and label are preserved. |
+| `assoc [.ext[=type]]`, `ftype [type[=command]]` | Manage guest associations and command templates for the current session. An empty assignment removes the entry. |
+| `start /wait file [arguments]` | Run a guest `.bat` file or its associated command synchronously. A template can use `%1` for the file and `%*` for the remaining arguments. |
+| `driverquery [/v] [/fo table\|list\|csv] [/nh]` | Read the built-in driver registry and report the current state of guest devices and storage. |
+| `proc list`, `proc run name-or-path [--background]`, `proc ps`, `proc stop pid` | List the embedded programs, start an embedded program or `.acapp` file in an isolated address space, inspect active background processes or stop one by PID. |
+| `proc receive path.acapp` | Receive one package over COM1, validate it and install it on the guest volume. |
+| `proc install path.acapp bytes`, `proc data hex`, `proc commit`, `proc cancel` | Stage, validate and install a package through terminal commands, or cancel the current transfer. |
+| `print [file]`, `print /d:com1 file`, `print /c job-id`, `print /flush` | List, enqueue, cancel or transmit jobs in the guest RAM print spool. The output transport is COM1. |
+| `bcdedit /enum`, `bcdedit /timeout seconds` | Inspect the persistent ArcticC boot profile or set a 0–30 second delay before the desktop appears. |
+| `chkntfs C:`, `chkntfs /c C:`, `chkntfs /x C:`, `chkntfs /d` | Inspect the private volume startup check, enable or exclude it, or restore the default. Ordinary filesystem operations still validate the catalog when they open it. |
+| `robocopy source destination [/s] [/e] [/l]` | Copy ArcticFS directory trees, preserve equal files and update changed writable destinations. `/L` shows the plan without writing. |
+| `recover file` | Read a valid private disk record directly, even when another invalid record prevents ordinary catalog mounting. Recovered text goes to the terminal or pipeline. |
+| `openfiles /query` | List the ArcticFS file paths of open guest document tabs. Untitled tabs have no associated file. |
+| `wmic os get [properties] [/value]`, `wmic logicaldisk get [properties] [/value]` | Read current local guest system or volume properties. |
+| `break [on\|off]` | Control whether Ctrl+C interrupts guest batch execution. |
+| `schtasks /create /tn name /tr script.bat`, `/run`, `/query`, `/end`, `/delete` | Manage bounded, session-local batch jobs. An optional `/sc once /st HH:mm` runs once at a matching local time. Jobs advance cooperatively while the terminal is visible. |
+| `tasklist`, `taskkill /pid id [/f]` | Show guest script job IDs and states or stop a queued or running job between commands. |
+| `icacls file [/deny Everyone:W\|/remove:d Everyone]` | Inspect or change the persistent file mutation policy for the guest's `Everyone` principal. |
+| `cacls file [/e /p Everyone:R\|F]` | Inspect the same ACL, or grant read-only or full guest access. |
+| `convert C: /fs:arcticfs2` | Upgrade a private ArcticFS v1 volume on the reference QEMU platform. Stamp and verify all record checksums before committing the new header version. |
+| `compact [/c\|/u] file` | Query, enable or disable lossless payload compression on an ArcticFS v2 file. A file still occupies one fixed record. |
+| `mklink link target` | Create an ArcticFS v2 symbolic link to an existing regular guest file. Reads and writes resolve the target. Removing the link leaves its target intact. |
+| `gpresult /r [/scope computer\|user]` | Report the ArcticC startup configuration and last applied boot checks, or the effective local file policy for `Everyone`. |
+| `sc create name binpath= script.bat`, `sc start name`, `sc query [name]`, `sc stop name`, `sc delete name` | Register and control session-local guest script services. They run cooperatively through the guest scheduler and have a separate namespace from scheduled tasks. |
+
+Each invocation has a shared budget of 512 processed lines and can run up to
+four batch files deep. Scripts use the same ArcticFS text-file limit as other
+guest files.
+ArcticFS filenames are case-sensitive. The command set covers the compared
+Windows `cmd help` names with ArcticC-specific options and data models. File
+compression and file links require v2. The IDE can attach v1 and v2 images.
+The v2 checksum verifies the contents of each raw catalog sector before the
+filesystem interprets its record metadata or decompresses its payload.
+
+#### User processes and drivers
+
+In a freestanding desktop with a terminal, `proc run hello` runs a 32-bit
+program at privilege level 3. Each process slot has a separate
+page directory, a read-only program page and a writable private stack page.
+The kernel and device memory are privileged. A foreground run waits for the
+program and ends it after 100 PIT ticks if it fails to exit. The desktop,
+its event handlers and batch jobs run in kernel mode.
+
+Start `proc run stevec --background` twice to see two copies of the reference
+counter. Up to two background processes share one CPU in round-robin slices
+of up to two PIT ticks. The PIT suspends a slice even if the program is busy,
+and the desktop handles input between slices. `proc ps` lists active PIDs,
+program names and completed slices. `proc stop <pid>` stops that program only.
+Background PIDs start at 3 and are not reused in the current boot.
+
+Register ArcticC user applications in the freestanding project's `arcticc.json`.
+Each key is a terminal command name and each value is a project-relative
+`.arcticc` source path. F5 and `arcticc image` compile these sources separately
+and include their executable images. The reference OS project registers
+`"applications": { "pozdrav": "pozdrav.arcticc" }`. Run `proc run pozdrav`
+in its terminal to see the greeting and process ID.
+
+~~~arcticc
+import "std:process" as proces;
+
+izpisi("Živjo iz ArcticC! PID = ");
+izpisi(proces.pid());
+izpisi("\n");
+~~~
+
+The user target supports the core freestanding syntax, `print()`, and `izpisi()`.
+`std:process` provides `pid()`, `ticks()` and `exit(code)`. The program exits
+with status zero at the end of its top-level code. Each compiled image,
+including its runtime and string literals, must fit in a 4 KiB program page.
+
+#### Installing and updating an application on disk
+
+Run the OS with **F5**. In the IDE, open the application's `.arcticc` source
+or its ProcessWindow layout in the Designer. Choose **Aplikacija → Namesti
+ali posodobi v QEMU**, then set its ID, display name, version and icon.
+The IDE builds the package and sends it to the running guest over a separate
+local serial channel. The guest validates it and stores it in `/apps/<id>.acapp`
+on its ArcticFS v2 disk. The ID is the same when updating an existing app.
+
+In the guest, choose **Start → Nadzorna plošča → Nameščene aplikacije**. Select the app and click
+**Zaženi**. To remove an app, close its running windows, select it, and choose
+**Odstrani → Potrdi**. Reopening the OS with the same virtual disk preserves
+the app list and installed versions. Edit the launcher layout in the Designer
+using `aplikacije.arcticui` and its `<InstalledApps>` control.
+
+A freestanding desktop with a terminal can also query the catalog through
+`std:system.installedAppCount()` and the zero-based `installedAppName(index)`,
+`installedAppVersion(index)`, `installedAppPath(index)` and `installedAppIcon(index)`
+functions. An invalid index returns `null`. Use `launchApp(path)` to start a
+package and `uninstallApp(path)` to remove a package from `/apps`. Close its
+running processes before requesting removal.
+
+##### Manual package transfer
+
+Build an independent package with `arcticc app build pozdrav.arcticc`, or open
+the source in the IDE and choose **Aplikacija → Prevedi v .acapp**. Upgrade a
+legacy guest volume once using `convert C: /fs:arcticfs2` in its terminal.
+Create the destination folder with `md C:\apps` if needed.
+
+While the F5 guest is running, choose **Aplikacija → Pripravi .acapp za QEMU**
+and select the package. Run these commands in the guest terminal:
+
+~~~text
+proc receive C:\apps\pozdrav.acapp
+proc run C:\apps\pozdrav.acapp
+~~~
+
+Build and transfer a new package to the same path to update it while the OS
+is running. A process that already started keeps its private copy of the
+code. The next launch reads the version currently on disk. A successful
+installation publishes the new catalog entry only after the new data has
+been read back and checked.
+
+`arcticc app script pozdrav.acapp C:\apps\pozdrav.acapp` prints transfer
+commands for the guest terminal. If you save them as batch scripts, split them
+to fit the normal ArcticFS text record size. An `.acapp` package
+contains a 24-byte little-endian header with a format version, code length,
+entry offset and CRC-32, followed by user-mode code. The optional CLI
+arguments `--name "Števec" --version 1.0 --icon counter` include display
+metadata in the package checksum. Icon choices are `app`, `counter`, `tool`
+and `document`. Code and metadata must fit in the 4120-byte package limit.
+Legacy packages still run and appear under their filename in `/apps`.
+
+#### Windowed applications
+
+Open `ui/apps/stevec-okno/stevec-okno.arcticui` in the IDE Designer to change the title, size,
+colors or button of the reference app. A `<Form ProcessWindow="true">`
+layout belongs to the `.arcticc` source with the same base name. Keep the two
+files together or place the layout in `ui/` and the source in `src/`. A double-click
+on a button opens or creates its parameterless `Click` function in that
+source. A process window supports a vertical `StackPanel` with a `TextBlock`
+and one `Button`. Use **Slika gumba (.png)** in the Designer to give the
+button a PNG. The compiler stores the image inside `.acapp`, scaled to fit
+24 × 24 pixels and reduced to a palette of up to 16 colors with transparency.
+Keep the button's `Text` as the accessible action label and the guest's
+taskbar hover hint. The application code and window data share a 4096-byte
+process page, so the image contributes to that limit.
+
+Install `ui/apps/stevec-okno/stevec-okno.arcticc` from the IDE and launch it from **Nameščene
+aplikacije**. The app opens
+its window after its top-level code finishes. Process Forms have title bar
+controls and can be restored using their taskbar entry from the desktop.
+The desktop delivers the
+button's clicks to the process, which calls the function named in `Click`.
+`std:ui.setText(value)` updates the window label with a string or integer.
+The label holds up to 64 UTF-8 bytes. Closing the window stops the owning
+background process. Two instances keep independent state and can remain open
+at the same time.
+
+`proc run isolation` checks both stacks after writing different values to
+the same virtual address. `proc run fault` and `proc run io` check that the
+CPU traps an attempt to read kernel memory or access a hardware port.
+`proc run readonly` checks the program page's write protection.
+`proc run timeout` checks that the kernel can stop a stuck user program.
+
+User programs enter the kernel with `int 0x80`. EAX holds the call number
+and receives the result. EBX and ECX carry arguments when needed.
+
+| EAX | Call | Arguments and result |
+| --- | --- | --- |
+| 1 | `write` | EBX points to user bytes, ECX gives the count. Returns the byte count accepted for display. Each call accepts up to 256 bytes, with a buffer of 1024 bytes per foreground run or background slice. |
+| 2 | `getpid` | Returns the current PID. Foreground runs use 1 or 2. |
+| 3 | `exit` | EBX supplies the unsigned status displayed by `proc`. |
+| 4 | `ticks` | Returns the current PIT tick count. |
+
+An invalid write range returns `-14`, a write that exceeds the limit returns
+`-90`, and an unknown call returns `-38`. Assembly demos and compiled ArcticC
+applications use the same process table. The kernel copies each program into
+the read-only page at `0x40000000` when it starts. Its stack occupies
+`0x403fe000` through `0x403fefff`.
+
+The kernel's static driver registry describes the built-in hardware and the
+callbacks they expose. The serial and PIT drivers use it for initialization,
+and `driverquery` uses the same registry to show device state. Drivers run
+in kernel mode and are included when building the image.
+
+To add an app, give a Start menu button or a button in a desktop application
+an `Open` path to an `.arcticui` `Window` or `Form`. Resolve the path from the layout
+containing the button. Use **Odpri postavitev** in Designer Properties to pick
+the file. The guest returns to the previous window when a linked application
+closes.
+
+~~~xml
+<Button Text="Beležka" Open="belezka.arcticui" />
+~~~
+
+An application Window can use static controls, a counter, or one text input.
+A counter handler accepts and returns an integer, displayed as `{counter}`.
+A text handler accepts the input and returns text, displayed as `{result}`.
+Each app keeps its values while you switch views during the current session.
+The desktop shows one app at a time, and all handlers run within the kernel.
+
+Keep UI entry points in `main.arcticc` and extract shared backend logic into
+modules. Freestanding builds resolve project-local and manifest dependency
+imports. A namespaced module exposes its `export func` declarations and
+keeps its other functions and data private to that module. Its top-level
+initialization runs once, at its first import.
+
+~~~arcticc
+import "./sistem.arcticc" as sistem;
+
+func IzvediUkaz(ukaz) {
+    return sistem.obdelajUkaz(ukaz);
+}
+~~~
+
+`std:system` supplies `uptimeTicks()` (100 Hz), `memoryAvailable()`
+(remaining bytes in the contiguous allocation arena), and `localDate()`
+and `localTime()` (`YYYYMMDD` and `HHMMSS` integers, or `null` when the RTC
+cannot supply a value). `std:memory` supplies checked byte buffers for
+application and kernel logic.
+
+| `std:memory` function | Behavior |
+| --- | --- |
+| `available()` | Largest byte buffer that can currently be allocated. |
+| `allocate(bytes)` | Allocate a zero-filled buffer, or return `null` if unavailable. |
+| `length(buffer)` | Return the buffer length, or `null` for an invalid handle. |
+| `readByte(buffer, offset)` | Return a byte or `null` for an invalid handle or offset. |
+| `writeByte(buffer, offset, value)` | Write a byte from 0 to 255 and return success. |
+| `copy(destination, destinationOffset, source, sourceOffset, count)` | Copy bytes across valid ranges, including overlapping ranges. |
+| `release(buffer)` | Return a buffer to the allocator and invalidate all copies of its handle. |
+
+#### Persistent storage and files
+
+The operating-system template sets `"storage": "system.img"` in `arcticc.json`.
+This relative path names a virtual disk file inside the project. The IDE
+creates it on the first preview, validates its format, and attaches it as the
+primary IDE master in QEMU. The storage image is separate from the exported
+Multiboot kernel. Keep the same image to retain files between boots. Projects
+without `storage` can continue to boot without a virtual disk.
+The IDE creates new preview images as ArcticFS v2. To save drawings or
+install packages on an existing v1 guest image, run
+`convert C: /fs:arcticfs2` once in its terminal.
+The IDE holds an exclusive reservation while its QEMU guest uses the image.
+The empty `.arcticc-storage-*.lock` file beside the image may remain after exit.
+
+The reference OS prepares these folders on its ArcticFS volume at startup:
+
+~~~text
+/
+├── sistem/
+│   ├── gonilniki/
+│   └── nastavitve/
+├── programi/
+├── programski-podatki/
+└── uporabniki/
+    ├── javno/
+    └── uporabnik/
+        ├── namizje/
+        ├── dokumenti/
+        ├── prenosi/
+        ├── slike/
+        ├── glasba/
+        └── videi/
+~~~
+
+The terminal shows the guest root as `C:\`. Existing folders and files keep
+their paths. A volume with an existing `/namizje` folder continues to use it
+for desktop items. Missing folders are created at startup when their paths
+are available and the catalog has free records.
+
+Open **Datoteke** from **Nadzorna plošča** to browse the guest disk. The left
+pane shows the folder tree. Select a folder to see its immediate children on
+the right, or use its arrow to expand or collapse that part of the tree. A
+double-click in the right pane enters a folder or opens a document in
+**Beležka**. Supported PPM drawings open in **Pregledovalnik slik**.
+Closing the document or image returns to the same folder. **Upravljanje
+datotek** opens the create and move tools.
+
+The Designer's `FileExplorer` widget represents the two panes. The live
+folder tree is built from the guest disk in the QEMU preview.
+
+In **Beležka**, click the folder icon to open the document picker. Select a
+folder to enter it, use **Nadrejena** to move up, and choose a file to open.
+**Shrani kot** uses the same browser and lets you select an existing file or
+enter a filename in the chosen folder. Use **Nova mapa** to create a folder
+inside the current one. The dialog opens the new folder and keeps the filename
+already entered. Replacing an existing file requires confirmation. Use **+**
+to open a new tab and **×** to close one.
+When a tab contains edits, choose **Shrani**, **Zavrzi**, or **Prekliči**.
+Saving an unnamed document opens the save picker. Opening a file while the
+current tab has edits uses a free tab so the draft stays available. Each tab
+keeps its own path, draft and cursor while the system runs. Only saved files
+survive reboot.
+From **Datoteke**, use **Upravljanje datotek** to create a folder, choose a
+source file, or move it to a destination such as `/arhiv/belezka.txt`. Edit
+the explorer layout and its tools in `ui/apps/datoteke/`. The folder holds
+`datoteke.arcticui`, `upravljanje-datotek.arcticui`, and the ArcticC handlers.
+The Notes layout and its load and save logic are together in
+`ui/apps/belezka/`.
+
+The reference desktop also includes an integer calculator, display settings,
+system information, a stopwatch, and Help. Display settings can select a
+fixed guest display mode for the current boot or restore automatic selection.
+The stopwatch shows hundredths of a second and updates when you request a
+reading. `ui/desktop.arcticui` defines the Start menu. It opens
+`ui/nadzorna-plosca.arcticui`, which groups the built-in applications and contains
+their launch buttons. Closing a built-in application launched from that window
+returns to the Control Panel. Closing the Control Panel returns to the desktop.
+All reference apps use the `Form` title bar with minimize, maximize, and
+close controls. Select a minimized form's taskbar
+icon to restore its previous size and state, including the selected folder
+or an unsaved draft.
+
+| Application | What it does |
+| --- | --- |
+| **Iskanje datotek** | Find files by part of an ArcticFS path and cycle through the matches. ASCII letters match regardless of case. |
+| **Koš** | Move a file to `/kos` on the same virtual disk and restore it to its original path. Restoration preserves existing files at the destination. |
+| **Upravitelj opravil** | List active background PIDs, inspect a process, and stop it by PID. |
+| **Upravljanje diska** | Inspect the virtual disk size, volume label and free catalog slots, and check the ArcticFS catalog. |
+| **Nameščene aplikacije** | Browse packages on the guest disk, view their names and versions, launch them, and confirm removal. |
+| **Risanje** | Draw with the mouse, choose a color or eraser, and save or reopen a drawing on ArcticFS v2. |
+| **Pregledovalnik slik** | Open a binary PPM image produced by Risanje. Both tools use a 40 × 28 RGB raster and default to `/risba.ppm`. |
+
+The layouts are editable in the ArcticC Designer. Each app's click handlers
+and related code live alongside its layout in `ui/apps/`.
+
+The Control Panel displays each application with an icon and name. The reference
+desktop shows the Control Panel shortcut by default. The **Pokaži bližnjice**
+option in the desktop context menu controls its visibility. Items saved in the
+active desktop folder are displayed independently of this option.
+Toolbars, installed application
+actions and file dialog controls use icons. Move the pointer over an action
+to read its name in the taskbar. Button artwork in the layouts can be changed
+with the Designer's **Slika gumba (.png)** property.
+
+A desktop layout can enable a right-click menu with `ContextMenu="true"`
+on its `Window Role="Desktop"`. On the bare desktop, this menu can resize,
+hide and sort application shortcuts from Start, refresh the desktop, change
+its background color, and open the console or the configured settings and
+New window. The reference **Novo** window creates folders and empty text
+documents in the active desktop folder on the guest virtual disk. The reference desktop
+shows the new items as soon as creation succeeds. Double-click a folder to
+browse its contents or a text file to open it in **Beležka**. Existing names
+stay reserved.
+
+In a freestanding program, `import "std:fs" as fs;` provides these operations.
+Paths are absolute and case-sensitive. `/` is the root and `entry` enumerates
+direct children by zero-based index. Failed operations return `false` or
+`null` as appropriate.
+
+| Freestanding `std:fs` function | Behavior |
+| --- | --- |
+| `available()` | Check that the ArcticC storage image is available. |
+| `exists(path)`, `isFile(path)`, `isDirectory(path)` | Check for a path, a file, or a directory. |
+| `makeDirectory(path)` | Create a directory under an existing parent. |
+| `childPath(directory, name)` | Join an absolute ArcticFS path and a single child name, or return `null` for an invalid result. |
+| `readText(path)` | Read UTF-8 text or return `null`. |
+| `writeText(path, text)` | Create or replace a text file and report success. |
+| `move(source, destination)` | Move a file to a full destination path under an existing parent. |
+| `entry(path, index)` | Return a child's absolute path or `null`. |
+| `remove(path)` | Remove a file or an empty directory. |
+| `findFile(query, index)`, `findFileCount(query)` | Find or count guest files whose paths contain `query`, excluding `/kos`. |
+| `trashFile(path)`, `restoreFile(path)` | Move a guest file to the trash or restore it using its original absolute path. |
+| `trashEntry(index)`, `trashCount()` | Enumerate original absolute paths in the trash or count them. |
+
+ArcticFS uses a 1 MiB raw image. Sector zero begins with `ARCTICFS` and a
+little-endian 32-bit version number. Sectors 1 through 64 hold one entry
+each. Each entry can hold up to 64 bytes of path and 432 bytes of UTF-8 text.
+The `arcticc disk init` command creates a version 1 image. In version 2 a record also stores its CRC-32,
+and the record can store a compressed text payload, a symbolic file link or
+a reference to up to 4120 bytes of binary data. Binary entries use sectors
+outside the catalog and alternate between two reserved areas during updates.
+
+The example below builds in an isolated output directory and connects the
+first QEMU serial port to standard input and output. It runs without a disk
+or network device.
 
 ~~~powershell
 $freestandingBuild = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("arcticc-freestanding-" + [guid]::NewGuid().ToString("N")))
-$image = Join-Path $freestandingBuild.FullName 'freestanding-hello.bin'
-dotnet run --project ArcticC -c Release -- compile --target freestanding Examples/freestanding-hello.arcticc -o $image
+$image = Join-Path $freestandingBuild.FullName 'freestanding-console.bin'
+dotnet run --project ArcticC -c Release -- compile --target freestanding Examples/freestanding-console.arcticc -o $image
 if ($LASTEXITCODE -eq 0) {
-    & qemu-system-i386 -machine 'pc,accel=tcg' -m 32M -nodefaults -no-user-config -display none -monitor none -serial none -nic none -debugcon stdio -device 'isa-debug-exit,iobase=0xf4,iosize=0x04' -kernel $image
+    & qemu-system-i386 -machine 'pc,accel=tcg' -m 32M -no-user-config -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot -device 'isa-debug-exit,iobase=0xf4,iosize=0x04' -kernel $image
     if ($LASTEXITCODE -ne 33) { throw "Unexpected QEMU exit code: $LASTEXITCODE" }
 }
 ~~~
 
-The exact emulator flags disable default devices, displays, monitors, serial
-ports, and networking; no disk is attached. `qemu-system-x86_64` may be used
-with the same arguments. Successful output is:
+`qemu-system-x86_64` accepts the same flags. At the `arcticc> ` prompt,
+`mem` prints the map, `alok` reserves 4096 bytes, and `tick` prints the timer
+counter. Change `-m 32M` to `-m 64M` to compare the maps. `quit` returns from
+the kernel program. QEMU returns `33` on normal completion and `35` on a
+runtime diagnostic through the emulated debug-exit device.
 
-~~~text
-Zivjo iz ArcticC
+The output-only greeting can also run with `-serial none -debugcon stdio` in
+place of `-serial stdio`. [Greeting source](../Examples/freestanding-hello.arcticc)
+
+#### Freestanding visual layouts
+
+With `--layout`, the compiler reads the same `.arcticui` markup used by
+the IDE designer. The boot profile supports `Window`, `StackPanel`,
+`TextBlock`, one `TextBox`, and `Button`. It uses the layout's text,
+dimensions, font sizes, and `#RRGGBB` colors. The reference layout size is
+1024 × 768. In the native QEMU window, the framebuffer adapts to the selected
+display mode.
+`StackPanel` places controls vertically by default. Set `Orientation="Horizontal"`
+on an ordinary panel to put controls in a row. Explicit child widths reserve
+space in the row, and children without a width share the space left over.
+Set `Workspace="true"` on an application window opened from the freestanding
+desktop to fill the area above the taskbar with its background and align the
+reference content at the top. Set `Multiline="true"` on its `TextBox` for line
+breaks, cursor navigation and scrolling to keep the cursor visible. Enter
+inserts a line break. The arrow keys, Home and End move the cursor, and
+Delete and Backspace remove text. A `Button`
+with `ResultTarget="Input"` replaces the editor contents with the handler's
+returned text. Returning `null` leaves the editor contents unchanged. A button
+without this attribute continues to show its result in `{result}`.
+
+In a desktop application, add one `<PixelCanvas Width="480" Height="336" />`
+for drawing, or enable **Samo prikaz slike** in the Designer to add
+`ReadOnly="true"` for viewing. Width must be a multiple of 40 from 160 to
+640, and height a multiple of 28 from 112 to 448. The dimensions scale the
+same 40 × 28 raster. Use freestanding `std:system` functions `canvasColor(rgb)`
+and `canvasClear()` to edit it, `canvasSave(path)` and `canvasLoad(path)` to
+store and retrieve it, and `imageView(path)` to load the separate read-only
+raster.
+
+A desktop application `Form` or workspace `Window` can contain one
+`TabStrip` and one editor. Give
+the strip two to six labels separated by `|`, for example
+`<TabStrip Labels="Dokument 1|Dokument 2|Dokument 3" />`. The runtime gives
+each tab its own text, cursor, scroll position and result. An optional
+second `TextBox` with `DocumentPath="true"` adds a single-line path field
+for each tab. Existing click handlers still receive the editor text.
+A three-argument click handler receives the editor text, the path text
+(empty when the field is omitted), and the one-based tab number. Return
+text from a button with `ResultTarget="Input"` to load a document into the
+selected tab.
+
+Set `SaveDocument="ShraniDokument"` on the `TabStrip` to show the new-tab and
+close controls. The number of labels sets the capacity. The handler takes
+`input`, `path`, and the one-based tab slot, and returns `true` after a successful
+save. A toolbar button with the same `Click` handler records whether the save
+succeeded. If saving from the close prompt fails, the document stays open.
+
+A managed workspace with a `DocumentPath` TextBox can use a `Button` with
+`FileDialog="Open"` or `FileDialog="SaveAs"`. `Open` uses a `Click` handler
+that takes the selected path, or takes `input`, `path`, and the one-based tab
+slot. It returns the loaded text or `null` when the file cannot be opened.
+`SaveAs` uses the tab strip's `SaveDocument` callback. The `DocumentPath`
+field displays the active file path and the picker changes it after success.
+
+Set `CornerRadius="12"` on a supported control to round its edges. The radius
+is measured in pixels and fits inside the control's bounds. A button can use
+`Image="open-note.png"` to display a PNG from the layout's folder or one of its
+subfolders. The image keeps its proportions and transparency. An action
+button centers it and keeps `Text` as its accessible name and hover hint.
+A Start menu entry displays its name alongside the icon.
+
+Use **Razmik med črkami (px)** in the Designer or add `LetterSpacing="-2"`
+in markup to set the spacing between glyphs. Values from `-3` to `8`
+are supported. An omitted setting inherits from the parent, and `0` restores
+the font's standard advance. Freestanding layouts without an authored value
+tighten the smallest text by 1 pixel and larger text by 2 pixels. The browser
+uses the native CSS `letter-spacing` property for authored values.
+
+The guest renders printable ASCII and `ČčŠšŽž` from precomputed grayscale
+glyph coverage derived from Noto Sans Mono. It blends the glyphs with the
+colors beneath the text. Text uses an ASCII base letter for other diacritics
+when available. Unsupported characters appear as `?`.
+
+In layouts without a `TextBox`, a `TextBlock` can include one `{counter}`
+marker in its text. Each marker
+displays the same signed integer, starting at `0` on boot. A `Button` with
+`Click="Povecaj"` calls the top-level ArcticC function `Povecaj` when the
+left mouse button is pressed inside its bounds. The function takes the
+current counter as its only argument. Its integer return value replaces
+the counter. Other return types keep the current value and print a serial
+diagnostic. For example, the following function increases the displayed
+value by one on every click.
+
+~~~arcticc
+func Povecaj(vrednost) {
+    return vrednost + 1;
+}
 ~~~
 
-QEMU then exits with code `33`, the expected success code produced through the
-emulated debug-exit device. No test on physical hardware is required or
-recommended.
+With a `TextBox`, click the field or press **Tab** to focus it. In the
+localhost preview, type `č`, `š` and `ž` using your keyboard layout.
+In QEMU's graphical window opened from the IDE, the guest uses Slovenian
+QWERTZ. The physical keys immediately to the right of **P** and **L**
+type `š` and `č`. The key directly to the left of Enter on a Slovenian
+keyboard types `ž`. Select this mapping for a command-line image with
+`--keyboard sl`. The default command-line mapping (`--keyboard us`)
+offers **AltGr+C**, **AltGr+S**, and **AltGr+Z** for these letters.
+Shift and Caps Lock control upper and lower case. **Backspace** deletes
+the last character, **Esc** clears focus, and
+clicking elsewhere also clears focus. The input is a single line of up to
+128 characters. Typed text and the caret default to black on a light field
+and white on a dark field. Set **Barva vnosa** in the designer or
+`InputForeground` in XML to give the input its own color. `Foreground` sets
+the label color. On a button click, its function receives the current input
+as an immutable string. Its string return value updates every
+`TextBlock` with a `{result}` marker. Each result marker displays as much of
+the string as fits on its line. Other return types keep the displayed result
+and print a serial diagnostic. The [text input example](../Examples/freestanding-visual-input)
+returns the argument unchanged.
+
+The kernel runs top-level ArcticC statements before displaying the main
+layout. An optional `boot.arcticui` displays a loading screen during
+startup. It accepts a `Window` with `StackPanel` and `TextBlock` widgets for
+static design. The IDE includes it automatically when it is next to
+`layout.arcticui`. Use `--boot-layout <file.arcticui>` alongside
+`--layout <file.arcticui>` when compiling from the command line.
+
+An optional `desktop.arcticui` opens after boot. It uses a `Window` with
+`Role="Desktop"`, a `StackPanel` with `Role="Taskbar"` and a button
+with `Role="Start"`, plus a `StackPanel` with `Role="StartMenu"`. The
+taskbar docks to the bottom, and the Start menu opens above it. A button with
+`Role="Settings"` opens the main layout with the handlers in `main.arcticc`.
+When the main layout is a terminal, an `Open="layout.arcticui"` route can
+open it instead, as in the reference Control Panel. Open `desktop.arcticui` in the designer
+to edit its colors, labels and dimensions. The IDE includes it automatically.
+From the command line, pass `--desktop-layout <file.arcticui>`.
+Run the image with QEMU Standard VGA (`-device VGA`) and the emulated PS/2
+mouse and keyboard. The [diskless counter example](../README.md#freestanding-visual-counter)
+includes the full QEMU command. In the IDE, set `"target": "freestanding"`
+in `arcticc.json`. The IDE looks beside the manifest for `main.arcticc` and
+`layout.arcticui`, then looks in `src/` for the source and `ui/` for the layout.
+Set `ARCTICC_QEMU` to the full executable path if QEMU is outside PATH, then
+press **F5** to build and boot the project.
+The [LAN settings example](../Examples/freestanding-visual-lan) demonstrates
+an application-style panel and its local button handler.
+
+Use **V brskalniku** (**Ctrl+F5**) or
+`arcticc serve <project> --pixels --host localhost` for a 1024 × 768
+framebuffer in the browser. The preview builds the project, starts
+QEMU with the project's optional storage image and without a network adapter,
+and serves its lossless framebuffer on loopback. The browser forwards clicks and supported
+keystrokes to the guest. The kernel handles the input and updates
+`{counter}` or `{result}`. When the page shrinks to fit the window,
+the image retains its aspect ratio.
+
+Save `layout.arcticui`, `main.arcticc`, `boot.arcticui`, or `desktop.arcticui` to reload this pixel preview on
+the same localhost address. It keeps the last working guest when a build
+fails. On a successful reload it stops that guest, starts the new image, and
+resets the guest's state.
+
+The HTML renderer is available through `arcticc serve <project> --host localhost`
+without the pixel option. It interprets the handlers for a localhost
+preview of the same layout and preserves their state across clicks.
+Restart the HTML preview to load design or source edits.
+
+#### Desktop wallpaper
+
+The reference OS and new System projects use the original `ui/antarktika.png`
+photo split into six SVG layers in `ui/wallpaper/`. Each
+SVG embeds a transparent PNG containing its original pixels. Open
+`ui/desktop.arcticui` in the Designer and select **Namizje** to edit the layers.
+Layers can use local PNG or SVG files.
+
+~~~xml
+<Window Role="Desktop" Title="ArcticC OS" WallpaperCanvasWidth="1672" WallpaperCanvasHeight="941" WallpaperFit="Cover">
+    <WallpaperLayer Image="wallpaper/izvirnik-nebo.svg" ZIndex="0" X="0" Y="0" Width="1672" Height="584" />
+    <WallpaperLayer Image="wallpaper/izvirnik-luna.svg" ZIndex="10" X="594" Y="153" Width="259" Height="244" />
+    <WallpaperLayer Image="wallpaper/izvirnik-utrinki.svg" ZIndex="20" X="822" Y="26" Width="574" Height="379" />
+    <WallpaperLayer Image="wallpaper/izvirnik-gore-in-voda.svg" ZIndex="30" X="0" Y="383" Width="1672" Height="558" />
+    <WallpaperLayer Image="wallpaper/izvirnik-led.svg" ZIndex="40" X="376" Y="597" Width="1296" Height="344" />
+    <WallpaperLayer Image="wallpaper/izvirnik-medved.svg" ZIndex="50" X="939" Y="376" Width="260" Height="284" />
+</Window>
+~~~
+
+Layer coordinates are pixels within `WallpaperCanvasWidth` and
+`WallpaperCanvasHeight`. The default canvas is 1024 × 768. `WallpaperFit="Cover"`
+preserves the scene's aspect ratio and crops around the center to fill the screen.
+`Stretch` is the default and scales each axis independently.
+
+The desktop draws higher `ZIndex` values in front of lower values. At equal
+depth, later layers draw in front. Layers keep their alpha transparency and
+sit below desktop controls, files and windows. Use `BackgroundImage` for a
+centered PNG or SVG base behind the layers, and `Background` for the color
+under transparent pixels. A single legacy PNG wallpaper retains centered cover.
+
+SVG support covers static shapes, common paths, local linear gradients,
+transparency, and PNG data embedded in `<image href="data:image/png;base64,…">`.
+The build renders the artwork into a single compact framebuffer
+image. Save the layout and press **F5** to preview it in QEMU. The browser pixel
+preview reloads `desktop.arcticui` and its referenced artwork when they change.
+From the running desktop, use **Prilagodi** to switch between the project
+wallpaper and the built-in solid colors.
+
+The reference desktop also has a moving comet layered over the photo. Change
+its path in `desktop.arcticui` using the wallpaper canvas coordinates. The
+first flight starts five minutes after the desktop starts and repeats every
+`IntervalSeconds`.
+
+~~~xml
+<WallpaperAnimation Image="wallpaper/komet.svg" X="1360" Y="36" ToX="850" ToY="251"
+                    Width="112" Height="48" IntervalSeconds="300" DurationMs="1600" />
+~~~
+
+Use one `WallpaperAnimation` directly under the desktop `Window`. The sprite
+supports transparent PNG or SVG artwork. It moves in a straight line and
+disappears after `DurationMs`. The compositor updates the affected areas and
+draws windows and desktop controls over the animation.
+
+#### Taskbar application icons
+
+Place a `Button` with `Open` directly inside the desktop `Taskbar` to pin an
+application. The reference project pins **Datoteke**, **Beležka**, **Terminal**,
+and **Nadzorna plošča**. Set `Image` to choose a project PNG and `Text` for the
+hover caption.
+
+~~~xml
+<Button Text="Datoteke" Image="icons/files.png" Open="datoteke.arcticui" Width="44" Height="38" />
+~~~
+
+Click a pin to launch its application or bring its existing window forward.
+Clicking the foreground icon of a `Form` minimizes the window. Open unpinned
+desktop applications appear beside the pins while they are open. A bright
+indicator marks the foreground app and a shorter muted indicator marks
+other open apps.
+
+#### Taskbar clock
+
+Open `desktop.arcticui` in the designer and drag **Ura** into the taskbar.
+It docks to the screen's lower-right corner. Select it in the preview and
+choose `HH:mm` or `HH:mm:ss` in **Lastnosti**. **Oblika datuma** controls
+the second line. Choose `dd.MM.yyyy` (`03.12.2026`), `dd/MM/yyyy` (`03/12/2026`),
+`yyyy-MM-dd` (`2026-12-03`), or **Brez datuma**. You can also set the font size
+and colors there. The XML equivalent is a single `Clock` inside the taskbar.
+
+~~~xml
+<StackPanel Role="Taskbar" Height="56">
+    <Button Role="Start" Text="Start" />
+    <Clock Align="Right" Format="HH:mm" DateFormat="dd.MM.yyyy" FontSize="16" Foreground="#FFFFFF" />
+</StackPanel>
+~~~
+
+The clock uses 24-hour time and defaults to `HH:mm`. In XML, omit `DateFormat`
+to display just the time. Both graphical and browser pixel previews start
+QEMU with `-rtc base=localtime,clock=host` so the kernel's virtual real-time
+clock shows the host's local date and time. Include that option when starting
+QEMU manually. The taskbar updates the clock's rectangle when the displayed
+time or date changes.
+
+#### Taskbar calendar
+
+Click the time or date to open the current month above the taskbar. The
+calendar starts the week on Monday and highlights the current local date.
+Use the arrows to browse earlier or later months.
+Click the clock again, click outside the calendar, or press **Esc** to close it.
+
+In the designer, select the clock and add or select its **Koledar**. In
+**Lastnosti** you can change the panel's size, font, background, text color,
+and the highlight color for today. An existing clock can open the calendar
+with the default style. Add a `Calendar` inside the `Clock` to specify its style.
+
+~~~xml
+<Clock Format="HH:mm" DateFormat="dd.MM.yyyy" FontSize="16">
+    <Calendar Width="324" Height="260" FontSize="16"
+              Background="#172C42" Foreground="#E3EEF6" Accent="#279488" />
+</Clock>
+~~~
+
+#### Forms
+
+Use a root `<Form>` in a visual application layout for a window with minimize,
+maximize, and close controls. In the IDE, choose **Pretvori v obrazec** in the designer.
+Set the title and dimensions in **Lastnosti** and drag controls into the form
+body. Conversion keeps the existing widgets and event handlers.
+
+~~~xml
+<Form Title="Nastavitve" Width="560" Height="320">
+    <TextBlock Text="Nastavitve zaslona" />
+</Form>
+~~~
+
+The freestanding window is centered at its configured size. Maximizing fills
+the area above the taskbar and keeps the content layout centered at its
+original size. Restore a minimized form from the taskbar. The desktop's Start
+menu can reopen a closed form.
+
+#### Custom boot artwork and animation
+
+Select the boot Window in the designer. **Lastnosti** lets you choose a PNG
+background and a folder of PNG animation frames inside the project. Either
+setting can be used on its own. The same settings can be edited in
+`boot.arcticui`.
+
+~~~xml
+<Window Title="" Background="#000000"
+        Image="assets/boot.png"
+        Animation="assets/boot-frames"
+        AnimationX="180" AnimationY="200" FrameDurationMs="120" />
+~~~
+
+The image is fitted to a **1024 × 768** reference canvas with its proportions
+preserved. Animation frames must all have the same size, must fit on the
+canvas, and can use transparency. The folder is read in filename order, so
+names like `001.png`, `002.png`, and `003.png` give an explicit sequence.
+With no coordinates the animation is centered. It plays once, with a default
+of 100 ms per frame. A project can use up to 60 frames, 10 seconds of playback,
+and 12 MiB of compiled boot media.
+
+Custom media takes precedence over `StarFrom` and `StarTo`. Clear the image
+and animation properties to restore the original star flight when those
+coordinates are present. Press **F5** to preview the boot screen and animation
+in QEMU.
+
+#### Boot animation paths
+
+Use the **XML** tab of `boot.arcticui` to define a `MotionPath`.
+`AnimationImage` picks the moving PNG. If you use an `Animation` folder
+instead, the sprite cycles through its frames while moving along the path.
+
+~~~xml
+<Window Title="" Background="#000000" AnimationImage="assets/star.png">
+    <MotionPath>
+        <Point X="100" Y="350" />
+        <Point X="460" Y="150" DurationMs="800" Easing="EaseIn" />
+        <Point X="730" Y="220" DurationMs="650" Easing="EaseOut" />
+        <Point X="840" Y="220" DurationMs="450" Easing="Linear" />
+    </MotionPath>
+</Window>
+~~~
+
+`X` and `Y` are the top-left corner of the sprite on the **1024 × 768**
+boot canvas. `DurationMs` belongs to the segment ending at that point.
+The first point has coordinates only. The sprite must fit inside the canvas
+at every point. Repeat the same coordinates with a positive duration to pause.
+The entire motion path can last up to 10 seconds.
+
+| Easing | Motion |
+| --- | --- |
+| `Linear` | Constant speed. This is the default. |
+| `EaseIn` | Starts slowly and accelerates. |
+| `EaseOut` | Starts quickly and slows down. |
+| `EaseInOut` | Starts slowly, accelerates in the middle, and slows toward the end. |
+
+#### Custom colors and freestanding UI events
+
+The designer's **Lastnosti** panel writes the same attributes that can be
+edited by hand. Controls support their own foreground and background colors.
+The desktop's wallpaper, taskbar, Start menu, and buttons can each have
+their own colors. A desktop button can name a function with `Click`.
+
+| Layout | Additional attributes |
+| --- | --- |
+| `boot.arcticui` | `Accent` sets the star or indicator color. `OnShown` runs after top-level ArcticC code while the splash is visible. `OnReady` runs before the desktop appears. |
+| `desktop.arcticui` | `Click` can be set on Start, Settings, or custom buttons in the wallpaper, taskbar, or Start menu. |
+| `layout.arcticui` with `<Form>` | `TitleBarBackground`, `TitleBarForeground`, `ControlBackground`, `ControlForeground`, and `CloseBackground` set the chrome colors. `OnMinimize`, `OnMaximize`, `OnRestore`, and `OnClose` name functions for those actions. |
+
+Freestanding system events call zero-argument functions in `main.arcticc`.
+Returning `false` cancels a default desktop or form action. The boot hooks
+run their code without cancelling the boot transition. A form's ordinary
+content buttons still use the existing text or counter handler signature.
+
+~~~xml
+<Form Title="Nastavitve" Width="560" Height="320"
+      TitleBarBackground="#293A58" CloseBackground="#75253E"
+      OnClose="PredZapiranjem">
+    <TextBlock Text="Nastavitve zaslona" />
+</Form>
+~~~
+
+~~~arcticc
+func PredZapiranjem() {
+    izpisi("Zapiram Nastavitve.\n");
+    return true;
+}
+~~~
+
+#### Freestanding display library
+
+Import `std:display` in a freestanding visual program compiled with
+`--layout`. In automatic mode, which is enabled by default, the guest starts
+from the preferred EDID mode. When launched with **F5**, it also follows
+changes to the QEMU window or fullscreen display.
+
+~~~arcticc
+import "std:display" as display;
+
+if (display.available()) {
+    display.setLimits(1920, 1200);
+    izpisi(display.width());
+    izpisi(" x ");
+    izpisi(display.height());
+    izpisi("\n");
+}
+~~~
+
+| Function | Behavior |
+| --- | --- |
+| `display.available()` | Reports whether the guest has an active framebuffer. |
+| `display.width()`, `display.height()` | Return the active framebuffer dimensions in pixels, or `0` when unavailable. |
+| `display.isAutomatic()` | Reports whether automatic resizing is enabled. |
+| `display.setAutomatic(enabled)` | Pass `false` to hold the current size or `true` to resume the last automatic request, subject to the configured limits. |
+| `display.setMode(width, height)` | Selects a fixed size and disables automatic resizing. |
+| `display.setLimits(maxWidth, maxHeight)` | Caps automatic resizing. The active automatic mode can shrink immediately. A fixed mode keeps its requested size. |
+
+Setters return a Boolean that indicates whether the request succeeded. The
+native VGA mode accepts integer widths from 1024 to 2560 in multiples of eight
+and integer heights from 768 to 1600, subject to available video memory. Limits
+accept integer bounds in the same ranges. Automatic mode fits proportionally
+within those bounds and aligns the width to eight pixels. The browser pixel
+preview uses the fixed 1024 × 768 mode.
+In hosted programs, `available()` returns `false`, the dimensions return
+`0`, and the setters return `false`.
 
 ### REPL commands
 

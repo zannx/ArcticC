@@ -1,0 +1,18 @@
+° The freestanding compiler binds these functions to the kernel and PC RTC.
+  Hosted programs have no ArcticC guest and return null. °
+
+export func uptimeTicks() {
+    return null;
+}
+
+export func memoryAvailable() {
+    return null;
+}
+
+export func localDate() {
+    return null;
+}
+
+export func localTime() {
+    return null;
+}

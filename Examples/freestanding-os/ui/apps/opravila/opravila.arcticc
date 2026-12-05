@@ -1,0 +1,17 @@
+import "std:system" as opravilaSistem;
+
+func PrikaziOpravila(vnos) {
+    return opravilaSistem.backgroundTasks();
+}
+
+func PodrobnostiOpravila(pid) {
+    return opravilaSistem.taskInfo(pid);
+}
+
+func UstaviOpravilo(pid) {
+    if (opravilaSistem.stopTask(pid)) {
+        return "Proces je ustavljen.";
+    }
+
+    return "Vpiši PID aktivnega procesa v ozadju.";
+}

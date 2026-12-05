@@ -1,0 +1,12 @@
+<Form Title="Upravljanje datotek" Width="750" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBlock Text="Za premik izberi vir in nato vpiši celotno ciljno pot." FontSize="16" />
+        <TextBox Name="input" Label="Pot" Placeholder="/uporabniki/uporabnik/dokumenti" FontSize="16" Background="#FFFFFF" />
+        <Button Text="Odpri datoteko" Image="icons/action-open.png" Click="OdpriDatoteko" Width="288" FontSize="16" Background="#2D6482" />
+        <Button Text="Ustvari mapo" Image="icons/folder-add.png" Click="UstvariMapo" Width="288" FontSize="16" Background="#775833" />
+        <Button Text="Izberi datoteko za premik" Image="icons/action-select.png" Click="IzberiDatoteko" Width="368" FontSize="16" Background="#534A80" />
+        <Button Text="Premakni na ciljno pot" Image="icons/action-move.png" Click="PremakniDatoteko" Width="344" FontSize="16" Background="#214F41" />
+        <Button Text="Naslednji vnos v mapi" Image="icons/action-next.png" Click="NaslednjaDatoteka" Width="336" FontSize="16" Background="#315971" />
+        <TextBlock Text="{result}" FontSize="16" Height="32" />
+    </StackPanel>
+</Form>

@@ -1,0 +1,22 @@
+<Window Role="Desktop" WallpaperCanvasWidth="1672" WallpaperCanvasHeight="941" WallpaperFit="Cover" Title="ArcticC OS" ContextMenu="true" Background="#0F2433" Foreground="#E5F0F6" FontSize="40">
+    <WallpaperLayer Image="wallpaper/izvirnik-nebo.svg" ZIndex="0" X="0" Y="0" Width="1672" Height="584" />
+    <WallpaperLayer Image="wallpaper/izvirnik-luna.svg" ZIndex="10" X="594" Y="153" Width="259" Height="244" />
+    <WallpaperLayer Image="wallpaper/izvirnik-utrinki.svg" ZIndex="20" X="822" Y="26" Width="574" Height="379" />
+    <WallpaperLayer Image="wallpaper/izvirnik-gore-in-voda.svg" ZIndex="30" X="0" Y="383" Width="1672" Height="558" />
+    <WallpaperLayer Image="wallpaper/izvirnik-led.svg" ZIndex="40" X="376" Y="597" Width="1296" Height="344" />
+    <WallpaperLayer Image="wallpaper/izvirnik-medved.svg" ZIndex="50" X="939" Y="376" Width="260" Height="284" />
+    <WallpaperAnimation Image="wallpaper/komet.svg" X="1360" Y="36" ToX="850" ToY="251" Width="112" Height="48" IntervalSeconds="300" DurationMs="1600" />
+    <StackPanel Role="Taskbar" Height="56" Background="#122437" Foreground="#E3EEF6">
+        <Button Role="Start" Text="Start" Image="icons/start.png" Width="104" Height="38" FontSize="16" Background="#146459" />
+        <Button Text="Datoteke" Image="icons/files.png" Open="apps/datoteke/datoteke.arcticui" Width="44" Height="38" FontSize="16" Background="#1B354C" CornerRadius="8" />
+        <Button Text="Beležka" Image="icons/note.png" Open="apps/belezka/belezka.arcticui" Width="44" Height="38" FontSize="16" Background="#1B354C" CornerRadius="8" />
+        <Button Text="Terminal" Image="icons/terminal.png" Open="layout.arcticui" Width="44" Height="38" FontSize="16" Background="#1B354C" CornerRadius="8" />
+        <Button Text="Nadzorna plošča" Image="icons/settings.png" Open="nadzorna-plosca.arcticui" Width="44" Height="38" FontSize="16" Background="#1B354C" CornerRadius="8" />
+        <Clock Align="Right" Format="HH:mm" DateFormat="dd.MM.yyyy" FontSize="16">
+            <Calendar Background="#172C42" Foreground="#E3EEF6" Accent="#279488" />
+        </Clock>
+    </StackPanel>
+    <StackPanel Role="StartMenu" Width="328" Background="#183447" Foreground="#E3EEF6">
+        <Button Text="Nadzorna plošča" Image="icons/settings.png" Open="nadzorna-plosca.arcticui" Width="288" Height="36" FontSize="16" Background="#245267" CornerRadius="8" />
+    </StackPanel>
+</Window>

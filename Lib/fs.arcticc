@@ -13,3 +13,23 @@ func writeText(path, text) {
     error = __fs_writeText(path, text);
     return WriteResult(error == null, error);
 }
+
+func isFile(path) {
+    return __stdlib("fs.isFile", [path]);
+}
+
+func isDirectory(path) {
+    return __stdlib("fs.isDirectory", [path]);
+}
+
+func makeDirectory(path) {
+    return __stdlib("fs.makeDirectory", [path]);
+}
+
+func entries(path) {
+    return __stdlib("fs.entries", [path]);
+}
+
+func currentDirectory() {
+    return __stdlib("fs.currentDirectory", []);
+}

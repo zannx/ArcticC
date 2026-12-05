@@ -1,0 +1,5 @@
+import "std:process" as proces;
+
+izpisi("Živjo iz ArcticC! PID = ");
+izpisi(proces.pid());
+izpisi("\n");

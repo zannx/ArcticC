@@ -1,0 +1,15 @@
+export func sha256(text) {
+    return __stdlib("crypto.sha256", [text]);
+}
+
+export func randomHex(byteCount) {
+    return __stdlib("crypto.randomHex", [byteCount]);
+}
+
+export func encrypt(keyHex, plaintext) {
+    return __stdlib("crypto.encrypt", [keyHex, plaintext]);
+}
+
+export func decrypt(keyHex, sealedHex) {
+    return __stdlib("crypto.decrypt", [keyHex, sealedHex]);
+}

@@ -1,0 +1,12 @@
+import "std:fs" as belezkaFs;
+
+func ShraniBelezko(vnos, pot, zavihek) {
+    if (pot == "") {
+        return false;
+    }
+    return belezkaFs.writeText(pot, vnos);
+}
+
+func PokaziBelezko(vnos, pot, zavihek) {
+    return belezkaFs.readText(pot);
+}

@@ -1,0 +1,4 @@
+<Window Title="ArcticC" Width="344" FontSize="48" Background="#000000" Foreground="#FFFFFF"
+        StarFrom="416,411" StarTo="706,249">
+    <TextBlock Text="Nalaganje sistema" FontSize="16" Foreground="#FFFFFF" />
+</Window>

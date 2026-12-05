@@ -1,0 +1,11 @@
+<Window Role="Desktop" Title="ArcticC" Background="#000000" Foreground="#FFFFFF" FontSize="32">
+    <StackPanel Role="Taskbar" Height="56" Background="#122437" Foreground="#E3EEF6">
+        <Button Role="Start" Text="Start" Width="104" Height="38" FontSize="16" Background="#146459" Foreground="#FFFFFF" />
+        <Clock Align="Right" Format="HH:mm" DateFormat="dd.MM.yyyy" FontSize="16" Foreground="#E3EEF6">
+            <Calendar Width="324" Height="260" FontSize="16" Background="#172C42" Foreground="#E3EEF6" Accent="#279488" />
+        </Clock>
+    </StackPanel>
+    <StackPanel Role="StartMenu" Width="288" Background="#183447" Foreground="#E3EEF6">
+        <Button Role="Settings" Text="Nastavitve" Width="248" Height="44" FontSize="16" Background="#245267" Foreground="#FFFFFF" />
+    </StackPanel>
+</Window>

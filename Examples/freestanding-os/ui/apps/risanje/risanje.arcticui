@@ -1,0 +1,16 @@
+<Form Title="Risanje" Width="650" FontSize="16" Background="#122437" Foreground="#E5F0F6">
+    <PixelCanvas Width="480" Height="336" />
+    <StackPanel Orientation="Horizontal" Background="#172C42">
+        <Button Text="Modra" Image="icons/action-color.png" Click="RisanjeModra" Width="76" Height="28" Background="#233D57" />
+        <Button Text="Rdeča" Image="icons/action-color.png" Click="RisanjeRdeca" Width="76" Height="28" Background="#CA3D49" />
+        <Button Text="Zelena" Image="icons/action-color.png" Click="RisanjeZelena" Width="76" Height="28" Background="#179585" />
+        <Button Text="Radira" Image="icons/action-erase.png" Click="RisanjeBela" Width="76" Height="28" Background="#415A69" />
+    </StackPanel>
+    <TextBox Name="input" Label="Pot do risbe" Placeholder="/risba.ppm" Height="34" Background="#FFFFFF" />
+    <StackPanel Orientation="Horizontal" Background="#172C42">
+        <Button Text="Odpri" Image="icons/action-open.png" Click="RisanjeOdpri" Width="76" Height="32" Background="#305A74" />
+        <Button Text="Shrani" Image="icons/action-save.png" Click="RisanjeShrani" Width="76" Height="32" Background="#246B71" />
+        <Button Text="Počisti" Image="icons/action-reset.png" Click="RisanjePocisti" Width="76" Height="32" Background="#875337" />
+    </StackPanel>
+    <TextBlock Text="{result}" Height="26" />
+</Form>

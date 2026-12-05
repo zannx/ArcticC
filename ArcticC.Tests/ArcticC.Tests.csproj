@@ -13,6 +13,8 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <ProjectReference Include="../ArcticC/ArcticC.csproj" />
     <None Include="../Examples/*.arcticc" Link="Examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Examples/freestanding-visual-counter/*" Link="Examples/freestanding-visual-counter/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Examples/freestanding-visual-input/*" Link="Examples/freestanding-visual-input/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

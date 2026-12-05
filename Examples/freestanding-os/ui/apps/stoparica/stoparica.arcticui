@@ -1,0 +1,12 @@
+<Form Title="Štoparica" Width="660" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBlock Text="Stotinke sekunde: {counter}" FontSize="24" Height="34" />
+        <TextBlock Text="Med merjenjem klikni Osveži za trenutni čas." FontSize="16" />
+        <StackPanel Orientation="Horizontal" Background="#172C42">
+            <Button Width="76" Text="Začni" Image="icons/action-start.png" Click="StoparicaZacni" FontSize="16" Background="#146459" />
+            <Button Width="76" Text="Ustavi" Image="icons/action-stop.png" Click="StoparicaUstavi" FontSize="16" Background="#775833" />
+            <Button Width="76" Text="Osveži" Image="icons/action-refresh.png" Click="StoparicaIzmeri" FontSize="16" Background="#245267" />
+            <Button Width="76" Text="Ponastavi" Image="icons/action-reset.png" Click="StoparicaPocisti" FontSize="16" Background="#534A80" />
+        </StackPanel>
+    </StackPanel>
+</Form>

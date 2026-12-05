@@ -1,0 +1,11 @@
+<Form Title="Upravitelj opravil" Width="870" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBox Name="input" Label="PID procesa v ozadju" FontSize="16" Background="#FFFFFF" />
+        <StackPanel Orientation="Horizontal" Background="#172C42">
+            <Button Text="Osveži seznam" Image="icons/action-refresh.png" Click="PrikaziOpravila" Width="76" FontSize="16" Background="#246B71" />
+            <Button Text="Podrobnosti PID-a" Image="icons/action-info.png" Click="PodrobnostiOpravila" Width="76" FontSize="16" Background="#40568A" />
+            <Button Text="Ustavi proces" Image="icons/action-stop.png" Click="UstaviOpravilo" Width="76" FontSize="16" Background="#873B4D" />
+        </StackPanel>
+        <TextBlock Text="{result}" FontSize="12" Height="32" />
+    </StackPanel>
+</Form>

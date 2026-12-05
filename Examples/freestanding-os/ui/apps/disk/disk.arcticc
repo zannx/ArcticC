@@ -1,0 +1,13 @@
+import "std:system" as diskSistem;
+
+func StanjeDiska(vnos) {
+    return diskSistem.diskInfo();
+}
+
+func OznakaDiska(vnos) {
+    return diskSistem.diskLabel();
+}
+
+func PreveriDisk(vnos) {
+    return diskSistem.diskCheck();
+}

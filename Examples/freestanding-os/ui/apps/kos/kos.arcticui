@@ -1,0 +1,12 @@
+<Form Title="Koš" Width="860" FontSize="24" Background="#122437" Foreground="#E5F0F6">
+    <StackPanel Background="#172C42">
+        <TextBox Name="input" Label="Izvirna pot" Placeholder="/belezka.txt" FontSize="16" Background="#FFFFFF" />
+        <StackPanel Orientation="Horizontal" Background="#172C42">
+            <Button Text="Premakni v koš" Image="icons/trash.png" Click="KosPremakni" Width="76" FontSize="16" Background="#775833" />
+            <Button Text="Naslednji v košu" Image="icons/action-next.png" Click="KosNaslednji" Width="76" FontSize="16" Background="#245267" />
+            <Button Text="Obnovi datoteko" Image="icons/action-restore.png" Click="KosObnovi" Width="76" FontSize="16" Background="#146459" />
+        </StackPanel>
+        <TextBlock Text="Za obnovitev izberi datoteko ali vpiši njeno izvirno pot." FontSize="16" />
+        <TextBlock Text="{result}" FontSize="16" Height="32" />
+    </StackPanel>
+</Form>

@@ -112,6 +112,31 @@ public sealed class ProjectToolsTests
     }
 
     [Fact]
+    public void FormattingPreservesSlovenianOptInAndImportsKeepTheirOwnKeywordMode()
+    {
+        using var scratch = new ProjectDirectory();
+        scratch.Write("plain.arcticc", "če = 40; func vrednost() { return če; }");
+        scratch.Write("sl.arcticc", "#jezik sl\nfunc vrednost() { vrni 2; }");
+        string file = scratch.Write("main.arcticc", """
+            #jezik sl
+            uvozi "./plain.arcticc" kot navadno;
+            import "./sl.arcticc" as slovensko;
+            če(ne neres){izpisi(navadno.vrednost()+slovensko.vrednost());}
+            """);
+        var before = Run("run", file);
+        Assert.Equal((0, "42", ""), before);
+
+        var formatted = Run("fmt", file);
+        Assert.Equal(0, formatted.Code);
+        Assert.Empty(formatted.Error);
+        string text = File.ReadAllText(file).ReplaceLineEndings("\n");
+        Assert.StartsWith("#jezik sl\n", text);
+        Assert.Contains("če (ne neres) {", text);
+        Assert.Equal(before, Run("run", file));
+        Assert.Equal(0, Run("fmt", "--check", file).Code);
+    }
+
+    [Fact]
     public void FormatRejectsInvalidSourceWithoutRewritingIt()
     {
         using var scratch = new ProjectDirectory();

@@ -1,0 +1,73 @@
+import "./izracuni.arcticc" as racunalo;
+
+func Racun0(zapis) {
+    return racunalo.stevka(zapis, 0);
+}
+
+func Racun1(zapis) {
+    return racunalo.stevka(zapis, 1);
+}
+
+func Racun2(zapis) {
+    return racunalo.stevka(zapis, 2);
+}
+
+func Racun3(zapis) {
+    return racunalo.stevka(zapis, 3);
+}
+
+func Racun4(zapis) {
+    return racunalo.stevka(zapis, 4);
+}
+
+func Racun5(zapis) {
+    return racunalo.stevka(zapis, 5);
+}
+
+func Racun6(zapis) {
+    return racunalo.stevka(zapis, 6);
+}
+
+func Racun7(zapis) {
+    return racunalo.stevka(zapis, 7);
+}
+
+func Racun8(zapis) {
+    return racunalo.stevka(zapis, 8);
+}
+
+func Racun9(zapis) {
+    return racunalo.stevka(zapis, 9);
+}
+
+func RacunSestej(zapis) {
+    return racunalo.izberi(zapis, 1);
+}
+
+func RacunOdstej(zapis) {
+    return racunalo.izberi(zapis, 2);
+}
+
+func RacunZmnozi(zapis) {
+    return racunalo.izberi(zapis, 3);
+}
+
+func RacunDeli(zapis) {
+    return racunalo.izberi(zapis, 4);
+}
+
+func RacunRezultat(zapis) {
+    return racunalo.rezultat(zapis);
+}
+
+func RacunPocisti(zapis) {
+    return racunalo.pocisti();
+}
+
+func RacunPredznak(zapis) {
+    return racunalo.predznak(zapis);
+}
+
+func RacunIzbrisi(zapis) {
+    return racunalo.izbrisi(zapis);
+}

@@ -1,0 +1,7 @@
+export func require(condition, message) {
+    return __stdlib("test.require", [condition, message]);
+}
+
+export func equal(actual, expected) {
+    return __stdlib("test.require", [actual == expected, "Expected " + expected + ", got " + actual]);
+}

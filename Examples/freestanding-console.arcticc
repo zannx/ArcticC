@@ -1,0 +1,71 @@
+func preberiUkaz() {
+    prvi = '\0';
+    drugi = '\0';
+    tretji = '\0';
+    cetrti = '\0';
+    dolzina = 0;
+    znak = preberiZnak();
+    if (znak == null) { return -1; }
+
+    while (znak != '\n') {
+        izpisi(znak);
+        if (dolzina == 0) { prvi = znak; }
+        else if (dolzina == 1) { drugi = znak; }
+        else if (dolzina == 2) { tretji = znak; }
+        else if (dolzina == 3) { cetrti = znak; }
+        if (dolzina < 5) { dolzina = dolzina + 1; }
+        znak = preberiZnak();
+    }
+    izpisi("\n");
+
+    if (dolzina == 3 and prvi == 'm' and drugi == 'e' and tretji == 'm') { return 4; }
+    if (dolzina == 4) {
+        if (prvi == 'p' and drugi == 'i' and tretji == 'n' and cetrti == 'g') { return 1; }
+        if (prvi == 'h' and drugi == 'e' and tretji == 'l' and cetrti == 'p') { return 2; }
+        if (prvi == 'q' and drugi == 'u' and tretji == 'i' and cetrti == 't') { return 3; }
+        if (prvi == 'a' and drugi == 'l' and tretji == 'o' and cetrti == 'k') { return 5; }
+        if (prvi == 't' and drugi == 'i' and tretji == 'c' and cetrti == 'k') { return 6; }
+    }
+    return 0;
+}
+
+func prikaziDodelitev() {
+    naslov = dodeliPomnilnik(4096);
+    if (naslov == null) {
+        izpisi("Ni dovolj prostega pomnilnika.\n");
+        return;
+    }
+    izpisi("Dodeljeno: ");
+    izpisi(naslov);
+    izpisi(" (4096 B)\n");
+}
+
+izpisi("ArcticC jedro\n");
+izpisi("Vpisi help za seznam ukazov.\n");
+utripi();
+deluje = true;
+while (deluje) {
+    izpisi("arcticc> ");
+    ukaz = preberiUkaz();
+    if (ukaz == 1) {
+        izpisi("pong\n");
+    } else if (ukaz == 2) {
+        izpisi("Ukazi: help, ping, mem, alok, tick, quit\n");
+    } else if (ukaz == 3) {
+        izpisi("Konec.\n");
+        deluje = false;
+    } else if (ukaz == 4) {
+        izpisiPomnilnik();
+    } else if (ukaz == 5) {
+        prikaziDodelitev();
+    } else if (ukaz == 6) {
+        izpisi("Utripi: ");
+        izpisi(utripi());
+        izpisi("\n");
+    } else if (ukaz == -1) {
+        izpisi("Serijska konzola ni na voljo.\n");
+        deluje = false;
+    } else {
+        izpisi("Neznan ukaz.\n");
+    }
+}

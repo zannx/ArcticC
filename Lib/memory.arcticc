@@ -1,0 +1,30 @@
+° The freestanding compiler binds these operations to checked guest buffers.
+  Hosted programs have no ArcticC guest buffer arena. °
+
+export func allocate(bytes) {
+    return null;
+}
+
+export func available() {
+    return 0;
+}
+
+export func length(buffer) {
+    return null;
+}
+
+export func readByte(buffer, offset) {
+    return null;
+}
+
+export func writeByte(buffer, offset, value) {
+    return false;
+}
+
+export func copy(destination, destinationOffset, source, sourceOffset, count) {
+    return false;
+}
+
+export func release(buffer) {
+    return false;
+}

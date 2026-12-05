@@ -6,7 +6,7 @@ namespace ArcticC.Tests;
 public sealed class ConsoleInputTests
 {
     [Fact]
-    public void PreberiFlushesBeforeEachReadAndHandlesAllLineEndingsAndEof()
+    public void ReadLineAndPreberiFlushBeforeEachReadAndShareTheInputThroughEof()
     {
         using var output = new FlushTrackingWriter();
         using var input = new FlushObservingReader("one\r\ntwo\n\rthree\r", output);
@@ -14,11 +14,11 @@ public sealed class ConsoleInputTests
 
         interpreter.Execute(Parse("""
             izpisi("prompt> ");
-            first = preberi();
+            first = readLine();
             second = preberi();
             blank = preberi();
-            third = preberi();
-            eof = preberi();
+            third = readLine();
+            eof = readLine();
             izpisi(first + "|" + second + "|" + blank + "|" + third + "|" + (eof == null));
             """));
 
@@ -29,14 +29,16 @@ public sealed class ConsoleInputTests
         Assert.Equal(5, input.FlushCounts.Distinct().Count());
     }
 
-    [Fact]
-    public void PreberiRequiresZeroArguments()
+    [Theory]
+    [InlineData("preberi")]
+    [InlineData("readLine")]
+    public void ConsoleInputAliasesRequireZeroArguments(string name)
     {
         using var output = new StringWriter();
         var interpreter = new Interpreter(output, new StringReader("unused\n"));
 
         LanguageException error = Assert.Throws<LanguageException>(
-            () => interpreter.Execute(Parse("preberi(1);")));
+            () => interpreter.Execute(Parse($"{name}(1);")));
 
         Assert.Contains("expects 0 argument", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(new SourceSpan(1, 1), error.Span);

@@ -24,6 +24,7 @@
 
 #define AC_MAX_CALL_DEPTH 256
 #define AC_NUMBER_DIGITS 18
+#define AC_NO_VARIABLE_SLOT SIZE_MAX
 
 typedef struct AcScope AcScope;
 typedef struct AcArray AcArray;
@@ -68,9 +69,11 @@ typedef struct {
 
 typedef struct {
     AcValueKind kind;
+    int is_integer; /* Selects the payload for AC_VALUE_NUMBER. */
     AcAllocation *allocation;
     union {
         long double number;
+        int32_t integer;
         int boolean;
         AcText text;
         AcArray *array;
@@ -137,6 +140,7 @@ typedef enum {
     AC_CALL_STRING_PARSE_NUMBER,
     AC_CALL_FS_READ,
     AC_CALL_FS_WRITE,
+    AC_CALL_STANDARD_LIBRARY,
     AC_CALL_TYPE
 } AcCallableKind;
 
@@ -157,9 +161,11 @@ struct AcFunction {
     const char *name;
     const char *const *parameters;
     size_t parameter_count;
+    size_t variable_count;
     AcBlock body;
     AcScope *closure;
     AcSpan span;
+    int is_exported;
 };
 
 struct AcType {
@@ -167,6 +173,7 @@ struct AcType {
     const char *const *fields;
     size_t field_count;
     AcSpan span;
+    int is_exported;
 };
 
 struct AcArray {
@@ -185,7 +192,6 @@ struct AcScope {
     AcScope *parent;
     AcVariable *variables;
     size_t variable_count;
-    size_t variable_capacity;
     AcFunction *functions;
     size_t function_count;
     size_t function_capacity;
@@ -198,6 +204,7 @@ struct AcModule {
     const char *key;
     AcScope scope;
     int state;
+    int has_explicit_exports;
 };
 
 static AcModule **ac_modules;
@@ -215,6 +222,7 @@ static void ac_runtime_cleanup(void);
 static void ac_scope_dispose(AcScope *scope);
 static AcValue ac_fs_read(AcValue path, AcSpan span);
 static AcValue ac_fs_write(AcValue path, AcValue content, AcSpan span);
+static AcValue ac_stdlib(AcValue operation, AcValue arguments, AcSpan span);
 static void *ac_heap_allocate(size_t size, AcHeapKind kind, AcSpan span);
 static AcAllocation *ac_heap_owner(void *payload);
 static void ac_heap_account_resize(void *owner, size_t old_bytes, size_t new_bytes, AcSpan span);
@@ -244,12 +252,31 @@ static AcValue ac_null(void)
     return value;
 }
 
-static AcValue ac_num(long double number)
+static inline AcValue ac_int(int32_t integer)
 {
     AcValue value = ac_null();
     value.kind = AC_VALUE_NUMBER;
+    value.is_integer = 1;
+    value.as.integer = integer;
+    return value;
+}
+
+static AcValue ac_num(long double number)
+{
+    AcValue value = ac_null();
+    if (number >= (long double)INT32_MIN && number <= (long double)INT32_MAX) {
+        int32_t integer = (int32_t)number;
+        if ((long double)integer == number && (integer != 0 || !signbit(number)))
+            return ac_int(integer);
+    }
+    value.kind = AC_VALUE_NUMBER;
     value.as.number = number;
     return value;
+}
+
+static inline long double ac_number_value(const AcValue *value)
+{
+    return value->is_integer ? (long double)value->as.integer : value->as.number;
 }
 
 static AcValue ac_bool(int boolean)
@@ -357,7 +384,7 @@ static _Noreturn void ac_fail(AcSpan span, const char *format, ...)
     exit(EXIT_FAILURE);
 }
 
-static void ac_write_stdout(const char *bytes, size_t length)
+static void ac_write_stream(FILE *stream, const char *bytes, size_t length)
 {
     if (length == 0)
         return;
@@ -366,7 +393,7 @@ static void ac_write_stdout(const char *bytes, size_t length)
 
 #ifdef _WIN32
     {
-        HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+        HANDLE output = GetStdHandle(stream == stderr ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
         DWORD mode;
         if (output != NULL && output != INVALID_HANDLE_VALUE && GetConsoleMode(output, &mode)) {
             int wide_length;
@@ -401,7 +428,7 @@ static void ac_write_stdout(const char *bytes, size_t length)
                 DWORD written = 0;
                 if (!WriteConsoleW(output, wide + offset, chunk, &written, NULL) || written == 0) {
                     free(wide);
-                    ac_fail(ac_runtime_span(), "Could not write to standard output.");
+                    ac_fail(ac_runtime_span(), "Could not write to the console.");
                 }
                 offset += written;
             }
@@ -412,8 +439,13 @@ static void ac_write_stdout(const char *bytes, size_t length)
     }
 #endif
 
-    if (fwrite(bytes, 1, length, stdout) != length)
-        ac_fail(ac_runtime_span(), "Could not write to standard output.");
+    if (fwrite(bytes, 1, length, stream) != length)
+        ac_fail(ac_runtime_span(), "Could not write to the output stream.");
+}
+
+static void ac_write_stdout(const char *bytes, size_t length)
+{
+    ac_write_stream(stdout, bytes, length);
 }
 
 static size_t ac_format_number(long double number, char *buffer, size_t capacity, AcSpan span)
@@ -441,7 +473,7 @@ static size_t ac_display_length(AcValue value, AcSpan span)
     case AC_VALUE_BOOL:
         return value.as.boolean ? 4 : 5;
     case AC_VALUE_NUMBER:
-        return ac_format_number(value.as.number, buffer, sizeof(buffer), span);
+        return ac_format_number(ac_number_value(&value), buffer, sizeof(buffer), span);
     case AC_VALUE_TEXT:
         return value.as.text.length;
     case AC_VALUE_ARRAY:
@@ -477,7 +509,7 @@ static size_t ac_append_display(char *destination, AcValue value, AcSpan span)
         length = value.as.boolean ? 4 : 5;
         break;
     case AC_VALUE_NUMBER:
-        length = ac_format_number(value.as.number, buffer, sizeof(buffer), span);
+        length = ac_format_number(ac_number_value(&value), buffer, sizeof(buffer), span);
         bytes = buffer;
         break;
     case AC_VALUE_TEXT:
@@ -557,7 +589,7 @@ static void ac_print_value(AcValue value)
             ac_write_stdout("false", 5);
         return;
     case AC_VALUE_NUMBER:
-        length = ac_format_number(value.as.number, buffer, sizeof(buffer), ac_runtime_span());
+        length = ac_format_number(ac_number_value(&value), buffer, sizeof(buffer), ac_runtime_span());
         ac_write_stdout(buffer, length);
         return;
     case AC_VALUE_TEXT:
@@ -587,10 +619,18 @@ static void ac_print_value(AcValue value)
     }
 }
 
-static void ac_scope_init(AcScope *scope, AcScope *parent)
+static void ac_scope_init(AcScope *scope, AcScope *parent, size_t variable_count, AcSpan span)
 {
     memset(scope, 0, sizeof(*scope));
     scope->parent = parent;
+    if (variable_count == 0)
+        return;
+    if (variable_count > SIZE_MAX / sizeof(*scope->variables))
+        ac_fail(span, "Runtime storage is too large.");
+    scope->variables = (AcVariable *)calloc(variable_count, sizeof(*scope->variables));
+    if (scope->variables == NULL)
+        ac_fail(span, "Out of memory.");
+    scope->variable_count = variable_count;
 }
 
 static void ac_scope_dispose(AcScope *scope)
@@ -603,7 +643,6 @@ static void ac_scope_dispose(AcScope *scope)
     scope->types = NULL;
     scope->variable_count = 0;
     scope->function_count = 0;
-    scope->variable_capacity = 0;
     scope->function_capacity = 0;
     scope->type_count = 0;
     scope->type_capacity = 0;
@@ -891,79 +930,80 @@ static AcValue ac_read_line(AcSpan span)
     return ac_read_byte_line(span);
 }
 
-static AcScope *ac_find_variable_scope(AcScope *scope, const char *name)
-{
-    AcScope *current;
-    size_t index;
-
-    for (current = scope; current != NULL; current = current->parent) {
-        for (index = 0; index < current->variable_count; index++) {
-            if (strcmp(current->variables[index].name, name) == 0)
-                return current;
-        }
-    }
-    return NULL;
-}
-
 static AcVariable *ac_find_local_variable(AcScope *scope, const char *name)
 {
     size_t index;
     for (index = 0; index < scope->variable_count; index++) {
-        if (strcmp(scope->variables[index].name, name) == 0)
-            return &scope->variables[index];
+        AcVariable *variable = &scope->variables[index];
+        if (variable->name != NULL &&
+            (variable->name == name || strcmp(variable->name, name) == 0))
+            return variable;
     }
     return NULL;
 }
 
-static void ac_bind_local(AcScope *scope, const char *name, AcValue value, AcSpan span)
+static AcVariable *ac_find_variable(AcScope *scope, const char *name)
 {
-    if (ac_find_local_variable(scope, name) != NULL)
-        ac_fail(span, "Parameter '%s' is already bound.", name);
-    if (scope->variable_count == SIZE_MAX)
-        ac_fail(span, "Runtime storage is too large.");
+    AcScope *current;
 
-    ac_reserve(
-        (void **)&scope->variables,
-        &scope->variable_capacity,
-        scope->variable_count + 1,
-        sizeof(*scope->variables),
-        span);
-    scope->variables[scope->variable_count].name = name;
-    scope->variables[scope->variable_count].value = value;
-    scope->variable_count++;
+    for (current = scope; current != NULL; current = current->parent) {
+        AcVariable *variable = ac_find_local_variable(current, name);
+        if (variable != NULL)
+            return variable;
+    }
+    return NULL;
 }
 
-static AcValue ac_get(AcScope *scope, const char *name, AcSpan span)
+static void ac_bind_local(AcScope *scope, size_t slot, const char *name, AcValue value, AcSpan span)
 {
-    AcScope *owner;
+    AcVariable *variable;
+
+    if (slot >= scope->variable_count)
+        ac_fail(span, "Invalid variable slot.");
+    variable = &scope->variables[slot];
+    if (variable->name != NULL)
+        ac_fail(span, "Parameter '%s' is already bound.", name);
+    variable->name = name;
+    variable->value = value;
+}
+
+static inline AcValue ac_get(AcScope *scope, size_t slot, const char *name, AcSpan span)
+{
     AcVariable *variable;
 
     if (scope == NULL || name == NULL)
         ac_fail(span, "Invalid variable lookup.");
 
-    owner = ac_find_variable_scope(scope, name);
-    if (owner == NULL)
+    if (slot < scope->variable_count && scope->variables[slot].name != NULL)
+        return scope->variables[slot].value;
+
+    // A reserved slot does not shadow a parent until it is actually bound.
+    variable = ac_find_variable(scope->parent, name);
+    if (variable == NULL)
         ac_fail(span, "Unknown variable '%s'.", name);
 
-    variable = ac_find_local_variable(owner, name);
     return variable->value;
 }
 
-static void ac_assign(AcScope *scope, const char *name, AcValue value, AcSpan span)
+static inline void ac_assign(AcScope *scope, size_t slot, const char *name, AcValue value, AcSpan span)
 {
-    AcScope *owner;
     AcVariable *variable;
 
     if (scope == NULL || name == NULL)
         ac_fail(span, "Invalid variable assignment.");
 
-    owner = ac_find_variable_scope(scope, name);
-    if (owner == NULL) {
-        ac_bind_local(scope, name, value, span);
-        return;
+    if (slot >= scope->variable_count)
+        ac_fail(span, "Invalid variable slot.");
+    variable = &scope->variables[slot];
+    if (variable->name == NULL) {
+        AcVariable *outer = ac_find_variable(scope->parent, name);
+        if (outer != NULL) {
+            outer->value = value;
+            return;
+        }
+        variable->name = name;
     }
 
-    variable = ac_find_local_variable(owner, name);
     variable->value = value;
 }
 
@@ -1018,12 +1058,15 @@ static void ac_define(
     const char *name,
     const char *const *parameters,
     size_t count,
+    size_t variable_count,
+    int is_exported,
     AcBlock body,
     AcSpan span)
 {
     AcFunction *function;
 
-    if (scope == NULL || name == NULL || body == NULL || (count != 0 && parameters == NULL))
+    if (scope == NULL || name == NULL || body == NULL || count > variable_count ||
+        (count != 0 && parameters == NULL))
         ac_fail(span, "Invalid function declaration.");
     if (strcmp(name, "izpisi") == 0 || ac_find_local_function(scope, name) != NULL ||
         ac_find_local_type(scope, name) != NULL)
@@ -1041,9 +1084,11 @@ static void ac_define(
     function->name = name;
     function->parameters = parameters;
     function->parameter_count = count;
+    function->variable_count = variable_count;
     function->body = body;
     function->closure = scope;
     function->span = span;
+    function->is_exported = is_exported;
 }
 
 static void ac_define_type(
@@ -1051,6 +1096,7 @@ static void ac_define_type(
     const char *name,
     const char *const *fields,
     size_t count,
+    int is_exported,
     AcSpan span)
 {
     AcType *type;
@@ -1074,6 +1120,7 @@ static void ac_define_type(
     type->fields = fields;
     type->field_count = count;
     type->span = span;
+    type->is_exported = is_exported;
 }
 
 static AcValue ac_array(const AcValue *elements, size_t count, AcSpan span)
@@ -1138,11 +1185,12 @@ static AcValue *ac_index_slot(AcValue target, AcValue index, AcSpan span)
 
     if (target.kind != AC_VALUE_ARRAY || target.as.array == NULL)
         ac_fail(span, "Only arrays, lists, and dictionaries can be indexed.");
-    if (index.kind != AC_VALUE_NUMBER || !isfinite(index.as.number) ||
-        truncl(index.as.number) != index.as.number || index.as.number < 0.0L ||
-        index.as.number > (long double)SIZE_MAX)
+    if (index.kind != AC_VALUE_NUMBER)
         ac_fail(span, "Array index must be a non-negative whole number.");
-    number = index.as.number;
+    number = ac_number_value(&index);
+    if (!isfinite(number) || truncl(number) != number || number < 0.0L ||
+        number > (long double)SIZE_MAX)
+        ac_fail(span, "Array index must be a non-negative whole number.");
     position = (size_t)number;
     if (position >= target.as.array->count)
         ac_fail(span, "Array index %zu is out of range for length %zu.",
@@ -1217,6 +1265,8 @@ static AcValue ac_member_get(AcValue target, const char *name, AcSpan span)
         variable = ac_find_local_variable(&target.as.module->scope, name);
         if (variable == NULL)
             ac_fail(span, "Module has no value member '%s'.", name);
+        if (target.as.module->has_explicit_exports)
+            ac_fail(span, "Module value '%s' is private.", name);
         return variable->value;
     }
     ac_fail(span, "Value has no member '%s'.", name);
@@ -1235,26 +1285,28 @@ static AcModule *ac_find_module(const char *key)
 static void ac_bind_module_alias(
     AcScope *scope,
     const char *alias,
+    size_t slot,
     AcModule *module,
     AcSpan span)
 {
     AcVariable *existing;
 
-    if (scope == NULL || alias == NULL || module == NULL)
-        ac_fail(span, "Invalid module binding.");
-    existing = ac_find_local_variable(scope, alias);
-    if (existing != NULL) {
+    existing = &scope->variables[slot];
+    if (existing->name != NULL) {
         if (existing->value.kind == AC_VALUE_MODULE && existing->value.as.module == module)
             return;
         ac_fail(span, "Name '%s' is already bound to another value.", alias);
     }
-    ac_bind_local(scope, alias, ac_module_value(module), span);
+    ac_bind_local(scope, slot, alias, ac_module_value(module), span);
 }
 
 static void ac_load_module(
     AcScope *scope,
     const char *key,
     const char *alias,
+    size_t alias_slot,
+    size_t variable_count,
+    int has_explicit_exports,
     AcBlock body,
     int call_depth,
     AcSpan span)
@@ -1264,12 +1316,13 @@ static void ac_load_module(
     AcFlow flow;
 
     (void)call_depth;
-    if (scope == NULL || key == NULL || alias == NULL || body == NULL)
+    if (scope == NULL || key == NULL || alias == NULL || body == NULL ||
+        alias_slot >= scope->variable_count)
         ac_fail(span, "Invalid module declaration.");
 
     module = ac_find_module(key);
-    existing = ac_find_local_variable(scope, alias);
-    if (existing != NULL) {
+    existing = &scope->variables[alias_slot];
+    if (existing->name != NULL) {
         if (module != NULL && existing->value.kind == AC_VALUE_MODULE &&
             existing->value.as.module == module)
             return;
@@ -1278,7 +1331,7 @@ static void ac_load_module(
     if (module != NULL) {
         if (module->state == 1)
             ac_fail(span, "Circular module initialization for '%s'.", key);
-        ac_bind_module_alias(scope, alias, module, span);
+        ac_bind_module_alias(scope, alias, alias_slot, module, span);
         return;
     }
 
@@ -1295,8 +1348,9 @@ static void ac_load_module(
         ac_fail(span, "Out of memory while loading a module.");
     module->key = key;
     module->state = 1;
-    ac_scope_init(&module->scope, NULL);
+    module->has_explicit_exports = has_explicit_exports;
     ac_modules[ac_module_count++] = module;
+    ac_scope_init(&module->scope, NULL, variable_count, span);
 
     flow = body(&module->scope, 0);
     if (flow.kind == AC_BREAK)
@@ -1308,10 +1362,10 @@ static void ac_load_module(
     if (flow.kind == AC_RETURN)
         ac_fail(span, "'return' is only valid inside a function.");
     module->state = 2;
-    ac_bind_module_alias(scope, alias, module, span);
+    ac_bind_module_alias(scope, alias, alias_slot, module, span);
 }
 
-static int ac_try_number(AcValue value, long double *result)
+static int ac_try_number(const AcValue *value, long double *result)
 {
     size_t index;
     size_t digits = 0;
@@ -1320,22 +1374,22 @@ static int ac_try_number(AcValue value, long double *result)
     char *end;
     long double parsed;
 
-    if (value.kind == AC_VALUE_NUMBER) {
-        *result = value.as.number;
+    if (value->kind == AC_VALUE_NUMBER) {
+        *result = ac_number_value(value);
         return 1;
     }
-    if (value.kind != AC_VALUE_TEXT || value.as.text.is_char ||
-        value.as.text.bytes == NULL || value.as.text.length == 0)
+    if (value->kind != AC_VALUE_TEXT || value->as.text.is_char ||
+        value->as.text.bytes == NULL || value->as.text.length == 0)
         return 0;
 
     index = 0;
-    if (value.as.text.bytes[index] == '+' || value.as.text.bytes[index] == '-') {
+    if (value->as.text.bytes[index] == '+' || value->as.text.bytes[index] == '-') {
         index++;
-        if (index == value.as.text.length)
+        if (index == value->as.text.length)
             return 0;
     }
-    for (; index < value.as.text.length; index++) {
-        unsigned char character = (unsigned char)value.as.text.bytes[index];
+    for (; index < value->as.text.length; index++) {
+        unsigned char character = (unsigned char)value->as.text.bytes[index];
         if (character >= '0' && character <= '9') {
             digits++;
             continue;
@@ -1346,18 +1400,18 @@ static int ac_try_number(AcValue value, long double *result)
         }
         return 0;
     }
-    if (digits == 0 || value.as.text.length == SIZE_MAX)
+    if (digits == 0 || value->as.text.length == SIZE_MAX)
         return 0;
 
-    text = (char *)malloc(value.as.text.length + 1);
+    text = (char *)malloc(value->as.text.length + 1);
     if (text == NULL)
         ac_fail(ac_runtime_span(), "Out of memory.");
-    memcpy(text, value.as.text.bytes, value.as.text.length);
-    text[value.as.text.length] = '\0';
+    memcpy(text, value->as.text.bytes, value->as.text.length);
+    text[value->as.text.length] = '\0';
     errno = 0;
     end = NULL;
     parsed = strtold(text, &end);
-    if (errno == ERANGE || end != text + value.as.text.length || !isfinite(parsed)) {
+    if (errno == ERANGE || end != text + value->as.text.length || !isfinite(parsed)) {
         free(text);
         return 0;
     }
@@ -1473,14 +1527,14 @@ static AcValue ac_string_parse_number(AcValue value, AcSpan span)
     long double number;
 
     (void)ac_require_string(value, "__string_parseNumber", 1, span);
-    if (!ac_try_number(value, &number))
+    if (!ac_try_number(&value, &number))
         return ac_null();
     if (fabsl(number) > 79228162514264337593543950335.0L)
         return ac_null();
     return ac_num(number);
 }
 
-static long double ac_require_number(AcValue value, const char *operation, AcSpan span)
+static long double ac_require_number(const AcValue *value, const char *operation, AcSpan span)
 {
     long double number;
     if (!ac_try_number(value, &number))
@@ -1504,7 +1558,9 @@ static int ac_equal(AcValue left, AcValue right)
     case AC_VALUE_NULL:
         return 1;
     case AC_VALUE_NUMBER:
-        return left.as.number == right.as.number;
+        if (left.is_integer && right.is_integer)
+            return left.as.integer == right.as.integer;
+        return ac_number_value(&left) == ac_number_value(&right);
     case AC_VALUE_BOOL:
         return (left.as.boolean != 0) == (right.as.boolean != 0);
     case AC_VALUE_TEXT:
@@ -1538,9 +1594,9 @@ static AcValue ac_unary(const char *operation, AcValue operand, AcSpan span)
     if (operation == NULL)
         ac_fail(span, "Invalid unary operator.");
     if (strcmp(operation, "+") == 0)
-        return ac_num(ac_require_number(operand, operation, span));
+        return ac_num(ac_require_number(&operand, operation, span));
     if (strcmp(operation, "-") == 0) {
-        number = -ac_require_number(operand, operation, span);
+        number = -ac_require_number(&operand, operation, span);
         if (!isfinite(number))
             ac_fail(span, "Number is out of range.");
         return ac_num(number);
@@ -1551,59 +1607,136 @@ static AcValue ac_unary(const char *operation, AcValue operand, AcSpan span)
     ac_fail(span, "Unexpected unary operator '%s'.", operation);
 }
 
+typedef enum {
+    AC_BINARY_EQUAL,
+    AC_BINARY_NOT_EQUAL,
+    AC_BINARY_XOR,
+    AC_BINARY_LESS,
+    AC_BINARY_LESS_EQUAL,
+    AC_BINARY_GREATER,
+    AC_BINARY_GREATER_EQUAL,
+    AC_BINARY_ADD,
+    AC_BINARY_SUBTRACT,
+    AC_BINARY_MULTIPLY,
+    AC_BINARY_DIVIDE,
+    AC_BINARY_REMAINDER
+} AcBinaryOperator;
+
+static const char *const ac_binary_spellings[] = {
+    [AC_BINARY_EQUAL] = "==",
+    [AC_BINARY_NOT_EQUAL] = "!=",
+    [AC_BINARY_XOR] = "xor",
+    [AC_BINARY_LESS] = "<",
+    [AC_BINARY_LESS_EQUAL] = "<=",
+    [AC_BINARY_GREATER] = ">",
+    [AC_BINARY_GREATER_EQUAL] = ">=",
+    [AC_BINARY_ADD] = "+",
+    [AC_BINARY_SUBTRACT] = "-",
+    [AC_BINARY_MULTIPLY] = "*",
+    [AC_BINARY_DIVIDE] = "/",
+    [AC_BINARY_REMAINDER] = "%"
+};
+
+static inline AcValue ac_integer_result(int64_t number)
+{
+    if (number >= INT32_MIN && number <= INT32_MAX)
+        return ac_int((int32_t)number);
+    return ac_num((long double)number);
+}
+
 static AcValue ac_binary(
-    const char *operation,
-    AcValue left,
-    AcValue right,
+    AcBinaryOperator operation,
+    const AcValue *left,
+    const AcValue *right,
     AcSpan span)
 {
     long double a;
     long double b;
     long double result;
 
-    if (operation == NULL)
-        ac_fail(span, "Invalid binary operator.");
-    if (strcmp(operation, "==") == 0)
-        return ac_bool(ac_equal(left, right));
-    if (strcmp(operation, "!=") == 0)
-        return ac_bool(!ac_equal(left, right));
-    if (strcmp(operation, "xor") == 0)
+    if (operation == AC_BINARY_EQUAL)
+        return ac_bool(ac_equal(*left, *right));
+    if (operation == AC_BINARY_NOT_EQUAL)
+        return ac_bool(!ac_equal(*left, *right));
+    if (operation == AC_BINARY_XOR)
         return ac_bool(
-            ac_require_boolean(left, operation, span) ^
-            ac_require_boolean(right, operation, span));
-    if (strcmp(operation, "+") == 0 &&
-        ((left.kind == AC_VALUE_TEXT && !left.as.text.is_char) ||
-         (right.kind == AC_VALUE_TEXT && !right.as.text.is_char)))
-        return ac_concat(left, right, span);
+            ac_require_boolean(*left, "xor", span) ^
+            ac_require_boolean(*right, "xor", span));
+    if (operation == AC_BINARY_ADD &&
+        ((left->kind == AC_VALUE_TEXT && !left->as.text.is_char) ||
+         (right->kind == AC_VALUE_TEXT && !right->as.text.is_char)))
+        return ac_concat(*left, *right, span);
 
-    a = ac_require_number(left, operation, span);
-    b = ac_require_number(right, operation, span);
+    if (left->is_integer && right->is_integer) {
+        /* Widen before arithmetic, including INT32_MIN % -1. */
+        int64_t integer_left = left->as.integer;
+        int64_t integer_right = right->as.integer;
+        switch (operation) {
+        case AC_BINARY_LESS:
+            return ac_bool(integer_left < integer_right);
+        case AC_BINARY_LESS_EQUAL:
+            return ac_bool(integer_left <= integer_right);
+        case AC_BINARY_GREATER:
+            return ac_bool(integer_left > integer_right);
+        case AC_BINARY_GREATER_EQUAL:
+            return ac_bool(integer_left >= integer_right);
+        case AC_BINARY_ADD:
+            return ac_integer_result(integer_left + integer_right);
+        case AC_BINARY_SUBTRACT:
+            return ac_integer_result(integer_left - integer_right);
+        case AC_BINARY_MULTIPLY:
+            if ((integer_left == 0 && integer_right < 0) ||
+                (integer_left < 0 && integer_right == 0))
+                return ac_num(-0.0L);
+            return ac_integer_result(integer_left * integer_right);
+        case AC_BINARY_REMAINDER: {
+            int64_t remainder;
+            if (integer_right == 0)
+                ac_fail(span, "Cannot take the remainder with a zero divisor.");
+            remainder = integer_left % integer_right;
+            if (remainder == 0 && integer_left < 0)
+                return ac_num(-0.0L);
+            return ac_int((int32_t)remainder);
+        }
+        default:
+            break;
+        }
+    }
 
-    if (strcmp(operation, "<") == 0)
+    a = ac_require_number(left, ac_binary_spellings[operation], span);
+    b = ac_require_number(right, ac_binary_spellings[operation], span);
+
+    switch (operation) {
+    case AC_BINARY_LESS:
         return ac_bool(a < b);
-    if (strcmp(operation, "<=") == 0)
+    case AC_BINARY_LESS_EQUAL:
         return ac_bool(a <= b);
-    if (strcmp(operation, ">") == 0)
+    case AC_BINARY_GREATER:
         return ac_bool(a > b);
-    if (strcmp(operation, ">=") == 0)
+    case AC_BINARY_GREATER_EQUAL:
         return ac_bool(a >= b);
-    if (strcmp(operation, "/") == 0 && b == 0.0L)
-        ac_fail(span, "Cannot divide by zero.");
-    if (strcmp(operation, "%") == 0 && b == 0.0L)
-        ac_fail(span, "Cannot take the remainder with a zero divisor.");
-
-    if (strcmp(operation, "+") == 0)
+    case AC_BINARY_ADD:
         result = a + b;
-    else if (strcmp(operation, "-") == 0)
+        break;
+    case AC_BINARY_SUBTRACT:
         result = a - b;
-    else if (strcmp(operation, "*") == 0)
+        break;
+    case AC_BINARY_MULTIPLY:
         result = a * b;
-    else if (strcmp(operation, "/") == 0)
+        break;
+    case AC_BINARY_DIVIDE:
+        if (b == 0.0L)
+            ac_fail(span, "Cannot divide by zero.");
         result = a / b;
-    else if (strcmp(operation, "%") == 0)
+        break;
+    case AC_BINARY_REMAINDER:
+        if (b == 0.0L)
+            ac_fail(span, "Cannot take the remainder with a zero divisor.");
         result = fmodl(a, b);
-    else
-        ac_fail(span, "Unexpected binary operator '%s'.", operation);
+        break;
+    default:
+        ac_fail(span, "Invalid binary operator.");
+    }
 
     if (!isfinite(result))
         ac_fail(span, "Number is out of range.");
@@ -1627,7 +1760,10 @@ static int ac_truth(AcValue value, const char *context, AcSpan span)
 
 static int ac_builtin(const char *name, AcCallableKind *kind, size_t *arity)
 {
-    if (strcmp(name, "abs") == 0) {
+    if (strcmp(name, "print") == 0) {
+        *kind = AC_CALL_PRINT;
+        *arity = 1;
+    } else if (strcmp(name, "abs") == 0) {
         *kind = AC_CALL_ABS;
         *arity = 1;
     } else if (strcmp(name, "floor") == 0) {
@@ -1675,7 +1811,7 @@ static int ac_builtin(const char *name, AcCallableKind *kind, size_t *arity)
     } else if (strcmp(name, "assert") == 0) {
         *kind = AC_CALL_ASSERT;
         *arity = 1;
-    } else if (strcmp(name, "preberi") == 0) {
+    } else if (strcmp(name, "readLine") == 0 || strcmp(name, "preberi") == 0) {
         *kind = AC_CALL_READ;
         *arity = 0;
     } else if (strcmp(name, "args") == 0) {
@@ -1695,6 +1831,9 @@ static int ac_builtin(const char *name, AcCallableKind *kind, size_t *arity)
         *arity = 1;
     } else if (strcmp(name, "__fs_writeText") == 0) {
         *kind = AC_CALL_FS_WRITE;
+        *arity = 2;
+    } else if (strcmp(name, "__stdlib") == 0) {
+        *kind = AC_CALL_STANDARD_LIBRARY;
         *arity = 2;
     } else {
         return 0;
@@ -1718,7 +1857,8 @@ static AcCallable ac_prepare_call_in_scope(
     size_t count,
     int call_depth,
     AcSpan span,
-    int allow_builtins)
+    int allow_builtins,
+    int require_export)
 {
     AcCallable callable;
     AcScope *current;
@@ -1747,6 +1887,8 @@ static AcCallable ac_prepare_call_in_scope(
             break;
     }
     if (function != NULL || type != NULL) {
+        if (require_export && (function != NULL ? !function->is_exported : !type->is_exported))
+            ac_fail(span, "Module callable '%s' is private.", name);
         if (function != NULL) {
             callable.kind = AC_CALL_USER;
             callable.function = function;
@@ -1778,7 +1920,7 @@ static AcCallable ac_prepare_call(
     int call_depth,
     AcSpan span)
 {
-    return ac_prepare_call_in_scope(scope, name, count, call_depth, span, 1);
+    return ac_prepare_call_in_scope(scope, name, count, call_depth, span, 1, 0);
 }
 
 static AcCallable ac_prepare_member_call(
@@ -1793,7 +1935,8 @@ static AcCallable ac_prepare_member_call(
     if (target.as.module->state != 2)
         ac_fail(span, "Module callable '%s' is unavailable while loading.", name);
     return ac_prepare_call_in_scope(
-        &target.as.module->scope, name, count, call_depth, span, 0);
+        &target.as.module->scope, name, count, call_depth, span, 0,
+        target.as.module->has_explicit_exports);
 }
 
 static long double ac_number_argument(
@@ -1803,7 +1946,7 @@ static long double ac_number_argument(
     AcSpan span)
 {
     long double number;
-    if (!ac_try_number(arguments[index], &number))
+    if (!ac_try_number(&arguments[index], &number))
         ac_fail(span,
             "Argument %zu of '%s' must be a number.",
             index + 1,
@@ -1879,10 +2022,11 @@ static AcValue ac_invoke(
             if (call_depth >= AC_MAX_CALL_DEPTH)
                 ac_fail(span, "Maximum function call depth exceeded.");
 
-            ac_scope_init(&local, callable.function->closure);
+            ac_scope_init(&local, callable.function->closure, callable.function->variable_count, span);
             for (index = 0; index < callable.function->parameter_count; index++)
                 ac_bind_local(
                     &local,
+                    index,
                     callable.function->parameters[index],
                     arguments[index],
                     span);
@@ -2006,12 +2150,14 @@ static AcValue ac_invoke(
         return ac_fs_read(arguments[0], span);
     case AC_CALL_FS_WRITE:
         return ac_fs_write(arguments[0], arguments[1], span);
+    case AC_CALL_STANDARD_LIBRARY:
+        return ac_stdlib(arguments[0], arguments[1], span);
     default:
         ac_fail(span, "Invalid callable.");
     }
 }
 
-static int ac_run(AcBlock entry, int argc, AcArgumentChar **argv)
+static int ac_run(AcBlock entry, size_t variable_count, int argc, AcArgumentChar **argv)
 {
     AcScope global;
     AcFlow flow;
@@ -2019,10 +2165,14 @@ static int ac_run(AcBlock entry, int argc, AcArgumentChar **argv)
     if (entry == NULL)
         ac_fail(ac_runtime_span(), "Native entry point is missing.");
 
+#ifdef ARCTICC_NATIVE_DEBUG
+    // Show writes immediately when the debugger stops before the next statement.
+    (void)setvbuf(stdout, NULL, _IONBF, 0);
+#endif
     ac_input_skip_lf = 0;
     ac_byte_input_at_start = 1;
     ac_initialize_arguments(argc, argv);
-    ac_scope_init(&global, NULL);
+    ac_scope_init(&global, NULL, variable_count, ac_runtime_span());
     flow = entry(&global, 0);
     ac_scope_dispose(&global);
 

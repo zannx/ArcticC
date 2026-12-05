@@ -14,8 +14,12 @@ public sealed class LanguageTests
     [InlineData("x = 1 + 2 * 3; izpisi(x);", "7")]
     [InlineData("izpisi((1 + 2) * -3);", "-9")]
     [InlineData("izpisi(8 / 4 / 2);", "1")]
+    [InlineData("result = print(\"Živjo\"); izpisi(\"|\"); print(42); print(result == null);", "Živjo|42true")]
+    [InlineData("func print(a, b) { return a + b; } izpisi(print(2, 3));", "5")]
     [InlineData("izpisi(\"cost $5: [a]\\nnext \\\"line\\\"\");", "cost $5: [a]\nnext \"line\"")]
     [InlineData("° legacy comment °\nčrka = 'ž';\tizpisi(črka);", "ž")]
+    [InlineData("če = 1; sicer = 2; dokler = 4; vrni = 8; in = 16; izpisi(če + sicer + dokler + vrni + in);", "31")]
+    [InlineData("#jezik sl\nfunkcija = 40; izključni_ali = 2; izpisi(funkcija + izključni_ali);", "42")]
     [InlineData("x = 1; func step(n) { return x + n; } izpisi(step(5));", "6")]
     [InlineData("x = 1; func step(x) { x = x + 1; return x; } izpisi(step(8)); izpisi(x);", "91")]
     [InlineData("x = 1; func step() { x = x + 1; } step(); izpisi(x);", "2")]
@@ -24,6 +28,35 @@ public sealed class LanguageTests
     [InlineData("func trace(x) { izpisi(x); return x; } func difference(a, b) { return a - b; } izpisi(difference(trace(8), trace(3)));", "835")]
     public void EvaluatesProgram(string source, string expected) =>
         Assert.Equal(expected, Run(source));
+
+    [Fact]
+    public void EvaluatesSlovenianControlFlowAndBooleanAliases()
+    {
+        const string program = """
+            ° Slovenski primer °
+            #jezik sl
+            tip Rezultat { vrednost; }
+            func vsota(meja) {
+                s = 0;
+                za (i = 0; i < meja; i = i + 1) {
+                    če (neres ali i == 1) { nadaljuj; }
+                    sicer če (i == 4 in ne neres) { prekini; }
+                    s = s + i;
+                }
+                dokler (s < 8) { s = s + 1; }
+                vrni Rezultat(s);
+            }
+            če ((res xor neres) in nič == null) {
+                izberi (vsota(8).vrednost) {
+                    primer 8: izpisi("A"); preidi;
+                    primer 9: izpisi("B");
+                    privzeto: izpisi("C");
+                }
+            }
+            """;
+
+        Assert.Equal("AB", Run(program));
+    }
 
     [Theory]
     [InlineData("\r\n  izpisi(\"unfinished);", 2, 10)]
@@ -39,6 +72,8 @@ public sealed class LanguageTests
     [Theory]
     [InlineData("izpisi(missing);", "Unknown variable 'missing'")]
     [InlineData("missing();", "Unknown function 'missing'")]
+    [InlineData("print();", "expects 1 argument(s), got 0")]
+    [InlineData("print(1, 2);", "expects 1 argument(s), got 2")]
     [InlineData("func f(x) {} f();", "expects 1 argument")]
     [InlineData("func f(x) {} f(1, 2);", "expects 1 argument(s), got 2")]
     [InlineData("func f() { hidden = 1; } f(); izpisi(hidden);", "Unknown variable 'hidden'")]
@@ -78,6 +113,62 @@ public sealed class LanguageTests
         Assert.Equal(new SourceSpan(2, 3), identifier.Span);
         Assert.Equal(TokenKind.EndOfFile, tokens[^1].Kind);
         Assert.Equal(new SourceSpan(2, 9), tokens[^1].Span);
+    }
+
+    [Fact]
+    public void HighlightsLocalizedSourceAtItsOriginalOffsets()
+    {
+        const string source = "° prvi\r\ndrugi °\r\n#jezik sl \t\r\nče (1.5 >= 1 in res xor neres) { vrni \"ž\"; }";
+        var highlights = Lexer.Highlight(source);
+
+        Assert.Equal(
+            [
+                ("° prvi\r\ndrugi °", HighlightKind.Comment),
+                ("#jezik sl", HighlightKind.Directive),
+                ("če", HighlightKind.Keyword),
+                ("(", HighlightKind.Punctuation),
+                ("1.5", HighlightKind.Number),
+                (">=", HighlightKind.Operator),
+                ("1", HighlightKind.Number),
+                ("in", HighlightKind.Keyword),
+                ("res", HighlightKind.Keyword),
+                ("xor", HighlightKind.Keyword),
+                ("neres", HighlightKind.Keyword),
+                (")", HighlightKind.Punctuation),
+                ("{", HighlightKind.Punctuation),
+                ("vrni", HighlightKind.Keyword),
+                ("\"ž\"", HighlightKind.String),
+                (";", HighlightKind.Punctuation),
+                ("}", HighlightKind.Punctuation),
+            ],
+            highlights.Select(span => (source.Substring(span.Start, span.Length), span.Kind)));
+        Assert.Equal(source.IndexOf("če", StringComparison.Ordinal), highlights[2].Start);
+    }
+
+    [Fact]
+    public void ContinuesHighlightingAfterIncompleteOrInvalidCode()
+    {
+        const string source = "če = \"nedokončan\\\r\n@ &\r\nfunc vrni() { return 'a'; }\r\n°nedokončan";
+        var highlights = Lexer.Highlight(source);
+
+        Assert.Equal(
+            [
+                ("=", HighlightKind.Operator),
+                ("\"nedokončan\\", HighlightKind.String),
+                ("@", HighlightKind.Invalid),
+                ("&", HighlightKind.Invalid),
+                ("func", HighlightKind.Keyword),
+                ("(", HighlightKind.Punctuation),
+                (")", HighlightKind.Punctuation),
+                ("{", HighlightKind.Punctuation),
+                ("return", HighlightKind.Keyword),
+                ("'a'", HighlightKind.String),
+                (";", HighlightKind.Punctuation),
+                ("}", HighlightKind.Punctuation),
+                ("°nedokončan", HighlightKind.Comment),
+            ],
+            highlights.Select(span => (source.Substring(span.Start, span.Length), span.Kind)));
+        Assert.Throws<LanguageException>(() => Lexer.Tokenize(source));
     }
 
     [Fact]

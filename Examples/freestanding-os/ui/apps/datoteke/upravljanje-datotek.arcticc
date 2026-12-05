@@ -1,0 +1,21 @@
+import "./datoteke.arcticc" as datoteke;
+
+func OdpriDatoteko(pot) {
+    return datoteke.odpri(pot);
+}
+
+func UstvariMapo(pot) {
+    return datoteke.novaMapa(pot);
+}
+
+func IzberiDatoteko(pot) {
+    return datoteke.izberiVir(pot);
+}
+
+func PremakniDatoteko(pot) {
+    return datoteke.premakniIzbrano(pot);
+}
+
+func NaslednjaDatoteka(pot) {
+    return datoteke.naslednjiVnos(pot);
+}

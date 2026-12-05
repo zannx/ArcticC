@@ -1,0 +1,19 @@
+export func now() {
+    return __stdlib("time.now", []);
+}
+
+export func formatIso(milliseconds) {
+    return __stdlib("time.formatIso", [milliseconds]);
+}
+
+export func parseIso(text) {
+    return __stdlib("time.parseIso", [text]);
+}
+
+export func formatOffset(milliseconds, offsetMinutes) {
+    return __stdlib("time.formatOffset", [milliseconds, offsetMinutes]);
+}
+
+export func formatLocal(milliseconds) {
+    return __stdlib("time.formatLocal", [milliseconds]);
+}

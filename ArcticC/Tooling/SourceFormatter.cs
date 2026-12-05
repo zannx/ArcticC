@@ -176,6 +176,10 @@ internal static class SourceFormatter
         {
             switch (token.Kind)
             {
+                case TokenKind.LanguageDirective:
+                    Write(token.Lexeme);
+                    NewLine();
+                    return;
                 case TokenKind.LeftBrace:
                     WriteLeftBrace(next);
                     return;
@@ -362,7 +366,7 @@ internal static class SourceFormatter
             }
 
             Write(token.Lexeme);
-            if (token.Lexeme.Equals("not", StringComparison.Ordinal))
+            if (token.Kind == TokenKind.Bang && token.Lexeme != "!")
                 Space();
         }
 
@@ -490,7 +494,7 @@ internal static class SourceFormatter
                 TokenKind.Switch or TokenKind.Case or TokenKind.Default or
                 TokenKind.Break or TokenKind.Continue or TokenKind.Fallthrough or
                 TokenKind.Import or TokenKind.As or TokenKind.Type or
-                TokenKind.Func or TokenKind.Return;
+                TokenKind.Export or TokenKind.Func or TokenKind.Return;
         }
 
         private static bool IsUnaryPosition(Token? previous)

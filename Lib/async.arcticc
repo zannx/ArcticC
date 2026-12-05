@@ -1,0 +1,31 @@
+type Timer { deadline; }
+
+export func after(milliseconds) {
+    return Timer(__stdlib("async.after", [milliseconds]));
+}
+
+export func ready(timer) {
+    return __stdlib("async.remaining", [timer.deadline]) == 0;
+}
+
+export func wait(timer) {
+    remaining = __stdlib("async.remaining", [timer.deadline]);
+    while (remaining > 0) {
+        sleep(remaining);
+        remaining = __stdlib("async.remaining", [timer.deadline]);
+    }
+}
+
+export func waitAny(timers) {
+    if (len(timers) == 0) {
+        return -1;
+    }
+    first = 0;
+    for (i = 1; i < len(timers); i = i + 1) {
+        if (timers[i].deadline < timers[first].deadline) {
+            first = i;
+        }
+    }
+    wait(timers[first]);
+    return first;
+}

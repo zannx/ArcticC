@@ -1,0 +1,45 @@
+import "std:system" as stoparicaSistem;
+
+stopPogon = false;
+stopZacetek = 0;
+stopZbrano = 0;
+
+func StoparicaZacni(vnos) {
+    if (!stopPogon) {
+        stopZacetek = stoparicaSistem.uptimeTicks();
+        stopPogon = true;
+    }
+    return izmeriStoparico();
+}
+
+func StoparicaUstavi(vnos) {
+    stopZbrano = izmeriStoparico();
+    stopPogon = false;
+    return stopZbrano;
+}
+
+func izmeriStoparico() {
+    if (!stopPogon) {
+        return stopZbrano;
+    }
+    zdaj = stoparicaSistem.uptimeTicks();
+    if (zdaj >= stopZacetek) {
+        preteklo = zdaj - stopZacetek;
+    } else {
+        preteklo = 2147483647 - stopZacetek + zdaj + 1;
+    }
+    if (preteklo > 2147483647 - stopZbrano) {
+        return 2147483647;
+    }
+    return stopZbrano + preteklo;
+}
+
+func StoparicaIzmeri(vnos) {
+    return izmeriStoparico();
+}
+
+func StoparicaPocisti(vnos) {
+    stopPogon = false;
+    stopZbrano = 0;
+    return 0;
+}

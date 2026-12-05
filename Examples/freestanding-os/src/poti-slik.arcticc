@@ -1,0 +1,6 @@
+export func potRisbe(pot) {
+    if (pot == "") {
+        return "/risba.ppm";
+    }
+    return pot;
+}

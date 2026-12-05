@@ -1,0 +1,18 @@
+import "std:process" as proces;
+
+pid = proces.pid();
+stevec = 0;
+naslednjiIzpis = proces.ticks();
+
+while (true) {
+    zdaj = proces.ticks();
+    if (zdaj >= naslednjiIzpis) {
+        stevec = stevec + 1;
+        izpisi("Stevec PID ");
+        izpisi(pid);
+        izpisi(" = ");
+        izpisi(stevec);
+        izpisi("\n");
+        naslednjiIzpis = zdaj + 50;
+    }
+}

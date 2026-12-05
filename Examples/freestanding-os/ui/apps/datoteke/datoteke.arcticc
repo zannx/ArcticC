@@ -1,0 +1,113 @@
+import "std:fs" as fs;
+
+izbraniVir = null;
+odprtaMapa = "";
+vrstica = 0;
+
+export func odpri(pot) {
+    if (!fs.available()) {
+        return "Trajna shramba ni priklopljena.";
+    }
+    besedilo = fs.readText(pot);
+    if (besedilo == null) {
+        return "Datoteke na tej poti ni mogoče odpreti.";
+    }
+    return besedilo;
+}
+
+export func novaMapa(pot) {
+    if (!fs.available()) {
+        return "Trajna shramba ni priklopljena.";
+    }
+    if (fs.isDirectory(pot)) {
+        return "Mapa že obstaja.";
+    }
+    if (fs.makeDirectory(pot)) {
+        return "Mapa je ustvarjena.";
+    }
+    return "Mape ni bilo mogoče ustvariti. Preveri nadrejeno pot.";
+}
+
+func namiznaMapa() {
+    if (fs.isDirectory("/namizje")) {
+        return "/namizje";
+    }
+    if (fs.isDirectory("/uporabniki/uporabnik")) {
+        return "/uporabniki/uporabnik/namizje";
+    }
+    return "/namizje";
+}
+
+export func naslednjiNamizniVnos() {
+    return naslednjiVnos(namiznaMapa());
+}
+
+export func novNamizniVnos(ime, jeMapa) {
+    if (!fs.available()) {
+        return "Trajna shramba ni priklopljena.";
+    }
+    mapa = namiznaMapa();
+    pot = fs.childPath(mapa, ime);
+    if (pot == null) {
+        return "Vpiši veljavno ime brez poševnic.";
+    }
+    if (!fs.makeDirectory(mapa)) {
+        return "Mape namizja ni mogoče uporabiti.";
+    }
+    if (fs.exists(pot)) {
+        return "To ime je že v uporabi.";
+    }
+    if (jeMapa) {
+        if (fs.makeDirectory(pot)) {
+            return pot;
+        }
+    } else {
+        if (fs.writeText(pot, "")) {
+            return pot;
+        }
+    }
+    return "Vnosa ni mogoče ustvariti.";
+}
+
+export func izberiVir(pot) {
+    if (!fs.isFile(pot)) {
+        return "Najprej vpiši pot do obstoječe datoteke.";
+    }
+    izbraniVir = pot;
+    return "Vir je izbran. Vpiši ciljno pot.";
+}
+
+export func premakniIzbrano(pot) {
+    if (izbraniVir == null) {
+        return "Najprej izberi datoteko za premik.";
+    }
+    if (!fs.move(izbraniVir, pot)) {
+        return "Premik ni uspel. Preveri mapo in ciljno ime.";
+    }
+    izbraniVir = null;
+    vrstica = 0;
+    return pot;
+}
+
+export func naslednjiVnos(pot) {
+    if (pot == "") {
+        pot = "/";
+    }
+    if (!fs.isDirectory(pot)) {
+        return "Mapa na tej poti ni dostopna.";
+    }
+    if (odprtaMapa != pot) {
+        odprtaMapa = pot;
+        vrstica = 0;
+    }
+    vnos = fs.entry(pot, vrstica);
+    if (vnos == null) {
+        vrstica = 0;
+        vnos = fs.entry(pot, vrstica);
+    }
+    if (vnos == null) {
+        return "Mapa je prazna.";
+    }
+    vrstica = vrstica + 1;
+    return vnos;
+}

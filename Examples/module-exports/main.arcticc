@@ -1,0 +1,10 @@
+import "./racun.arcticc" as racun;
+
+cena = racun.Cena(racun.sestej(2, 3), "EUR");
+izpisi("Sestevek: ");
+izpisi(cena.znesek);
+izpisi("\nKlici: ");
+izpisi(racun.steviloKlicev());
+izpisi("\nValuta: ");
+izpisi(cena.valuta);
+izpisi("\n");

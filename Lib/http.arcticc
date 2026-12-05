@@ -1,0 +1,17 @@
+export type HttpResponse { status; body; }
+export type HttpRequest { method; target; }
+
+export func get(url, timeoutMs) {
+    response = __stdlib("http.get", [url, timeoutMs]);
+    return HttpResponse(response[0], response[1]);
+}
+
+export func post(url, contentType, body, timeoutMs) {
+    response = __stdlib("http.post", [url, contentType, body, timeoutMs]);
+    return HttpResponse(response[0], response[1]);
+}
+
+export func serveOnce(port, contentType, body, timeoutMs) {
+    request = __stdlib("http.serveOnce", [port, contentType, body, timeoutMs]);
+    return HttpRequest(request[0], request[1]);
+}

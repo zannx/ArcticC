@@ -58,10 +58,11 @@ static size_t ac_list_index(AcValue value, size_t length, AcSpan span)
     long double number;
     size_t index;
 
-    if (value.kind != AC_VALUE_NUMBER || !isfinite(value.as.number) ||
-        truncl(value.as.number) != value.as.number)
+    if (value.kind != AC_VALUE_NUMBER)
         ac_fail(span, "List index must be a whole number.");
-    number = value.as.number;
+    number = ac_number_value(&value);
+    if (!isfinite(number) || truncl(number) != number)
+        ac_fail(span, "List index must be a whole number.");
     if (number < 0.0L || number > (long double)SIZE_MAX)
         ac_fail(span, "List index is out of bounds for length %zu.", length);
     index = (size_t)number;

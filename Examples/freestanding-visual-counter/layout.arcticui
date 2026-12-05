@@ -1,0 +1,7 @@
+<Window Title="ArcticC OS" Width="480" Background="#FFFFFF" Foreground="#182B3D">
+    <StackPanel Width="430" Background="#E9F4F2">
+        <TextBlock Text="Klikni gumb in povecaj stevec." FontSize="16" />
+        <Button Text="Povecaj" Click="Povecaj" Width="180" Height="44" Background="#14554E" Foreground="#FFFFFF" />
+        <TextBlock Text="Stevec: {counter}" FontSize="24" Foreground="#14554E" />
+    </StackPanel>
+</Window>

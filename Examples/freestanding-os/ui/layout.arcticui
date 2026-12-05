@@ -1,0 +1,3 @@
+<Form Title="Terminal" Terminal="true" Width="896" Height="576" FontSize="24" Background="#143449"
+      TitleBarBackground="#183447" TitleBarForeground="#F5FAFC" ControlBackground="#27475C"
+      ControlForeground="#E5F0F6" CloseBackground="#873C45" CornerRadius="14" />
