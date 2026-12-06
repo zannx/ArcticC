@@ -25,11 +25,28 @@ extern unsigned char *boot_update_scratch_take(unsigned bytes) __asm__("boot_scr
 extern void boot_update_scratch_release(unsigned char *bytes) __asm__("boot_scratch_release") __attribute__((regparm(1)));
 
 static const char bootUpdateReleasePath[] = "/zannx/ArcticC-OS/releases/";
-static const char bootUpdateManifestUrl[] = "https://github.com/zannx/ArcticC-OS/releases/latest/download/ArcticC-OS.update";
+static const char bootUpdateManifestUrl[] = "https://github.com/zannx/ArcticC-OS/releases/latest/download/ArcticC-OS.update?check=";
 static const char bootUpdateImagePrefix[] = "https://github.com/zannx/ArcticC-OS/releases/download/v";
 static const char bootUpdateImageSuffix[] = "/ArcticC-OS.bin";
 static unsigned char *bootUpdateImage;
 static BootUpdateManifest bootUpdateStaged;
+
+static int update_manifest_url(char url[sizeof(bootUpdateManifestUrl) + 16])
+{
+    static const char hex[] = "0123456789abcdef";
+    unsigned char random[32];
+    if (!tls_random(random))
+        return 0;
+    unsigned cursor = sizeof(bootUpdateManifestUrl) - 1;
+    net_copy((unsigned char *)url, (const unsigned char *)bootUpdateManifestUrl, cursor);
+    for (unsigned index = 0; index < 8; ++index)
+    {
+        url[cursor++] = hex[random[index] >> 4];
+        url[cursor++] = hex[random[index] & 15u];
+    }
+    url[cursor] = 0;
+    return 1;
+}
 
 static int update_version(NetCommandArgument input, unsigned parts[3])
 {
@@ -257,9 +274,15 @@ static int boot_update_command(int operation)
     }
 
     unsigned char body[BootUpdateManifestBytes];
+    char manifestUrl[sizeof(bootUpdateManifestUrl) + 16];
+    if (!update_manifest_url(manifestUrl))
+    {
+        NET_CMD_WRITE("Update failed: secure randomness is unavailable.\n");
+        return 1;
+    }
     BootHttpOutput output = {.body = body, .capacity = sizeof(body)};
     BootHttpTransfer transfer;
-    int result = update_fetch(bootUpdateManifestUrl, &output, BootHttpMaxWireBytes, BootHttpResponseTicks, &transfer);
+    int result = update_fetch(manifestUrl, &output, BootHttpMaxWireBytes, BootHttpResponseTicks, &transfer);
     if (!update_response_ok(result, &output, &transfer))
         return 1;
 
