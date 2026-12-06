@@ -4,13 +4,16 @@ enum
 {
     BootHttpMaxHostBytes = 253,
     BootHttpMaxAuthorityBytes = BootHttpMaxHostBytes + 6,
-    BootHttpMaxTargetBytes = 512,
+    BootHttpMaxTargetBytes = 2048,
     BootHttpMaxUrlBytes = 8 + BootHttpMaxAuthorityBytes + BootHttpMaxTargetBytes,
-    BootHttpMaxLineBytes = 1024,
+    BootHttpMaxLineBytes = 4096,
     BootHttpMaxHeaderBytes = 16384,
     BootHttpMaxBodyBytes = 8192,
     BootHttpMaxWireBytes = 131072,
     BootHttpResponseTicks = 1200,
+    BootHttpMaxTransferWireBytes = 20 * 1024 * 1024,
+    BootHttpMaxTransferTicks = 12000,
+    BootHttpTlsTransferOverheadBytes = 2 * 1024 * 1024,
     BootHttpMaxInterimResponses = 4,
     BootHttpMaxRedirects = 5,
 };
@@ -56,6 +59,7 @@ typedef struct BootHttpInput
     unsigned count;
     unsigned wireLeft;
     unsigned started;
+    unsigned timeoutTicks;
 } BootHttpInput;
 
 typedef struct BootHttpUrl
@@ -174,7 +178,7 @@ static int http_available(BootHttpInput *input)
         return (int)(input->count - input->offset);
     if (!input->wireLeft)
         return BootHttpResponseLimit;
-    if (net_elapsed(input->started) >= BootHttpResponseTicks)
+    if (net_elapsed(input->started) >= input->timeoutTicks)
         return BootHttpReadFailed;
 
     unsigned capacity = sizeof(input->bytes);
@@ -423,9 +427,17 @@ static void http_append(unsigned char *request, unsigned *used, const char *part
     *used += length;
 }
 
-static int boot_http_get(const BootHttpUrl *url, const unsigned char *pin, BootHttpOutput *output,
-    BootHttpTransfer *transfer)
+static int boot_http_get_bounded(const BootHttpUrl *url, const unsigned char *pin, BootHttpOutput *output,
+    BootHttpTransfer *transfer, unsigned wireLimit, unsigned timeoutTicks)
 {
+    transfer->location.length = 0;
+    output->length = 0;
+    output->status = 0;
+    output->last = '\n';
+    if (!wireLimit || wireLimit > BootHttpMaxTransferWireBytes ||
+        !timeoutTicks || timeoutTicks > BootHttpMaxTransferTicks)
+        return BootHttpResponseLimit;
+
     static const char prefix[] = "GET ";
     static const char host[] = " HTTP/1.1\r\nHost: ";
     static const char end[] = "\r\nUser-Agent: ArcticC/1.0\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n";
@@ -437,10 +449,6 @@ static int boot_http_get(const BootHttpUrl *url, const unsigned char *pin, BootH
     http_append(request, &used, url->authority, url->authorityLength);
     http_append(request, &used, end, sizeof(end) - 1);
 
-    transfer->location.length = 0;
-    output->length = 0;
-    output->status = 0;
-    output->last = '\n';
     transfer->connect = net_tcp_connect(url->address, url->port);
     if (transfer->connect != NetTcpConnected)
         return BootHttpConnectFailed;
@@ -452,6 +460,13 @@ static int boot_http_get(const BootHttpUrl *url, const unsigned char *pin, BootH
             net_tcp_close();
             return BootHttpTlsFailed;
         }
+        if (wireLimit > BootHttpMaxWireBytes &&
+            !boot_tls_extend_incoming(wireLimit + BootHttpTlsTransferOverheadBytes))
+        {
+            boot_tls_close();
+            net_tcp_close();
+            return BootHttpResponseLimit;
+        }
     }
 
     int result = BootHttpSendFailed;
@@ -461,8 +476,9 @@ static int boot_http_get(const BootHttpUrl *url, const unsigned char *pin, BootH
         input.receive = url->secure ? boot_tls_receive : net_tcp_receive;
         input.offset = 0;
         input.count = 0;
-        input.wireLeft = BootHttpMaxWireBytes;
+        input.wireLeft = wireLimit;
         input.started = boot_get_ticks();
+        input.timeoutTicks = timeoutTicks;
         result = http_read_response(&input, output, &transfer->location);
         if (output->terminal && output->last != '\n')
             output->terminal("\n", 1);
@@ -471,4 +487,10 @@ static int boot_http_get(const BootHttpUrl *url, const unsigned char *pin, BootH
         boot_tls_close();
     net_tcp_close();
     return result;
+}
+
+static int boot_http_get(const BootHttpUrl *url, const unsigned char *pin, BootHttpOutput *output,
+    BootHttpTransfer *transfer)
+{
+    return boot_http_get_bounded(url, pin, output, transfer, BootHttpMaxWireBytes, BootHttpResponseTicks);
 }

@@ -1270,6 +1270,7 @@ boot_terminal_write_prompt:
     .ascii "PCI LIST  NET DHCP  NET IP  NET ECHO IPv4 port\n"
     .ascii "AHCI PROBE  Identify a SATA disk and test a read\n"
     .ascii "HTTP GET http://IPv4[:port]/path\n"
+    .ascii "UPDATE CHECK | DOWNLOAD | STATUS | DISCARD\n"
     .ascii "WIFI LIST  WIFI IDENTIFY [USB] vendor:device  USB LIST\n"
     .ascii "WIFI PROBE  WIFI INSPECT frame-hex\n"
     .ascii "WIFI NATIVE ETSI  WIFI NATIVE OFF  WIFI NATIVE STATUS\n"

@@ -15,6 +15,7 @@ enum
     BootTlsPinBytes = 32,
     BootTlsMaxCertificateBytes = 16384,
     BootTlsMaxIncomingBytes = 131072,
+    BootTlsMaxExtendedIncomingBytes = 22 * 1024 * 1024,
     BootTlsIoChunkBytes = 1024,
     BootTlsHandshakeTicks = 20 * NetTicksPerSecond,
     BootTlsIoTicks = 6 * NetTicksPerSecond,
@@ -354,6 +355,16 @@ static BootTlsResult boot_tls_open(const unsigned char *sha256Pin, const char *s
         failure = BootTlsChainFailed;
     tls_erase(&bootTls, sizeof(bootTls));
     return failure;
+}
+
+/* Allow a larger response only after the normal bounded handshake authenticates the peer. */
+static int boot_tls_extend_incoming(unsigned incomingLimit)
+{
+    if (!bootTls.active || bootTls.ioFailed || incomingLimit < bootTls.incomingLeft ||
+        incomingLimit > BootTlsMaxExtendedIncomingBytes)
+        return 0;
+    bootTls.incomingLeft = incomingLimit;
+    return 1;
 }
 
 static int boot_tls_send(const unsigned char *data, unsigned length)

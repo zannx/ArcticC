@@ -18,6 +18,7 @@ boot_terminal_execute_network:
     network_dispatch ahci
     network_dispatch net
     network_dispatch http
+    network_dispatch update
     network_dispatch wifi
     network_dispatch usb
     popl %edi
@@ -53,6 +54,8 @@ boot_network_command_write:
     .asciz "net"
 .Lnetwork_word_http:
     .asciz "http"
+.Lnetwork_word_update:
+    .asciz "update"
 .Lnetwork_word_wifi:
     .asciz "wifi"
 .Lnetwork_word_usb:

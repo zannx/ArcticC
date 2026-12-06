@@ -31,6 +31,13 @@ internal static partial class NativeCompiler
         }
         if (hasNetworkTerminal)
         {
+            string releaseVersion = Environment.GetEnvironmentVariable("ARCTICC_UPDATE_VERSION") ?? "0.0.0";
+            string[] versionParts = releaseVersion.Split('.');
+            if (versionParts.Length != 3 || versionParts.Any(part =>
+                    part.Length is < 1 or > 5 || (part.Length > 1 && part[0] == '0') || !part.All(char.IsAsciiDigit) ||
+                    !ushort.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+                throw new NativeCompilationException("ARCTICC_UPDATE_VERSION must contain three canonical decimal version components.");
+            includes.Add($"#define ARCTICC_UPDATE_VERSION \"{releaseVersion}\"");
             AddHttpsLocalTrust(includes);
             if (Environment.GetEnvironmentVariable("ARCTICC_HTTPS_TEST_TRUST") is { Length: > 0 } testTrust)
             {
@@ -89,6 +96,7 @@ internal static partial class NativeCompiler
             ExtractModule("FreestandingTls.c");
             ExtractModule("FreestandingHttp.c");
             ExtractModule("FreestandingNetworkCommands.c");
+            ExtractModule("FreestandingUpdate.c");
             Extract("FreestandingBrowserCss.c", "ArcticC.Compiler.FreestandingBrowserCss.c");
             Extract("FreestandingBrowserJs.c", "ArcticC.Compiler.FreestandingBrowserJs.c");
             ExtractModule("FreestandingBrowser.c");

@@ -14,6 +14,9 @@ int boot_network_command_net(void) __asm__("boot_network_command_net");
 int boot_network_command_wifi(void) __asm__("boot_network_command_wifi");
 int boot_network_command_usb(void) __asm__("boot_network_command_usb");
 int boot_network_command_http(void) __asm__("boot_network_command_http");
+int boot_network_command_update(void) __asm__("boot_network_command_update");
+
+static int boot_update_command(int operation);
 
 #define NET_CMD_WRITE(literal) boot_network_command_write(literal, sizeof(literal) - 1)
 
@@ -29,6 +32,20 @@ static int net_cmd_equals(NetCommandArgument argument, const char *expected)
             return 0;
     }
     return offset == argument.length && *expected == '\0';
+}
+
+int boot_network_command_update(void)
+{
+    static const char *const operations[] = {"check", "download", "status", "discard"};
+    NetCommandArgument argument, extra;
+    if (boot_network_command_argument(&argument) == 1 && boot_network_command_argument(&extra) == 0)
+    {
+        for (unsigned index = 0; index < sizeof(operations) / sizeof(operations[0]); ++index)
+            if (net_cmd_equals(argument, operations[index]))
+                return boot_update_command((int)index);
+    }
+    NET_CMD_WRITE("Usage: update check | download | status | discard\n");
+    return 1;
 }
 
 static void net_cmd_hex(unsigned value, unsigned digits)

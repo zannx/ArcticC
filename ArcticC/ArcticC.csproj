@@ -132,6 +132,7 @@
     <EmbeddedResource Include="Compiler/FreestandingBrowserCss.c" LogicalName="ArcticC.Compiler.FreestandingBrowserCss.c" />
     <EmbeddedResource Include="Compiler/FreestandingBrowserJs.c" LogicalName="ArcticC.Compiler.FreestandingBrowserJs.c" />
     <EmbeddedResource Include="Compiler/FreestandingNetworkCommands.c" LogicalName="ArcticC.Compiler.FreestandingNetworkCommands.c" />
+    <EmbeddedResource Include="Compiler/FreestandingUpdate.c" LogicalName="ArcticC.Compiler.FreestandingUpdate.c" />
     <EmbeddedResource Include="Compiler/FreestandingCommandVolumes.s" LogicalName="ArcticC.Compiler.FreestandingCommandVolumes.s" />
     <EmbeddedResource Include="Compiler/FreestandingCommandBootPolicy.s" LogicalName="ArcticC.Compiler.FreestandingCommandBootPolicy.s" />
     <EmbeddedResource Include="Compiler/FreestandingCommandJobs.s" LogicalName="ArcticC.Compiler.FreestandingCommandJobs.s" />
