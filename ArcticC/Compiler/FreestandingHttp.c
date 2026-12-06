@@ -6,7 +6,7 @@ enum
     BootHttpMaxAuthorityBytes = BootHttpMaxHostBytes + 6,
     BootHttpMaxTargetBytes = 2048,
     BootHttpMaxUrlBytes = 8 + BootHttpMaxAuthorityBytes + BootHttpMaxTargetBytes,
-    BootHttpMaxLineBytes = 4096,
+    BootHttpMaxLineBytes = 8192,
     BootHttpMaxHeaderBytes = 16384,
     BootHttpMaxBodyBytes = 8192,
     BootHttpMaxWireBytes = 131072,
