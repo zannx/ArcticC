@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 /* Bounded project-relative file matching and traversal for the hosted runtime. */
 
 #define AC_GLOB_PATTERN_BYTES 1024

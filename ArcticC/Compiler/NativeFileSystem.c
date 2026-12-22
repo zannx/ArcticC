@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 /* Native std:fs support. This file is concatenated after NativeRuntime.c. */
 
 #ifndef _WIN32

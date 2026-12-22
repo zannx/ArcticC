@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 #define AC_STDTIME_DAY_MS INT64_C(86400000)
 #define AC_STDTIME_MINUTE_MS INT64_C(60000)
 #define AC_STDTIME_FIRST_MS (-INT64_C(62135596800000))

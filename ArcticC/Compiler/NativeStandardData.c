@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 /* Hosted data format support. Concatenated after the collection runtime. */
 
 #include <float.h>

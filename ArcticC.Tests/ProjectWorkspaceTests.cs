@@ -16,6 +16,8 @@ public sealed class ProjectWorkspaceTests
         string desktop = Path.Combine(ui, ProjectWorkspace.DesktopLayoutFileName);
 
         Assert.True(created.IsFreestanding);
+        Assert.Contains("GNU GENERAL PUBLIC LICENSE", File.ReadAllText(Path.Combine(created.RootPath, "LICENSE")), StringComparison.Ordinal);
+        Assert.Contains("GPL-2.0-only", File.ReadAllText(Path.Combine(created.RootPath, "LICENSING.md")), StringComparison.Ordinal);
         Assert.True(ProjectWorkspace.Open(created.ManifestPath).IsFreestanding);
         Assert.Equal(desktop, created.StartupSourcePath);
         Assert.Equal(desktop, ProjectWorkspace.Open(created.RootPath).StartupSourcePath);

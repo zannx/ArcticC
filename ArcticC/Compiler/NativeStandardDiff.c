@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 /* Hosted std:diff support. This source follows NativeStandard.c. */
 
 #define AC_DIFF_MAX_BYTES ((size_t)4 * 1024 * 1024)

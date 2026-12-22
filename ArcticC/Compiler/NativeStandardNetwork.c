@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 /* Network primitives for the hosted standard library. */
 #ifdef _WIN32
 #include <winsock2.h>

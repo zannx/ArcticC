@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2020 Žan Luka Artič
+# See LICENSES/MIT.txt for the license text.
+
 .set PROCESS_PAGE_BYTES, 4096
 .set PROCESS_USER_CODE, 0x40000000
 .set PROCESS_USER_STACK, 0x403fe000

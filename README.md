@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/zannx/ArcticC/actions/workflows/ci.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 
 ArcticC is a general-purpose programming language. Its current development
 version is a beta prerelease. The interpreter and native compiler are written
@@ -879,4 +879,7 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\scripts\Test-IdeD
 
 ## License
 
-ArcticC is available under the [MIT License](LICENSE).
+The interpreter, compiler, IDE and freestanding system/kernel are available
+under the [GNU GPL version 2 only](LICENSE). Application runtime, standard
+library and SDK components retain MIT terms. See [LICENSING.md](LICENSING.md)
+for the complete component scope, output permissions and third-party notices.

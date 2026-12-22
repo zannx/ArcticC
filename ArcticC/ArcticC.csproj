@@ -9,7 +9,7 @@
     <ToolCommandName>arcticc</ToolCommandName>
     <Version>0.5.0-beta.2</Version>
     <Description>An interpreter for the ArcticC programming language.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseFile>LICENSING.md</PackageLicenseFile>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
     <RepositoryUrl>https://github.com/zannx/ArcticC</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -22,6 +22,9 @@
 
   <ItemGroup>
     <EmbeddedResource Include="../Lib/*.arcticc" LogicalName="ArcticC.Library.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../LICENSE" LogicalName="ArcticC.SystemTemplate.LICENSE" />
+    <EmbeddedResource Include="../Examples/freestanding-os/LICENSING.md"
+                      LogicalName="ArcticC.SystemTemplate.LICENSING.md" />
     <EmbeddedResource Include="../Examples/freestanding-os/src/*.arcticc;../Examples/freestanding-os/ui/*.arcticui;../Examples/freestanding-os/arcticc.json;../Examples/freestanding-os/ui/*.png"
                       LogicalName="ArcticC.SystemTemplate.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Examples/freestanding-os/ui/icons/*.png" LogicalName="ArcticC.SystemTemplate.icons.%(Filename)%(Extension)" />
@@ -96,8 +99,14 @@
     <EmbeddedResource Include="Compiler/FreestandingDesktopFiles.s" LogicalName="ArcticC.Compiler.FreestandingDesktopFiles.s" />
     <EmbeddedResource Include="Compiler/FreestandingFilePicker.s" LogicalName="ArcticC.Compiler.FreestandingFilePicker.s" />
     <EmbeddedResource Include="Compiler/FreestandingFileExplorer.s" LogicalName="ArcticC.Compiler.FreestandingFileExplorer.s" />
-    <None Update="Compiler/FreestandingFont.OFL.txt" CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="licenses/" />
+    <None Update="Compiler/FreestandingFont.OFL.txt" Link="LICENSES/FreestandingFont.OFL.txt" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="LICENSES/FreestandingFont.OFL.txt" />
+    <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="/" />
+    <None Include="../LICENSING.md" Link="LICENSING.md" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="/" />
+    <None Include="../LICENSES/*.txt" Link="LICENSES/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="LICENSES/" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
