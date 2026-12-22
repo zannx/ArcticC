@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 /* Hosted standard-library dispatch and shared I/O, filesystem, and timer operations. */
 
 #ifndef _WIN32

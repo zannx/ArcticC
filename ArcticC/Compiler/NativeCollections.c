@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 /* Native mutable collection support. Concatenated after NativeRuntime.c. */
 
 #define AC_COLLECTION_INITIAL_CAPACITY ((size_t)8)

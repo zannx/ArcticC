@@ -256,7 +256,7 @@ internal sealed class ProjectWorkspace
 
     private static string SystemTemplateDestination(string file)
     {
-        if (file == ProjectManifest.ManifestFileName)
+        if (file == ProjectManifest.ManifestFileName || file is "LICENSE" or "LICENSING.md")
             return file;
         if (file.StartsWith("apps/", StringComparison.Ordinal))
             return Path.Combine(VisualDirectoryName, file.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar));

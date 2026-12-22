@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2020 Žan Luka Artič
+ * See LICENSES/MIT.txt for the license text. */
+
 /* Hosted native heap. Collection runs only at safe points emitted by CEmitter. */
 
 #define AC_HEAP_MIN_THRESHOLD ((size_t)256 * 1024)
