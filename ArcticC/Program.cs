@@ -123,19 +123,21 @@ namespace ArcticC
             if (hasProgramArgumentSeparator && command != "run")
                 return UsageError(error, "Program arguments are only valid with the run command.");
 
-            if (arguments.Count != 2)
+            bool strict = command == "check" && arguments.Remove("--strict");
+            if (arguments.Count != 2 || (strict && arguments[1] == "--strict"))
             {
-                var traceUsage = command == "run" ? " [--trace]" : string.Empty;
+                var options = command switch { "run" => " [--trace]", "check" => " [--strict]", _ => string.Empty };
                 var argumentUsage = command == "run" ? " [-- <arg>...]" : string.Empty;
                 return UsageError(
                     error,
-                    $"Usage: arcticc {command}{traceUsage} <file|->{argumentUsage}");
+                    $"Usage: arcticc {command}{options} <file|->{argumentUsage}");
             }
 
             return ExecuteCommand(
                 command,
                 arguments[1],
                 trace,
+                strict,
                 input,
                 output,
                 error,
@@ -578,6 +580,7 @@ namespace ArcticC
             string command,
             string sourceArgument,
             bool trace,
+            bool strict,
             TextReader input,
             TextWriter output,
             TextWriter error,
@@ -616,7 +619,7 @@ namespace ArcticC
                 "tokens" => WriteTokens(source, sourceName, output, error),
                 "ast" => WriteAst(source, sourceName, output, error),
                 "api" => InspectSource(source, sourceName, output, error, WriteModuleApi),
-                "check" => CheckSource(source, sourcePath, sourceName, output, error),
+                "check" => CheckSource(source, sourcePath, sourceName, strict, output, error),
                 _ => UsageError(error, $"Unknown command '{command}'."),
             };
         }
@@ -625,16 +628,17 @@ namespace ArcticC
             string source,
             string? sourcePath,
             string sourceName,
+            bool strict,
             TextWriter output,
             TextWriter error)
         {
-            if (SourceCheck.FindError(source, sourcePath) is { } diagnostic)
+            if (SourceCheck.FindError(source, sourcePath, strict: strict) is { } diagnostic)
             {
                 WriteLanguageDiagnostic(error, sourceName, diagnostic.Span, diagnostic.Message);
                 return LanguageError;
             }
 
-            output.WriteLine("Syntax and imports OK.");
+            output.WriteLine(strict ? "Syntax, imports and semantic checks OK." : "Syntax and imports OK.");
             return Success;
         }
 
@@ -799,7 +803,7 @@ namespace ArcticC
                     break;
 
                 case AssignmentStatement assignment:
-                    WriteNode(output, indent, $"Assignment {assignment.Name}", assignment.Span);
+                    WriteNode(output, indent, $"Assignment {DisplayBinding(assignment.Name)}", assignment.Span);
                     WriteExpression(assignment.Value, output, indent + 1, depth + 1);
                     break;
 
@@ -908,7 +912,7 @@ namespace ArcticC
                     WriteNode(
                         output,
                         indent,
-                        $"{declaration} {function.Name}({string.Join(", ", function.Parameters)})",
+                        $"{declaration} {ModuleApi.FormatSignature(function.Name, function.Parameters, function.Defaults)}",
                         function.Span);
                     WriteStatement(function.Body, output, indent + 1, depth + 1);
                     break;
@@ -983,7 +987,7 @@ namespace ArcticC
                     break;
 
                 case NameExpression name:
-                    WriteNode(output, indent, $"Name {name.Name}", name.Span);
+                    WriteNode(output, indent, $"Name {DisplayBinding(name.Name)}", name.Span);
                     break;
 
                 case ArrayExpression array:
@@ -1018,13 +1022,13 @@ namespace ArcticC
 
                 case CallExpression call:
                     WriteNode(output, indent, $"Call {call.Name}", call.Span);
-                    WriteCallArguments(call.Arguments, output, indent, depth);
+                    WriteCallArguments(call.Arguments, call.ArgumentNames, output, indent, depth);
                     break;
 
                 case MemberCallExpression call:
                     WriteNode(output, indent, $"Member call {call.Name}", call.Span);
                     WriteExpression(call.Target, output, indent + 1, depth + 1);
-                    WriteCallArguments(call.Arguments, output, indent, depth);
+                    WriteCallArguments(call.Arguments, call.ArgumentNames, output, indent, depth);
                     break;
 
                 default:
@@ -1033,12 +1037,19 @@ namespace ArcticC
             }
         }
 
+        private static string DisplayBinding(string name)
+        {
+            int suffix = name.IndexOf('$', 1);
+            return suffix > 0 ? name[..suffix] : name;
+        }
+
         private static void WriteCallArguments(
-            IReadOnlyList<Expression> arguments, TextWriter output, int indent, int depth)
+            IReadOnlyList<Expression> arguments, IReadOnlyList<string?> names, TextWriter output, int indent, int depth)
         {
             for (int index = 0; index < arguments.Count; index++)
             {
-                WriteIndented(output, indent + 1, $"Argument {index + 1}");
+                string label = names.Count > 0 && names[index] is { } name ? $" ({name})" : "";
+                WriteIndented(output, indent + 1, $"Argument {index + 1}{label}");
                 WriteExpression(arguments[index], output, indent + 2, depth + 1);
             }
         }
@@ -1196,7 +1207,7 @@ namespace ArcticC
             output.WriteLine("  arcticc tokens <file|->          Print lexer tokens");
             output.WriteLine("  arcticc ast <file|->             Print the parsed syntax tree");
             output.WriteLine("  arcticc api <file|->             Print public functions and types declared in the source");
-            output.WriteLine("  arcticc check <file|->           Check syntax and imports");
+            output.WriteLine("  arcticc check [--strict] <file|-> Check syntax and imports. --strict also checks names, calls and fields");
             output.WriteLine("  arcticc repl                     Start the interactive REPL");
             output.WriteLine("  arcticc --help                   Show this help");
             output.WriteLine("  arcticc --version                Show the version");
@@ -1234,7 +1245,7 @@ namespace ArcticC
             output.WriteLine(text);
         }
 
-        private static string FormatLiteral(object? value)
+        internal static string FormatLiteral(object? value)
         {
             return value switch
             {

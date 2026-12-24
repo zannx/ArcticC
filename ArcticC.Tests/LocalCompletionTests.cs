@@ -20,6 +20,51 @@ public sealed class LocalCompletionTests
     }
 
     [Fact]
+    public void DisplaysLiteralDefaultsWithoutChangingParameterNames()
+    {
+        const string marked = """
+            func Show(value, label = "A\nB", sep = '\t', offset = -1.5, visible = true, end = null) {}
+            Sho|
+            """;
+        var item = Assert.Single(Query(marked).Items);
+        Assert.Equal("""Show(value, label = "A\nB", sep = '\t', offset = -1.5, visible = true, end = null)""",
+            item.DisplayText);
+        Assert.Equal(new[] { "value", "label", "sep", "offset", "visible", "end" }, item.Parameters);
+    }
+
+    [Fact]
+    public void ShowsOnlySourceNamesAcrossNestedElementLoops()
+    {
+        const string start = "local rows = [[1]]; for (row : rows) { for (item : row) { local amount = item; ";
+        Assert.Equal(new[] { "amount", "item", "row", "rows" }, Query(start + "|").Items.Select(item => item.Name));
+        Assert.Equal(new[] { "row", "rows" }, Query(start + "} |").Items.Select(item => item.Name));
+        Assert.Equal("rows", Assert.Single(Query(start + "} } |").Items).Name);
+    }
+
+    [Fact]
+    public void ExplicitLocalsShadowParametersAndExpireWhileOrdinaryAssignmentsSurvive()
+    {
+        const string start = "func Run(value) { { local value = 2; local temporary = 0; visible = 3; ";
+        Assert.Equal(LocalCompletionKind.Variable, Assert.Single(Query(start + "val|").Items).Kind);
+        Assert.Equal(LocalCompletionKind.Parameter, Assert.Single(Query(start + "} val|").Items).Kind);
+        Assert.Empty(Query(start + "} temp|").Items);
+        Assert.Equal("visible", Assert.Single(Query(start + "} vis|").Items).Name);
+
+        const string loop = "for (local index = 0; index < 3; index = index + 1) { ";
+        Assert.Equal("index", Assert.Single(Query(loop + "ind|").Items).Name);
+        Assert.Empty(Query(loop + "} ind|").Items);
+    }
+
+    [Fact]
+    public void HandlesSlovenianLocalsInsideInterpolationExpressions()
+    {
+        const string start = "#jezik sl\nlokalno števec = 2;\n";
+        Assert.Equal("števec", Assert.Single(Query(start + "izpisi($\"{šte|}\");").Items).Name);
+        Assert.Empty(Query(start + "izpisi($\"šte|").Items);
+        Assert.Empty(Query(start + "lokalno šte|").Items);
+    }
+
+    [Fact]
     public void IncludesHostedConstructorsButNotFreestandingTypes()
     {
         const string marked = "type Stran { dolzina; visina; }\nStr|";

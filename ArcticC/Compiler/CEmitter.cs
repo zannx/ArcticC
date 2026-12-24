@@ -105,6 +105,19 @@ internal static partial class CEmitter
                     Line($"{CString(info.Function.Parameters[index])}{comma}");
                 }
                 CloseBrace(";");
+                if (info.Function.Defaults.Count != 0)
+                {
+                    Line($"static AcValue {info.ParameterTable}_default(size_t index)");
+                    OpenBrace();
+                    Line("switch (index)");
+                    OpenBrace();
+                    for (int i = 0; i < info.Function.Defaults.Count; i++)
+                        if (info.Function.Defaults[i] is { } value)
+                            Line($"case {i}: return {LiteralInitializer(value)};");
+                    Line("default: return ac_null();");
+                    CloseBrace();
+                    CloseBrace();
+                }
                 Line();
             }
 
@@ -401,8 +414,11 @@ internal static partial class CEmitter
         {
             FunctionInfo info = _functionInfos[function];
             string parameters = function.Parameters.Count == 0 ? "NULL" : info.ParameterTable;
+            string defaults = function.Defaults.Count == 0 ? "NULL" : info.ParameterTable + "_default";
+            int required = function.Parameters.Count - function.Defaults.Count(value => value != null);
             Line(
                 $"ac_define(scope, {CString(function.Name)}, {parameters}, " +
+                $"(size_t){required}, {defaults}, " +
                 $"(size_t){function.Parameters.Count}, (size_t){info.Layout.Count}, " +
                 $"{(function.IsExported ? 1 : 0)}, {info.Callback}, {Span(function.Span)});");
         }
@@ -529,7 +545,13 @@ internal static partial class CEmitter
 
         private string EmitLiteral(LiteralExpression literal)
         {
-            string initializer = literal.Value switch
+            string result = RootValue();
+            Line($"{result} = {LiteralInitializer(literal)};");
+            return result;
+        }
+
+        private string LiteralInitializer(LiteralExpression literal) =>
+            literal.Value switch
             {
                 null => "ac_null()",
                 decimal number when TryGetInt32(number, out int integer) =>
@@ -542,11 +564,6 @@ internal static partial class CEmitter
                     literal.Span,
                     $"Unsupported literal type '{literal.Value.GetType().Name}' in native code generation."),
             };
-
-            string result = RootValue();
-            Line($"{result} = {initializer};");
-            return result;
-        }
 
         private string EmitLazyBinary(BinaryExpression binary, bool whenLeftIs)
         {
@@ -572,12 +589,23 @@ internal static partial class CEmitter
             return result;
         }
 
+        private string ArgumentNames(IReadOnlyList<string?> names)
+        {
+            if (names.Count == 0)
+                return "NULL";
+            string table = Local("labels");
+            string labels = string.Join(", ", names.Select(n => n is null ? "NULL" : CString(n)));
+            Line($"static const char *const {table}[] = {{ {labels} }};");
+            return table;
+        }
+
         private string EmitCall(CallExpression call)
         {
             string callable = Local("call");
+            string labels = ArgumentNames(call.ArgumentNames);
             Line(
                 $"AcCallable {callable} = ac_prepare_call(scope, {CString(call.Name)}, " +
-                $"(size_t){call.Arguments.Count}, call_depth, {Span(call.Span)});");
+                $"(size_t){call.Arguments.Count}, {labels}, call_depth, {Span(call.Span)});");
 
             string arguments = "NULL";
             if (call.Arguments.Count > 0)
@@ -623,9 +651,10 @@ internal static partial class CEmitter
         {
             string target = EmitExpression(call.Target);
             string callable = Local("call");
+            string labels = ArgumentNames(call.ArgumentNames);
             Line(
                 $"AcCallable {callable} = ac_prepare_member_call({target}, {CString(call.Name)}, " +
-                $"(size_t){call.Arguments.Count}, call_depth, {Span(call.Span)});");
+                $"(size_t){call.Arguments.Count}, {labels}, call_depth, {Span(call.Span)});");
 
             string arguments = "NULL";
             if (call.Arguments.Count > 0)

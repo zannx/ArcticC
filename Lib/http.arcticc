@@ -1,8 +1,8 @@
 export type HttpResponse { status; body; }
 export type HttpRequest { method; target; }
 
-export func get(url, timeoutMs) {
-    response = __stdlib("http.get", [url, timeoutMs]);
+export func get(url, timeoutMs = 5000) {
+    local response = __stdlib("http.get", [url, timeoutMs]);
     return HttpResponse(response[0], response[1]);
 }
 

@@ -32,6 +32,30 @@ public sealed class ModuleCompletionTests
     }
 
     [Fact]
+    public void ShowsOptionalArgumentsInSignaturesAndPreservesInsertionNames()
+    {
+        const string signature = """sestej(a, b = 2, enota = "EUR", aktivno = false)""";
+        using var module = new ArithmeticModule();
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(module.DocumentPath)!, "racun.arcticc"),
+            $"export func {signature} {{ return a + b; }}");
+
+        var member = Assert.Single(QueryAtEnd(ImportArithmetic + "racun.ses", module.DocumentPath).Members);
+        Assert.Equal(new[] { "a", "b", "enota", "aktivno" }, member.Parameters);
+        Assert.Equal(signature, member.CallSignature);
+        Assert.Equal($"export func {signature}", member.DeclarationText);
+        Assert.Equal($"racun.{signature}", QueryAtEnd(ImportArithmetic + "racun.sestej(1, ", module.DocumentPath).Signature);
+    }
+
+    [Fact]
+    public void CompletesModuleCallsInInterpolationExpressionsOnly()
+    {
+        const string start = "import \"std:json\" as json;\n";
+        Assert.Equal("tryParse", Assert.Single(QueryAtEnd(start + "print($\"{json.try").Members).Name);
+        Assert.Null(QueryAtEnd(start + "json.tryParse($\"text").Signature);
+        Assert.Null(QueryAtEnd(start + "json.tryParse($\"{1}text").Signature);
+    }
+
+    [Fact]
     public void FiltersByThePrefixAndReplacesTheEntireMemberToken()
     {
         using var module = new ArithmeticModule();

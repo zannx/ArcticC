@@ -48,7 +48,10 @@ namespace ArcticC.Syntax
 
     public sealed record BlockStatement(
         IReadOnlyList<Statement> Statements,
-        SourceSpan Span) : Statement(Span);
+        SourceSpan Span) : Statement(Span)
+    {
+        internal bool IsElementLoop { get; init; }
+    }
 
     public sealed record IfStatement(
         Expression Condition,
@@ -94,6 +97,8 @@ namespace ArcticC.Syntax
         SourceSpan Span) : Statement(Span)
     {
         public bool IsExported { get; init; }
+        // Empty for required-only functions. A literal containing null is a real default.
+        public IReadOnlyList<LiteralExpression?> Defaults { get; init; } = [];
         internal SourceSpan NameSpan { get; init; }
     }
 
@@ -128,7 +133,10 @@ namespace ArcticC.Syntax
 
     public sealed record LiteralExpression(
         object? Value,
-        SourceSpan Span) : Expression(Span);
+        SourceSpan Span) : Expression(Span)
+    {
+        internal string? EnumName { get; init; }
+    }
 
     public sealed record NameExpression(
         string Name,
@@ -143,12 +151,18 @@ namespace ArcticC.Syntax
         Expression Left,
         string Operator,
         Expression Right,
-        SourceSpan Span) : Expression(Span);
+        SourceSpan Span) : Expression(Span)
+    {
+        internal bool IsInterpolation { get; init; }
+    }
 
     public sealed record CallExpression(
         string Name,
         IReadOnlyList<Expression> Arguments,
-        SourceSpan Span) : Expression(Span);
+        SourceSpan Span) : Expression(Span)
+    {
+        public IReadOnlyList<string?> ArgumentNames { get; init; } = [];
+    }
 
     public sealed record ArrayExpression(
         IReadOnlyList<Expression> Elements,
@@ -168,5 +182,8 @@ namespace ArcticC.Syntax
         Expression Target,
         string Name,
         IReadOnlyList<Expression> Arguments,
-        SourceSpan Span) : Expression(Span);
+        SourceSpan Span) : Expression(Span)
+    {
+        public IReadOnlyList<string?> ArgumentNames { get; init; } = [];
+    }
 }

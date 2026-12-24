@@ -52,7 +52,11 @@ namespace ArcticC.Syntax
         Slash,
         Percent,
         LanguageDirective,
-        Export
+        Export,
+        InterpolatedString,
+        InterpolationStart,
+        InterpolationMiddle,
+        InterpolationEnd
     }
 
     public sealed record Token(TokenKind Kind, string Lexeme, SourceSpan Span);

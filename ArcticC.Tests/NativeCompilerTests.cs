@@ -9,7 +9,7 @@ using ArcticC.Syntax;
 
 namespace ArcticC.Tests;
 
-public sealed class NativeCompilerTests
+public sealed partial class NativeCompilerTests
 {
     [Theory]
     [InlineData("arm64")]
@@ -251,7 +251,7 @@ public sealed class NativeCompilerTests
     public void FreestandingBuildsAValidMultibootHeader()
     {
         using var scratch = new ScratchDirectory();
-        string source = scratch.Write("hello world.arcticc", """print("Zivjo"); izpisi(" iz ArcticC\n");""");
+        string source = scratch.Write("hello world.arcticc", """print("Zivjo", "iz ArcticC", true);""");
         string imagePath = System.IO.Path.ChangeExtension(source, ".bin");
         string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
 
@@ -277,7 +277,7 @@ public sealed class NativeCompilerTests
     public void FreestandingApplicationPackagesSupportBothPrintNames()
     {
         using var scratch = new ScratchDirectory();
-        string source = scratch.Write("printing.arcticc", """print("English output"); izpisi("Slovenski izpis");""");
+        string source = scratch.Write("printing.arcticc", """print("English output", 2, null); izpisi("Slovenski izpis", true);""");
         string packagePath = Path.Combine(scratch.Path, "printing.acapp");
         string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
         using var error = new StringWriter();
@@ -289,6 +289,20 @@ public sealed class NativeCompilerTests
         ReadOnlySpan<byte> package = ProcessPackage.Read(packagePath);
         Assert.True(package.IndexOf("English output"u8) >= 0);
         Assert.True(package.IndexOf("Slovenski izpis"u8) >= 0);
+    }
+
+    [Theory]
+    [InlineData("print")]
+    [InlineData("izpisi")]
+    public void FreestandingPrintStillRequiresAnArgument(string name)
+    {
+        IReadOnlyList<Statement> program = Parser.Parse(Lexer.Tokenize($"{name}();"));
+
+        LanguageException kernelError = Assert.Throws<LanguageException>(() => FreestandingEmitter.Emit(program));
+        LanguageException applicationError = Assert.Throws<LanguageException>(() => FreestandingEmitter.EmitUserProgram(program));
+
+        Assert.Contains($"function '{name}' expects 1 argument(s), got 0.", kernelError.Message, StringComparison.Ordinal);
+        Assert.Equal(kernelError.Message, applicationError.Message);
     }
 
     [Theory]
@@ -313,7 +327,16 @@ public sealed class NativeCompilerTests
     public async Task FreestandingBootsInQemuWithNoDisks()
     {
         using var scratch = new ScratchDirectory();
-        string source = scratch.Write("greeting.arcticc", """print("Zivjo"); izpisi(" iz ArcticC\n");""");
+        string source = scratch.Write("greeting.arcticc", """
+            func argument(value) {
+                print("<");
+                print(value);
+                print(">");
+                return value;
+            }
+            result = print("Zivjo", argument(1), argument(2), true, null);
+            izpisi("|", result, "iz ArcticC\n");
+            """);
         string image = System.IO.Path.ChangeExtension(source, ".bin");
         string qemu = Environment.GetEnvironmentVariable("ARCTICC_TEST_QEMU")!;
         string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
@@ -332,7 +355,7 @@ public sealed class NativeCompilerTests
             await process.WaitForExitAsync(timeout.Token);
             Assert.Empty(await stderr);
             Assert.Equal(33, process.ExitCode);
-            Assert.Equal("Zivjo iz ArcticC\n", (await stdout).ReplaceLineEndings("\n"));
+            Assert.Equal("<1><2>Zivjo,1,2,true,|,,iz ArcticC\n", (await stdout).ReplaceLineEndings("\n"));
         }
         finally
         {
@@ -688,6 +711,35 @@ public sealed class NativeCompilerTests
         Assert.Equal(0, execution.ExitCode);
         Assert.Empty(execution.Error);
         Assert.Equal("native:\n16\0 quote: \"", execution.Output);
+    }
+
+    [WithTestGcc]
+    public async Task NativePrintJoinsEvaluatedArgumentsWithCommas()
+    {
+        using var scratch = new ScratchDirectory();
+        string source = scratch.Write("print.arcticc", """
+            count = 0;
+            func next() {
+                count = count + 1;
+                print("[", count, "]");
+                return count;
+            }
+
+            result = print("Hello", next(), next(), null, false);
+            izpisi("|", "", 4.5);
+            if (result == null) { print(" OK"); }
+            """);
+        string target = Path.Combine(scratch.Path, "print.exe");
+        string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
+
+        var result = Compile("--gcc", gcc, source, "-o", target);
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+
+        var execution = await RunNative(target, scratch.Path);
+        Assert.Equal(0, execution.ExitCode);
+        Assert.Empty(execution.Error);
+        Assert.Equal("[,1,][,2,]Hello,1,2,,false|,,4.5 OK", execution.Output);
     }
 
     [WithTestGcc]

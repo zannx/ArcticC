@@ -125,6 +125,7 @@ namespace ArcticC.Syntax
             private int _column = 1;
             private bool _allowSlovenianKeywords;
             private bool _hasCode;
+            private readonly Stack<SourceSpan> _interpolations = new();
 
             public Scanner(
                 string source,
@@ -173,6 +174,13 @@ namespace ArcticC.Syntax
 
                     switch (current)
                     {
+                        case '$' when Peek(1) == '"':
+                            ReadInterpolation(start, span, first: true);
+                            break;
+                        case '}' when _interpolations.Count > 0:
+                            _interpolations.Pop();
+                            ReadInterpolation(start, span, first: false);
+                            break;
                         case '°':
                             ReadLegacyComment(start, span);
                             break;
@@ -276,6 +284,8 @@ namespace ArcticC.Syntax
                             break;
                     }
                 }
+                if (IsStrict && _interpolations.Count > 0)
+                    throw new LanguageException(_interpolations.Peek(), "Unterminated interpolation expression.");
             }
 
             private bool IsAtEnd => _index >= _source.Length;
@@ -355,15 +365,27 @@ namespace ArcticC.Syntax
                 if (!Keywords.TryGetValue(lexeme, out var kind) &&
                     !(_allowSlovenianKeywords && SlovenianKeywords.TryGetValue(lexeme, out kind)))
                 {
-                    kind = lexeme == "export" && IsFollowedByExportableDeclaration()
-                        ? TokenKind.Export
-                        : TokenKind.Identifier;
+                    kind = TokenKind.Identifier;
+                    if (lexeme == "export")
+                    {
+                        var word = NextWord();
+                        if (word is "func" or "type" || (_allowSlovenianKeywords && word is "tip"))
+                            kind = TokenKind.Export;
+                    }
+                    else if (_highlights != null &&
+                        (lexeme is "local" or "enum" || (_allowSlovenianKeywords && lexeme is "lokalno" or "naštevanje")) &&
+                        NextWord() is [var first, ..] && IsIdentifierStart(first))
+                    {
+                        _hasCode = true;
+                        AddHighlight(start, HighlightKind.Keyword);
+                        return;
+                    }
                 }
 
                 AddToken(kind, start, span, lexeme: lexeme);
             }
 
-            private bool IsFollowedByExportableDeclaration()
+            private ReadOnlySpan<char> NextWord()
             {
                 int position = _index;
                 while (position < _source.Length)
@@ -379,7 +401,7 @@ namespace ArcticC.Syntax
 
                     int closingComment = _source.IndexOf('°', position + 1);
                     if (closingComment < 0)
-                        return false;
+                        return [];
                     position = closingComment + 1;
                 }
 
@@ -388,8 +410,7 @@ namespace ArcticC.Syntax
                 while (length < remaining.Length && IsIdentifierPart(remaining[length]))
                     length++;
 
-                var word = remaining[..length];
-                return word is "func" or "type" || (_allowSlovenianKeywords && word is "tip");
+                return remaining[..length];
             }
 
             private void ReadLanguageDirective(int start, SourceSpan span)
@@ -437,6 +458,52 @@ namespace ArcticC.Syntax
                 }
 
                 AddToken(TokenKind.Number, start, span);
+            }
+
+            // Return to the regular scanner between braces, so expressions have
+            // normal token positions, comments, nested strings and editor colors.
+            private void ReadInterpolation(int start, SourceSpan span, bool first)
+            {
+                Advance(); // '$' or '}'
+                if (first)
+                    Advance();
+                while (!IsAtEnd && Current is not ('\r' or '\n'))
+                {
+                    if (Current == '"')
+                    {
+                        Advance();
+                        AddToken(first ? TokenKind.InterpolatedString : TokenKind.InterpolationEnd, start, span);
+                        return;
+                    }
+                    if (Current is '{' or '}' && Current == Peek(1))
+                    {
+                        Advance();
+                        Advance();
+                        continue;
+                    }
+                    if (Current == '{')
+                    {
+                        _interpolations.Push(CurrentSpan);
+                        Advance();
+                        AddToken(first ? TokenKind.InterpolationStart : TokenKind.InterpolationMiddle, start, span);
+                        return;
+                    }
+                    if (Current == '}' && IsStrict)
+                        throw new LanguageException(CurrentSpan, "Escape a literal '}' as '}}'.");
+                    if (Current == '\\')
+                    {
+                        var escape = CurrentSpan;
+                        Advance();
+                        if (IsAtEnd || Current is '\r' or '\n')
+                            break;
+                        if (IsStrict)
+                            DecodeEscape(Current, escape);
+                    }
+                    Advance();
+                }
+                if (IsStrict)
+                    throw new LanguageException(span, "Unterminated interpolated string.");
+                AddToken(first ? TokenKind.InterpolatedString : TokenKind.InterpolationEnd, start, span, unterminated: true);
             }
 
             private void ReadQuotedLiteral(
@@ -535,7 +602,9 @@ namespace ArcticC.Syntax
                 TokenKind.Identifier => null,
                 TokenKind.LanguageDirective => HighlightKind.Directive,
                 TokenKind.Number => HighlightKind.Number,
-                TokenKind.String or TokenKind.Character => HighlightKind.String,
+                TokenKind.String or TokenKind.Character or TokenKind.InterpolatedString or
+                TokenKind.InterpolationStart or TokenKind.InterpolationMiddle or TokenKind.InterpolationEnd
+                    => HighlightKind.String,
                 TokenKind.LeftParenthesis or TokenKind.RightParenthesis or
                 TokenKind.LeftBrace or TokenKind.RightBrace or
                 TokenKind.LeftBracket or TokenKind.RightBracket or TokenKind.Comma or

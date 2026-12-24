@@ -209,11 +209,12 @@ internal sealed partial class EditorForm
             string source = TextForParsing(path);
             ProjectManifest? configuration = FindConfiguration(path);
             VisualDesignNode? window = FindProcessWindow(path);
-            if (window is not null || configuration?.Applications.Values.Contains(path, StringComparer.OrdinalIgnoreCase) == true)
-                return CheckProcessSource(source, path, window);
-
+            bool process = window is not null ||
+                configuration?.Applications.Values.Contains(path, StringComparer.OrdinalIgnoreCase) == true;
+            string? click = window?.Children.FirstOrDefault()?.Children
+                .FirstOrDefault(child => child.Kind == VisualWidgetKind.Button)?.Handler;
             return SourceCheck.FindError(source, path, configuration?.IsFreestanding == true,
-                ReadModule, cancellation, ReadManifest, ManifestExists);
+                ReadModule, cancellation, ReadManifest, ManifestExists, strict: true, process: process, windowClickHandler: click);
         }
 
         internal VisualMarkup ReadLayout(string path)
@@ -237,22 +238,6 @@ internal sealed partial class EditorForm
             {
                 // Invalid layouts have their own diagnostics.
                 return null;
-            }
-        }
-
-        private static SourceDiagnostic? CheckProcessSource(string source, string path, VisualDesignNode? window)
-        {
-            try
-            {
-                IReadOnlyList<Statement> program = Parser.Parse(Lexer.Tokenize(source, path));
-                string? click = window?.Children.FirstOrDefault()?.Children
-                    .FirstOrDefault(child => child.Kind == VisualWidgetKind.Button)?.Handler;
-                _ = FreestandingEmitter.EmitUserProgram(program, click);
-                return null;
-            }
-            catch (LanguageException exception)
-            {
-                return new SourceDiagnostic(exception.Span, exception.Message);
             }
         }
 

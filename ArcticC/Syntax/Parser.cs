@@ -5,7 +5,7 @@ using System.Text;
 
 namespace ArcticC.Syntax
 {
-    public static class Parser
+    public static partial class Parser
     {
         public static IReadOnlyList<Statement> Parse(IReadOnlyList<Token> tokens)
         {
@@ -34,7 +34,7 @@ namespace ArcticC.Syntax
         internal static IReadOnlyList<Statement> ParseNavigationPrefix(IReadOnlyList<Token> tokens) =>
             new ParserState(tokens).ParseProgram(stopAtIncompleteStatement: true);
 
-        private sealed class ParserState
+        private sealed partial class ParserState
         {
             private const int MaximumNestingDepth = 256;
 
@@ -52,7 +52,7 @@ namespace ArcticC.Syntax
             public IReadOnlyList<Statement> ParseProgram(bool stopAtIncompleteStatement = false)
             {
                 var statements = new List<Statement>();
-                Match(TokenKind.LanguageDirective);
+                _slovenian = Match(TokenKind.LanguageDirective);
 
                 while (!Check(TokenKind.EndOfFile))
                 {
@@ -63,6 +63,12 @@ namespace ArcticC.Syntax
 
                     try
                     {
+                        if (IsDeclaration("enum", "naštevanje"))
+                        {
+                            ParseEnum();
+                            continue;
+                        }
+
                         if (Match(TokenKind.Import))
                         {
                             statements.Add(ParseImport(Previous));
@@ -200,8 +206,15 @@ namespace ArcticC.Syntax
                 };
             }
 
-            private Statement ParseAssignmentOrExpression(bool requireSemicolon)
+            private Statement ParseAssignmentOrExpression(bool requireSemicolon, bool allowLocal = true)
             {
+                if (IsDeclaration("local", "lokalno"))
+                {
+                    if (!allowLocal)
+                        throw Error(Current, "A local declaration is not allowed in the for increment.");
+                    return ParseLocal(requireSemicolon);
+                }
+
                 var target = ParseExpression();
                 if (Match(TokenKind.Equal))
                 {
@@ -354,12 +367,16 @@ namespace ArcticC.Syntax
                 return new WhileStatement(condition, body, whileToken.Span);
             }
 
-            private ForStatement ParseFor(Token forToken)
+            private Statement ParseFor(Token forToken)
             {
                 Expect(TokenKind.LeftParenthesis, "Expected '(' after 'for'.");
                 EnterNesting(forToken.Span);
+                using var scope = EnterScope();
                 try
                 {
+                    if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Colon)
+                        return ParseElementLoop(forToken);
+
                     Statement? initializer = null;
                     if (!Check(TokenKind.Semicolon))
                     {
@@ -379,7 +396,7 @@ namespace ArcticC.Syntax
                     Statement? increment = null;
                     if (!Check(TokenKind.RightParenthesis))
                     {
-                        increment = ParseAssignmentOrExpression(requireSemicolon: false);
+                        increment = ParseAssignmentOrExpression(requireSemicolon: false, allowLocal: false);
                     }
 
                     Expect(TokenKind.RightParenthesis, "Expected ')' after the for clauses.");
@@ -473,6 +490,7 @@ namespace ArcticC.Syntax
                             "A switch statement must contain at least one case or default arm.");
                     }
 
+                    CheckEnumCases(value, arms, hasDefault, switchToken.Span);
                     return new SwitchStatement(value, arms.AsReadOnly(), switchToken.Span);
                 }
                 finally
@@ -483,6 +501,7 @@ namespace ArcticC.Syntax
 
             private BlockStatement ParseSwitchArmBody(Token armToken)
             {
+                using var scope = EnterScope();
                 var statements = new List<Statement>();
                 while (!Check(TokenKind.Case)
                     && !Check(TokenKind.Default)
@@ -545,6 +564,7 @@ namespace ArcticC.Syntax
                 Expect(TokenKind.LeftParenthesis, "Expected '(' after the function name.");
 
                 var parameters = new List<string>();
+                var defaults = new List<LiteralExpression?>();
                 var parameterNames = new HashSet<string>(StringComparer.Ordinal);
                 if (!Check(TokenKind.RightParenthesis))
                 {
@@ -561,6 +581,12 @@ namespace ArcticC.Syntax
                         }
 
                         parameters.Add(parameter.Lexeme);
+                        if (Match(TokenKind.Equal))
+                            defaults.Add(ParseDefault());
+                        else if (defaults.Count != 0 && defaults[^1] != null)
+                            throw Error(parameter, "A required parameter cannot follow a default parameter.");
+                        else
+                            defaults.Add(null);
                     }
                     while (Match(TokenKind.Comma));
                 }
@@ -571,6 +597,9 @@ namespace ArcticC.Syntax
                 var enclosingSwitchDepth = _switchDepth;
                 _loopDepth = 0;
                 _switchDepth = 0;
+                using var scope = EnterScope();
+                foreach (string parameter in parameters)
+                    _bindings.Peek()[parameter] = parameter;
                 BlockStatement body;
                 try
                 {
@@ -589,6 +618,7 @@ namespace ArcticC.Syntax
                     declarationToken.Span)
                 {
                     IsExported = isExported,
+                    Defaults = defaults.Count == 0 || defaults[^1] is null ? [] : defaults.AsReadOnly(),
                     NameSpan = name.Span,
                 };
             }
@@ -618,6 +648,7 @@ namespace ArcticC.Syntax
             private BlockStatement ParseBlock()
             {
                 var openingBrace = Expect(TokenKind.LeftBrace, "Expected '{'.");
+                using var scope = EnterScope();
                 EnterNesting(openingBrace.Span);
                 try
                 {
@@ -843,8 +874,14 @@ namespace ArcticC.Syntax
                             expression = new MemberCallExpression(
                                 expression,
                                 member.Lexeme,
-                                ParseArguments(Previous.Span),
-                                member.Span);
+                                ParseArguments(Previous.Span, out var names),
+                                member.Span) { ArgumentNames = names };
+                        }
+                        else if (expression is NameExpression owner && _enums.TryGetValue(owner.Name, out var members))
+                        {
+                            if (!members.TryGetValue(member.Lexeme, out decimal ordinal))
+                                throw Error(member, $"Unknown member '{owner.Name}.{member.Lexeme}'.");
+                            expression = new LiteralExpression(ordinal, member.Span) { EnumName = owner.Name };
                         }
                         else
                         {
@@ -863,6 +900,9 @@ namespace ArcticC.Syntax
 
             private Expression ParsePrimary()
             {
+                if (Match(TokenKind.InterpolationStart, TokenKind.InterpolatedString))
+                    return ParseInterpolation(Previous);
+
                 if (Match(TokenKind.Number))
                 {
                     var token = Previous;
@@ -913,13 +953,13 @@ namespace ArcticC.Syntax
                     var name = Previous;
                     if (!Match(TokenKind.LeftParenthesis))
                     {
-                        return new NameExpression(name.Lexeme, name.Span);
+                        return new NameExpression(ResolveVariable(name.Lexeme), name.Span);
                     }
 
                     return new CallExpression(
                         name.Lexeme,
-                        ParseArguments(Previous.Span),
-                        name.Span);
+                        ParseArguments(Previous.Span, out var names),
+                        name.Span) { ArgumentNames = names };
                 }
 
                 if (Match(TokenKind.LeftBracket))
@@ -971,22 +1011,35 @@ namespace ArcticC.Syntax
                 throw Error(Current, $"Expected an expression, but found {Describe(Current)}.");
             }
 
-            private IReadOnlyList<Expression> ParseArguments(SourceSpan openingSpan)
+            private IReadOnlyList<Expression> ParseArguments(SourceSpan openingSpan, out IReadOnlyList<string?> names)
             {
                 EnterNesting(openingSpan);
                 try
                 {
                     var arguments = new List<Expression>();
+                    List<string?>? labels = null;
                     if (!Check(TokenKind.RightParenthesis))
                     {
                         do
                         {
+                            if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Colon)
+                            {
+                                Token label = Current;
+                                _index += 2;
+                                labels ??= new List<string?>(new string?[arguments.Count]);
+                                if (labels.Contains(label.Lexeme))
+                                    throw Error(label, $"Duplicate argument '{label.Lexeme}'.");
+                                labels.Add(label.Lexeme);
+                            }
+                            else if (labels is not null)
+                                throw Error(Current, "A positional argument cannot follow a named argument.");
                             arguments.Add(ParseExpression());
                         }
                         while (Match(TokenKind.Comma));
                     }
 
                     Expect(TokenKind.RightParenthesis, "Expected ')' after function arguments.");
+                    names = labels is null ? [] : labels.AsReadOnly();
                     return arguments.AsReadOnly();
                 }
                 finally

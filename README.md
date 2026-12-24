@@ -12,22 +12,26 @@ in C#. Source files use the `.arcticc` extension.
 
 - decimal, Boolean, string, character, and `null` values, plus mutable arrays,
   growable lists, dictionaries, and instances of user-defined types;
-- Unicode identifiers and assignment-based variables;
+- Unicode identifiers, assignment-based variables and explicit block locals;
 - arithmetic, string concatenation, numeric string conversions, and strict
   logical expressions with `and`, `or`, `not`, and `xor`;
-- `if`/`else if`/`else`, `while`/`for` with `break` and `continue`, and
-  `switch` with explicit `fallthrough`;
+- `if`/`else if`/`else`, `while`, counted and element-based `for` loops,
+  and `switch` with enum coverage checks and explicit `fallthrough`;
+- string interpolation, named arguments and default parameter values;
 - functions, numeric math built-ins, and a bounded `sleep` built-in;
-- hosted console input with `readLine()` or `preberi()`, output with
-  `print(value)` or `izpisi(value)`, and command-line arguments with `args()`;
+- hosted console input with `readLine()` or `preberi()`, comma-separated output
+  with `print(first, ...)` or `izpisi(prva, ...)`, and command-line arguments
+  with `args()`;
 - top-level source imports with optional namespaces and bundled libraries
   for math, strings with regular expressions, and text files;
-- project dependencies, a test runner, and a source formatter;
+- project dependencies, semantic checks in the IDE and `arcticc check --strict`,
+  a test runner and a source formatter;
 - native executable compilation through a trusted GCC toolchain;
 - a REPL plus commands for running and inspecting source files.
 
 See the [language reference](docs/language-reference.md) for the exact supported
-syntax and runtime rules.
+syntax and runtime rules. Try the [Slovenian language tour](Examples/language-tour.arcticc)
+or see the [language development goal and acceptance tests](docs/language-goal.md).
 
 ## Requirements
 
@@ -733,7 +737,7 @@ During development, prefix each command with `dotnet run --project ArcticC --`:
 | `tokens <source>` | Print the token stream without running the program. |
 | `ast <source>` | Print the parsed representation without running the program. |
 | `api <source>` | Print public function signatures and type fields declared in the source. |
-| `check <source>` | Check syntax and resolve imports, including dependencies. |
+| `check [--strict] <source>` | Check syntax and imports. Add `--strict` to check names, arguments and fields. |
 | `compile <file> [--debug] [--arch anycpu\|x86\|x64] [-o <output>] [--gcc <path>]` | Build a hosted native executable with optional debug symbols and a target architecture. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding operating-system project from the IDE's template. |

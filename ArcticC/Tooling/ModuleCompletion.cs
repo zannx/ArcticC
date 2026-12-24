@@ -83,8 +83,10 @@ internal static class ModuleCompletion
         return new ModuleCompletionResult(replacementStart, replacementLength, members, signature);
     }
 
-    private static bool ContainsProtectedCaret(EditorToken token, int caret) =>
-        (token.IsComment || token.Kind is TokenKind.String or TokenKind.Character) &&
+    internal static bool ContainsProtectedCaret(EditorToken token, int caret) =>
+        (token.IsComment || token.Kind is TokenKind.String or TokenKind.Character or
+            TokenKind.InterpolatedString or TokenKind.InterpolationStart or
+            TokenKind.InterpolationMiddle or TokenKind.InterpolationEnd) &&
         caret > token.Start &&
         (caret < token.End || (token.Unterminated && caret == token.End));
 

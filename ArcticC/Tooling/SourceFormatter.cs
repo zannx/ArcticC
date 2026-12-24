@@ -213,8 +213,13 @@ internal static class SourceFormatter
                     return;
                 case TokenKind.Colon:
                     TrimHorizontalSpace();
+                    if (_forParenthesisDepths.TryPeek(out int forDepth) && forDepth == _parenthesisDepth)
+                        Space();
                     Write(token.Lexeme);
-                    BeginSwitchArm();
+                    if (_parenthesisDepth != 0)
+                        Space();
+                    else
+                        BeginSwitchArm();
                     return;
                 case TokenKind.Dot:
                     TrimHorizontalSpace();
@@ -482,13 +487,14 @@ internal static class SourceFormatter
             if (previous.Kind == TokenKind.Else && current.Kind == TokenKind.If)
                 return true;
 
-            return IsWordLike(previous) && IsWordLike(current);
+            return (IsWordLike(previous) || previous.Kind == TokenKind.InterpolationEnd) &&
+                (IsWordLike(current) || current.Kind == TokenKind.InterpolationStart);
         }
 
         private static bool IsWordLike(Token token)
         {
             return token.Kind is TokenKind.Identifier or TokenKind.Number or
-                TokenKind.String or TokenKind.Character or TokenKind.True or
+                TokenKind.String or TokenKind.Character or TokenKind.InterpolatedString or TokenKind.True or
                 TokenKind.False or TokenKind.Null or TokenKind.If or
                 TokenKind.Else or TokenKind.While or TokenKind.For or
                 TokenKind.Switch or TokenKind.Case or TokenKind.Default or
@@ -502,7 +508,8 @@ internal static class SourceFormatter
             if (previous is null)
                 return true;
 
-            return previous.Kind is TokenKind.LeftParenthesis or
+            return previous.Kind is TokenKind.InterpolationStart or TokenKind.InterpolationMiddle or
+                TokenKind.LeftParenthesis or
                 TokenKind.LeftBracket or TokenKind.Comma or TokenKind.Colon or
                 TokenKind.Equal or TokenKind.EqualEqual or TokenKind.BangEqual or
                 TokenKind.Less or TokenKind.LessEqual or TokenKind.Greater or

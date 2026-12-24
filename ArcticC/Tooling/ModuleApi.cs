@@ -7,9 +7,10 @@ internal sealed record ModuleApiDeclaration(
     string Name,
     IReadOnlyList<string> Parameters,
     bool IsType,
-    bool IsExported)
+    bool IsExported,
+    IReadOnlyList<LiteralExpression?>? Defaults = null)
 {
-    internal string CallSignature => $"{Name}({string.Join(", ", Parameters)})";
+    internal string CallSignature => ModuleApi.FormatSignature(Name, Parameters, Defaults);
 
     internal string DeclarationText
     {
@@ -27,6 +28,19 @@ internal sealed record ModuleApiDeclaration(
 
 internal static class ModuleApi
 {
+    // Keep insertion names separate from the human-readable parameter defaults.
+    internal static string FormatSignature(string name, IReadOnlyList<string> parameters,
+        IReadOnlyList<LiteralExpression?>? defaults)
+    {
+        if (defaults is not { Count: > 0 })
+            return $"{name}({string.Join(", ", parameters)})";
+
+        var labels = parameters.Select((parameter, index) => defaults[index] is { } literal
+            ? $"{parameter} = {Program.FormatLiteral(literal.Value)}"
+            : parameter);
+        return $"{name}({string.Join(", ", labels)})";
+    }
+
     internal static IReadOnlyList<ModuleApiDeclaration> GetDeclarations(IReadOnlyList<Statement> statements)
     {
         bool explicitExports = ModuleLoader.UsesExplicitExports(statements);
@@ -36,7 +50,7 @@ internal static class ModuleApi
             switch (statement)
             {
                 case FunctionStatement function when !explicitExports || function.IsExported:
-                    declarations.Add(new(function.Name, function.Parameters, IsType: false, function.IsExported));
+                    declarations.Add(new(function.Name, function.Parameters, IsType: false, function.IsExported, function.Defaults));
                     break;
                 case TypeStatement type when !explicitExports || type.IsExported:
                     declarations.Add(new(type.Name, type.Fields, IsType: true, type.IsExported));

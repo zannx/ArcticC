@@ -61,6 +61,9 @@ internal sealed partial class EditorForm
 
         string source = document.Editor.Text;
         string? path = document.FilePath;
+        // A signature may already have changed in another tab without being saved yet.
+        Dictionary<string, string>? buffers = OpenDocuments.Any(other => other != document && other.IsDirty && HasArcticSource(other))
+            ? CaptureOpenSourceBuffers() : null;
         using var work = new CancellationTokenSource();
         diagnosticWork?.Cancel();
         diagnosticWork = work;
@@ -70,7 +73,10 @@ internal sealed partial class EditorForm
             {
                 DiagnosticProject context = ReadDiagnosticProject(path);
                 work.Token.ThrowIfCancellationRequested();
-                SourceDiagnostic? diagnostic = SourceCheck.FindError(source, path, context.Freestanding);
+                IReadOnlyList<Statement> ReadModule(string file) =>
+                    Parser.Parse(Lexer.Tokenize(buffers!.TryGetValue(file, out string? text) ? text : File.ReadAllText(file), file));
+                SourceDiagnostic? diagnostic = SourceCheck.FindError(source, path, context.Freestanding,
+                    readSourceModule: buffers is null ? null : ReadModule, cancellationToken: work.Token, strict: true);
                 work.Token.ThrowIfCancellationRequested();
                 return (diagnostic, ReadDiagnosticProject(path) == context);
             }, work.Token);
@@ -79,7 +85,7 @@ internal sealed partial class EditorForm
                 !ReferenceEquals(activeDocument, document) || document.FilePath != path || document.Editor.Text != source)
                 return;
 
-            if (checkedSource.ContextMatches)
+            if (checkedSource.ContextMatches && (buffers is null || OpenSourceBuffersMatch(buffers)))
                 DisplayDiagnostic(checkedSource.Diagnostic, source);
             else
                 ScheduleDiagnostics();

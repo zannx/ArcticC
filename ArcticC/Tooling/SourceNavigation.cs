@@ -215,6 +215,12 @@ internal static partial class SourceNavigation
         return Math.Min(offset + Math.Max(0, span.Column - 1), source.Length);
     }
 
+    internal static IEnumerable<Statement> WalkScope(IEnumerable<Statement> statements, CancellationToken cancellationToken) =>
+        WalkStatements(statements, cancellationToken, includeFunctionBodies: false).Select(item => item.Statement);
+
+    internal static IEnumerable<Expression> WalkExpressions(Statement statement, CancellationToken cancellationToken) =>
+        WalkExpressions(StatementExpressions(statement), cancellationToken);
+
     private static IEnumerable<(Statement Statement, FunctionScope? Scope)> WalkStatements(
         IEnumerable<Statement> statements, CancellationToken cancellationToken, bool includeFunctionBodies = true)
     {

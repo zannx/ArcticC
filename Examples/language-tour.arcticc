@@ -1,0 +1,24 @@
+#jezik sl
+uvozi "std:json" kot json;
+naštevanje Nacin {
+    Vsota, Dvojno
+}
+func izracun(tocke, nacin = Nacin.Vsota) {
+    lokalno skupaj = 0;
+    za (tocka : tocke) {
+        izberi (nacin) {
+            primer Nacin.Vsota:
+                skupaj = skupaj + tocka;
+            primer Nacin.Dvojno:
+                skupaj = skupaj + 2 * tocka;
+        }
+    }
+    vrni skupaj;
+}
+lokalno rezultat = json.tryParse(text: "[2, 4, 7]");
+če (rezultat.ok) {
+    lokalno tocke = rezultat.value;
+    izpisi($"Vsota {izracun(tocke)}, dvojno {izracun(tocke, nacin: Nacin.Dvojno)}\n");
+} sicer {
+    izpisi($"Napaka {rezultat.error}\n");
+}

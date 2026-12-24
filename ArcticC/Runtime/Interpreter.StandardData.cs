@@ -20,6 +20,7 @@ public sealed partial class Interpreter
             return operation switch
             {
                 "json.parse" => ParseStandardJson(StandardString(args[0], operation, span)),
+                "json.tryParse" => TryParseStandardJson(StandardString(args[0], operation, span)),
                 "json.stringify" or "yaml.stringify" => WriteStandardJson(args[0]),
                 "csv.parse" => ParseStandardCsv(StandardString(args[0], operation, span)),
                 "csv.stringify" => WriteStandardCsv(args[0]),
@@ -40,6 +41,20 @@ public sealed partial class Interpreter
     {
         using JsonDocument document = JsonDocument.Parse(text);
         return ReadStandardJson(document.RootElement);
+    }
+
+    private static ArrayValue TryParseStandardJson(string text)
+    {
+        try
+        {
+            return new ArrayValue([true, ParseStandardJson(text), null]);
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException
+            or InvalidOperationException or EncoderFallbackException)
+        {
+            // Escaped surrogates and out-of-range numbers can fail during value conversion.
+            return new ArrayValue([false, null, exception.Message]);
+        }
     }
 
     private static object? ReadStandardJson(JsonElement element)

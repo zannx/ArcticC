@@ -51,7 +51,7 @@ public sealed partial class Interpreter
                 throw new LanguageException(handler.Span, $"Visual handler '{handler.Name}' is not a function.");
 
             var interpreter = CreateInterpreter(token);
-            return interpreter.CallCallable(handler.Name, [new LiteralExpression(value, handler.Span)],
+            return interpreter.CallCallable(handler.Name, [new LiteralExpression(value, handler.Span)], [],
                 handler.Span, function, _scope, callDepth: 0, depth: 0);
         }
 

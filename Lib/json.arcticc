@@ -1,5 +1,12 @@
+export type ParseResult { ok; value; error; }
+
 export func parse(text) {
     return __stdlib("json.parse", [text]);
+}
+
+export func tryParse(text) {
+    local result = __stdlib("json.tryParse", [text]);
+    return ParseResult(result[0], result[1], result[2]);
 }
 
 export func stringify(value) {

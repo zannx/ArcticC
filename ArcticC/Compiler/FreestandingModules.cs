@@ -150,6 +150,8 @@ internal static class FreestandingModules
                     Name = scope.Variable(assign.Name, assign.Span),
                     Value = Rewrite(assign.Value, scope, depth),
                 },
+                BlockStatement { IsElementLoop: true } =>
+                    throw Error(statement.Span, "element iteration requires a hosted array or list."),
                 BlockStatement block => block with
                 {
                     Statements = block.Statements.Select(child => Rewrite(child, scope, depth)).ToArray(),
@@ -159,6 +161,15 @@ internal static class FreestandingModules
                     Condition = Rewrite(conditional.Condition, scope, depth),
                     Then = (BlockStatement)Rewrite(conditional.Then, scope, depth),
                     Else = conditional.Else is { } alternative ? Rewrite(alternative, scope, depth) : null,
+                },
+                SwitchStatement selection => selection with
+                {
+                    Value = Rewrite(selection.Value, scope, depth),
+                    Arms = selection.Arms.Select(arm => arm with
+                    {
+                        Label = arm.Label is null ? null : Rewrite(arm.Label, scope, depth),
+                        Body = (BlockStatement)Rewrite(arm.Body, scope, depth),
+                    }).ToArray(),
                 },
                 WhileStatement loop => loop with
                 {
@@ -193,6 +204,7 @@ internal static class FreestandingModules
                 CallExpression call => call with
                 {
                     Name = ResolveCall(call, scope),
+                    ArgumentNames = scope.QualifyArguments(call.ArgumentNames),
                     Arguments = call.Arguments.Select(argument => Rewrite(argument, scope, depth)).ToArray(),
                 },
                 MemberCallExpression { Target: NameExpression target } call when scope.TargetLibraries.Contains(target.Name) => call with
@@ -202,7 +214,10 @@ internal static class FreestandingModules
                 },
                 MemberCallExpression { Target: NameExpression target } call when scope.Modules.TryGetValue(target.Name, out Scope? module) =>
                     new CallExpression(ResolveMemberCall(call, target.Name, module),
-                        call.Arguments.Select(argument => Rewrite(argument, scope, depth)).ToArray(), call.Span),
+                        call.Arguments.Select(argument => Rewrite(argument, scope, depth)).ToArray(), call.Span)
+                    {
+                        ArgumentNames = module.QualifyArguments(call.ArgumentNames),
+                    },
                 MemberExpression { Target: NameExpression target } member when scope.Modules.TryGetValue(target.Name, out Scope? module) =>
                     new NameExpression(ResolveMemberValue(member, target.Name, module), member.Span),
                 _ => expression,
@@ -213,7 +228,7 @@ internal static class FreestandingModules
         {
             if (scope.Functions.TryGetValue(call.Name, out FunctionStatement? function))
             {
-                CheckArity(call.Name, call.Span, call.Arguments.Count, function.Parameters.Count);
+                FreestandingEmitter.BindArguments(function, call.Arguments.Count, call.ArgumentNames, call.Span);
                 return scope.Qualify(call.Name);
             }
             if (FreestandingEmitter.IsRuntimeFunction(call.Name))
@@ -229,7 +244,8 @@ internal static class FreestandingModules
                 throw Error(call.Span, $"module '{alias}' has no function named '{call.Name}'.");
             if (module.HasExplicitExports && !function.IsExported)
                 throw Error(call.Span, $"module function '{alias}.{call.Name}' is private.");
-            CheckArity($"{alias}.{call.Name}", call.Span, call.Arguments.Count, function.Parameters.Count);
+            FreestandingEmitter.BindArguments(function with { Name = $"{alias}.{call.Name}" },
+                call.Arguments.Count, call.ArgumentNames, call.Span);
             return module.Qualify(call.Name);
         }
 
@@ -240,12 +256,6 @@ internal static class FreestandingModules
             if (module.HasExplicitExports)
                 throw Error(member.Span, $"module value '{alias}.{member.Name}' is private.");
             return module.Qualify(member.Name);
-        }
-
-        private static void CheckArity(string function, SourceSpan span, int actual, int expected)
-        {
-            if (actual != expected)
-                throw Error(span, $"function '{function}' expects {expected} argument(s), got {actual}.");
         }
     }
 
@@ -260,6 +270,8 @@ internal static class FreestandingModules
 
         internal bool IsNamespace(string name) => Modules.ContainsKey(name) || TargetLibraries.Contains(name);
         internal string Qualify(string name) => prefix + name;
+        internal IReadOnlyList<string?> QualifyArguments(IReadOnlyList<string?> names) =>
+            names.Count == 0 ? names : names.Select(name => name is null ? null : Qualify(name)).ToArray();
 
         internal string Variable(string name, SourceSpan span)
         {

@@ -12,7 +12,13 @@ typedef struct {
     const char *at;
     const char *end;
     AcSpan span;
+    const char *error;
 } AcDataInput;
+
+static AcDataInput ac_data_input(AcText text, AcSpan span)
+{
+    return (AcDataInput){ text.bytes, text.bytes + text.length, span, NULL };
+}
 
 typedef struct {
     char *bytes;
@@ -104,7 +110,13 @@ static int ac_data_hex(char byte)
     return -1;
 }
 
-static uint32_t ac_data_utf8(AcDataInput *input)
+static uint32_t ac_data_bad_character(AcDataInput *input, const char *message)
+{
+    input->error = message;
+    return 0;
+}
+
+static uint32_t ac_data_read_utf8(AcDataInput *input)
 {
     unsigned char first = (unsigned char)*input->at++;
     unsigned int length;
@@ -125,19 +137,27 @@ static uint32_t ac_data_utf8(AcDataInput *input)
         value = first & 0x07;
         minimum = 0x10000;
     } else {
-        ac_fail(input->span, "Invalid UTF-8 data.");
+        return ac_data_bad_character(input, "Invalid UTF-8 data.");
     }
 
     if ((size_t)(input->end - input->at) < length)
-        ac_fail(input->span, "Incomplete UTF-8 sequence.");
+        return ac_data_bad_character(input, "Incomplete UTF-8 sequence.");
     while (length-- > 0) {
         unsigned char byte = (unsigned char)*input->at++;
         if ((byte & 0xc0) != 0x80)
-            ac_fail(input->span, "Invalid UTF-8 continuation byte.");
+            return ac_data_bad_character(input, "Invalid UTF-8 continuation byte.");
         value = (value << 6) | (byte & 0x3f);
     }
     if (value < minimum || (value >= 0xd800 && value <= 0xdfff) || value > 0x10ffff)
-        ac_fail(input->span, "Invalid UTF-8 scalar.");
+        return ac_data_bad_character(input, "Invalid UTF-8 scalar.");
+    return value;
+}
+
+static uint32_t ac_data_utf8(AcDataInput *input)
+{
+    uint32_t value = ac_data_read_utf8(input);
+    if (input->error)
+        ac_fail(input->span, "%s", input->error);
     return value;
 }
 
@@ -173,11 +193,11 @@ static uint32_t ac_data_json_hex_quad(AcDataInput *input)
     uint32_t value = 0;
     unsigned int digit;
     if ((size_t)(input->end - input->at) < 4)
-        ac_fail(input->span, "Incomplete JSON Unicode escape.");
+        return ac_data_bad_character(input, "Incomplete JSON Unicode escape.");
     for (digit = 0; digit < 4; digit++) {
         int hex = ac_data_hex(*input->at++);
         if (hex < 0)
-            ac_fail(input->span, "Invalid JSON Unicode escape.");
+            return ac_data_bad_character(input, "Invalid JSON Unicode escape.");
         value = value * 16 + (uint32_t)hex;
     }
     return value;
@@ -187,7 +207,7 @@ static uint32_t ac_data_json_escape(AcDataInput *input)
 {
     uint32_t value, low;
     if (input->at == input->end)
-        ac_fail(input->span, "Incomplete JSON string escape.");
+        return ac_data_bad_character(input, "Incomplete JSON string escape.");
     switch (*input->at++) {
     case '"': return '"';
     case '\\': return '\\';
@@ -202,42 +222,58 @@ static uint32_t ac_data_json_escape(AcDataInput *input)
         if (value < 0xd800 || value > 0xdfff)
             return value;
         if (value >= 0xdc00 || !ac_data_take_literal(input, "\\u"))
-            ac_fail(input->span, "Unpaired surrogate in JSON string.");
+            return ac_data_bad_character(input, "Unpaired surrogate in JSON string.");
         low = ac_data_json_hex_quad(input);
+        if (input->error)
+            return 0;
         if (low < 0xdc00 || low > 0xdfff)
-            ac_fail(input->span, "Unpaired surrogate in JSON string.");
+            return ac_data_bad_character(input, "Unpaired surrogate in JSON string.");
         return 0x10000 + ((value - 0xd800) << 10) + (low - 0xdc00);
     default:
-        ac_fail(input->span, "Invalid JSON string escape.");
+        return ac_data_bad_character(input, "Invalid JSON string escape.");
     }
+}
+
+/* Only data errors are recoverable. Type and allocation failures still use ac_fail. */
+static AcValue ac_data_json_error(AcDataInput *input, const char *message)
+{
+    input->error = message;
+    return ac_null();
 }
 
 static AcValue ac_data_json_string(AcDataInput *input)
 {
     AcDataBuffer buffer = {0};
     if (!ac_data_take(input, '"'))
-        ac_fail(input->span, "Expected a JSON string.");
+        return ac_data_json_error(input, "Expected a JSON string.");
     while (input->at != input->end) {
-        uint32_t character = ac_data_utf8(input);
+        uint32_t character = ac_data_read_utf8(input);
+        if (input->error)
+            break;
         if (character == '"')
             return ac_data_finish(&buffer, input->span);
-        if (character == '\\')
+        if (character == '\\') {
             character = ac_data_json_escape(input);
-        else if (character < 0x20)
-            ac_fail(input->span, "Unescaped control character in JSON string.");
+            if (input->error)
+                break;
+        } else if (character < 0x20) {
+            input->error = "Unescaped control character in JSON string.";
+            break;
+        }
         ac_data_append_utf8(&buffer, character, input->span);
     }
-    ac_fail(input->span, "Unterminated JSON string.");
+    free(buffer.bytes);
+    return ac_data_json_error(input, input->error ? input->error : "Unterminated JSON string.");
 }
 
-static AcValue ac_data_number(const char *begin, const char *end, AcSpan span)
+static AcValue ac_data_number(AcDataInput *input, const char *begin)
 {
-    AcValue storage = ac_copy_input_text(begin, (size_t)(end - begin), span);
+    AcValue storage = ac_copy_input_text(begin, (size_t)(input->at - begin), input->span);
     char *parsed;
     long double number = strtold(storage.as.text.bytes, &parsed);
     if (parsed != storage.as.text.bytes + storage.as.text.length || !isfinite(number) ||
         fabsl(number) > 79228162514264337593543950335.0L)
-        ac_fail(span, "Number is out of the supported decimal range.");
+        return ac_data_json_error(input, "Number is out of the supported decimal range.");
     if (fabsl(number) < 0.00000000000000000000000000005L)
         return ac_int(0);
     return ac_num(number);
@@ -248,14 +284,14 @@ static AcValue ac_data_json_number(AcDataInput *input)
     const char *begin = input->at;
     ac_data_take(input, '-');
     if (input->at == input->end || !ac_data_digit(*input->at))
-        ac_fail(input->span, "Expected a JSON value.");
+        return ac_data_json_error(input, "Expected a JSON value.");
     if (!ac_data_take(input, '0')) {
         while (input->at != input->end && ac_data_digit(*input->at))
             input->at++;
     }
     if (ac_data_take(input, '.')) {
         if (input->at == input->end || !ac_data_digit(*input->at))
-            ac_fail(input->span, "Expected a digit after a JSON decimal point.");
+            return ac_data_json_error(input, "Expected a digit after a JSON decimal point.");
         while (input->at != input->end && ac_data_digit(*input->at))
             input->at++;
     }
@@ -263,11 +299,11 @@ static AcValue ac_data_json_number(AcDataInput *input)
         if (!ac_data_take(input, '+'))
             ac_data_take(input, '-');
         if (input->at == input->end || !ac_data_digit(*input->at))
-            ac_fail(input->span, "Expected a JSON exponent.");
+            return ac_data_json_error(input, "Expected a JSON exponent.");
         while (input->at != input->end && ac_data_digit(*input->at))
             input->at++;
     }
-    return ac_data_number(begin, input->at, input->span);
+    return ac_data_number(input, begin);
 }
 
 static AcValue ac_data_json_value(AcDataInput *input, unsigned int depth);
@@ -279,12 +315,15 @@ static AcValue ac_data_json_list(AcDataInput *input, unsigned int depth)
     if (ac_data_take(input, ']'))
         return list;
     for (;;) {
-        ac_list_push(list, ac_data_json_value(input, depth + 1), input->span);
+        AcValue value = ac_data_json_value(input, depth + 1);
+        if (input->error)
+            return ac_null();
+        ac_list_push(list, value, input->span);
         ac_data_skip_space(input);
         if (ac_data_take(input, ']'))
             return list;
         if (!ac_data_take(input, ','))
-            ac_fail(input->span, "Expected ',' or ']' in a JSON array.");
+            return ac_data_json_error(input, "Expected ',' or ']' in a JSON array.");
     }
 }
 
@@ -298,36 +337,40 @@ static AcValue ac_data_json_dictionary(AcDataInput *input, unsigned int depth)
         AcValue key, value;
         ac_data_skip_space(input);
         key = ac_data_json_string(input);
+        if (input->error)
+            return ac_null();
         ac_data_skip_space(input);
         if (!ac_data_take(input, ':'))
-            ac_fail(input->span, "Expected ':' after a JSON object key.");
+            return ac_data_json_error(input, "Expected ':' after a JSON object key.");
         value = ac_data_json_value(input, depth + 1);
+        if (input->error)
+            return ac_null();
         ac_dict_set(dictionary.as.dict, key, value, input->span);
         ac_data_skip_space(input);
         if (ac_data_take(input, '}'))
             return dictionary;
         if (!ac_data_take(input, ','))
-            ac_fail(input->span, "Expected ',' or '}' in a JSON object.");
+            return ac_data_json_error(input, "Expected ',' or '}' in a JSON object.");
     }
 }
 
 static AcValue ac_data_json_value(AcDataInput *input, unsigned int depth)
 {
     if (depth > AC_DATA_DEPTH)
-        ac_fail(input->span, "JSON is nested too deeply.");
+        return ac_data_json_error(input, "JSON is nested too deeply.");
     ac_data_skip_space(input);
     if (input->at == input->end)
-        ac_fail(input->span, "Expected a JSON value.");
+        return ac_data_json_error(input, "Expected a JSON value.");
     if (*input->at == '"')
         return ac_data_json_string(input);
     if (ac_data_take(input, '[')) {
         if (depth == AC_DATA_DEPTH)
-            ac_fail(input->span, "JSON is nested too deeply.");
+            return ac_data_json_error(input, "JSON is nested too deeply.");
         return ac_data_json_list(input, depth);
     }
     if (ac_data_take(input, '{')) {
         if (depth == AC_DATA_DEPTH)
-            ac_fail(input->span, "JSON is nested too deeply.");
+            return ac_data_json_error(input, "JSON is nested too deeply.");
         return ac_data_json_dictionary(input, depth);
     }
     if (ac_data_take_literal(input, "null"))
@@ -339,14 +382,35 @@ static AcValue ac_data_json_value(AcDataInput *input, unsigned int depth)
     return ac_data_json_number(input);
 }
 
+static AcValue ac_data_read_json(AcDataInput *input)
+{
+    AcValue value = ac_data_json_value(input, 0);
+    if (input->error)
+        return ac_null();
+    ac_data_skip_space(input);
+    if (input->at != input->end)
+        return ac_data_json_error(input, "Unexpected input after a JSON value.");
+    return value;
+}
+
 static AcValue ac_data_parse_json(AcText text, AcSpan span)
 {
-    AcDataInput input = { text.bytes, text.bytes + text.length, span };
-    AcValue value = ac_data_json_value(&input, 0);
-    ac_data_skip_space(&input);
-    if (input.at != input.end)
-        ac_fail(span, "Unexpected input after a JSON value.");
+    AcDataInput input = ac_data_input(text, span);
+    AcValue value = ac_data_read_json(&input);
+    if (input.error)
+        ac_fail(span, "%s", input.error);
     return value;
+}
+
+static AcValue ac_data_try_parse_json(AcText text, AcSpan span)
+{
+    AcDataInput input = ac_data_input(text, span);
+    AcValue value = ac_data_read_json(&input);
+    AcValue fields[] = {
+        ac_bool(input.error == NULL), value,
+        input.error ? ac_text(input.error, strlen(input.error), 0) : ac_null()
+    };
+    return ac_array(fields, 3, span);
 }
 
 static const AcValue *ac_data_sequence(AcValue sequence, size_t *count, AcSpan span)
@@ -392,7 +456,7 @@ static const AcDictEntry **ac_data_ordered_entries(const AcDict *dictionary, AcS
 
 static void ac_data_write_json_string(AcDataBuffer *buffer, AcText text, AcSpan span)
 {
-    AcDataInput input = { text.bytes, text.bytes + text.length, span };
+    AcDataInput input = ac_data_input(text, span);
     const char *hex = "0123456789abcdef";
     ac_data_byte(buffer, '"', span);
     while (input.at != input.end) {
@@ -515,7 +579,7 @@ static AcValue ac_data_csv_field(AcDataInput *input)
 
 static AcValue ac_data_parse_csv(AcText text, AcSpan span)
 {
-    AcDataInput input = { text.bytes, text.bytes + text.length, span };
+    AcDataInput input = ac_data_input(text, span);
     AcValue rows = ac_list_new(span);
     while (input.at != input.end) {
         AcValue row = ac_list_new(span);
@@ -859,7 +923,7 @@ static void ac_data_xml_misc(AcDataInput *input)
 
 static AcValue ac_data_parse_xml(AcText text, AcSpan span)
 {
-    AcDataInput input = { text.bytes, text.bytes + text.length, span };
+    AcDataInput input = ac_data_input(text, span);
     AcValue element;
     ac_data_take_literal(&input, "\xef\xbb\xbf");
     ac_data_xml_declaration(&input);
@@ -883,7 +947,7 @@ static AcValue ac_data_xml_get(AcValue dictionary, const char *name, AcSpan span
 
 static void ac_data_xml_write_name(AcDataBuffer *buffer, AcText name, AcSpan span)
 {
-    AcDataInput input = { name.bytes, name.bytes + name.length, span };
+    AcDataInput input = ac_data_input(name, span);
     ac_data_xml_name(&input);
     if (input.at != input.end)
         ac_fail(span, "Invalid XML name.");
@@ -892,7 +956,7 @@ static void ac_data_xml_write_name(AcDataBuffer *buffer, AcText name, AcSpan spa
 
 static void ac_data_write_xml_text(AcDataBuffer *buffer, AcText text, int attribute, AcSpan span)
 {
-    AcDataInput input = { text.bytes, text.bytes + text.length, span };
+    AcDataInput input = ac_data_input(text, span);
     while (input.at != input.end) {
         uint32_t character = ac_data_utf8(&input);
         const char *escaped = NULL;
@@ -1080,7 +1144,7 @@ static void ac_data_yaml_verify_plain(AcText text, AcSpan span)
 
 static int ac_data_yaml_number_syntax(AcText text)
 {
-    AcDataInput input = { text.bytes, text.bytes + text.length, {NULL, 0, 0} };
+    AcDataInput input = ac_data_input(text, (AcSpan){NULL, 0, 0});
     size_t digits = 0;
     if (!ac_data_take(&input, '+'))
         ac_data_take(&input, '-');
@@ -1220,7 +1284,7 @@ static AcValue ac_data_yaml_block(AcDataYaml *yaml, size_t indent, unsigned int 
 
 static AcValue ac_data_parse_yaml(AcText text, AcSpan span)
 {
-    AcDataInput input = { text.bytes, text.bytes + text.length, span };
+    AcDataInput input = ac_data_input(text, span);
     AcDataYaml yaml = { NULL, 0, 0, span };
     size_t capacity = 0, limit;
     AcValue value;
@@ -1275,6 +1339,8 @@ static AcValue ac_standard_data(const char *operation, AcArray *args, AcSpan spa
     value = args->values[0];
     if (strcmp(operation, "json.parse") == 0)
         return ac_data_parse_json(ac_require_string(value, operation, 1, span), span);
+    if (strcmp(operation, "json.tryParse") == 0)
+        return ac_data_try_parse_json(ac_require_string(value, operation, 1, span), span);
     if (strcmp(operation, "csv.parse") == 0)
         return ac_data_parse_csv(ac_require_string(value, operation, 1, span), span);
     if (strcmp(operation, "xml.parse") == 0)

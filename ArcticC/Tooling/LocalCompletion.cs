@@ -5,10 +5,11 @@ namespace ArcticC.Tooling;
 
 internal enum LocalCompletionKind { Function, Type, Parameter, Variable }
 
-internal sealed record LocalCompletionItem(string Name, LocalCompletionKind Kind, IReadOnlyList<string> Parameters)
+internal sealed record LocalCompletionItem(string Name, LocalCompletionKind Kind, IReadOnlyList<string> Parameters,
+    IReadOnlyList<LiteralExpression?>? Defaults = null)
 {
     internal string DisplayText => Kind is LocalCompletionKind.Function or LocalCompletionKind.Type
-        ? $"{Name}({string.Join(", ", Parameters)})" : Name;
+        ? ModuleApi.FormatSignature(Name, Parameters, Defaults) : Name;
 }
 
 internal sealed record LocalCompletionResult(int ReplacementStart, int ReplacementLength, string Prefix,
@@ -29,8 +30,7 @@ internal static class LocalCompletion
             return Empty;
 
         IReadOnlyList<EditorToken> scanned = Lexer.TokenizeForEditor(source, sourcePath);
-        if (scanned.Any(token => (token.IsComment || token.Kind is TokenKind.String or TokenKind.Character) &&
-            (caret > token.Start && caret < token.End || token.Unterminated && caret == token.End)))
+        if (scanned.Any(token => ModuleCompletion.ContainsProtectedCaret(token, caret)))
             return Empty;
 
         EditorToken[] tokens = scanned.Where(token => !token.IsComment).ToArray();
@@ -118,6 +118,10 @@ internal static class LocalCompletion
         if (boundary < previous && input[boundary + 1].Kind is
             (TokenKind.Func or TokenKind.Type or TokenKind.Import or TokenKind.Export or TokenKind.LanguageDirective))
             return false;
+        if (boundary + 1 == previous && input[previous].Token is { Kind: TokenKind.Identifier } keyword &&
+            (keyword.Lexeme is "local" or "enum" || input[0].Kind == TokenKind.LanguageDirective &&
+                keyword.Lexeme is "lokalno" or "naštevanje"))
+            return false;
 
         var completed = new List<Token>(boundary + 4 + braceCountAtBoundary);
         for (int index = 0; index <= boundary; index++)
@@ -179,24 +183,39 @@ internal static class LocalCompletion
         }
     }
 
-    private sealed class CompletionScope(CompletionScope? parent)
+    private sealed class CompletionScope(CompletionScope? parent, bool isBlock = false)
     {
         internal CompletionScope? Parent { get; } = parent;
+        private CompletionScope FunctionScope => isBlock ? Parent!.FunctionScope : this;
         internal Dictionary<string, LocalCompletionItem> Values { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, LocalCompletionItem?> Callables { get; } = new(StringComparer.Ordinal);
 
         internal void Assign(string name)
         {
+            // The parser lowers a local to name$position@file and introduces
+            // $sequence and $index for element loops. Only the local has a source name.
+            int suffix = name.IndexOf('$');
+            if (suffix == 0)
+                return;
+            if (suffix > 0)
+            {
+                string local = name[..suffix];
+                Values[local] = new(local, LocalCompletionKind.Variable, []);
+                return;
+            }
+
             for (CompletionScope? scope = this; scope is not null; scope = scope.Parent)
                 if (scope.Values.ContainsKey(name))
                     return;
-            Values.Add(name, new(name, LocalCompletionKind.Variable, []));
+            FunctionScope.Values.Add(name, new(name, LocalCompletionKind.Variable, []));
         }
 
-        internal void AddCallable(string name, LocalCompletionKind kind, IReadOnlyList<string> parameters)
+        internal void AddCallable(string name, LocalCompletionKind kind, IReadOnlyList<string> parameters,
+            IReadOnlyList<LiteralExpression?>? defaults = null)
         {
-            if (name == "izpisi" || !Callables.TryAdd(name, new(name, kind, parameters)))
-                Callables[name] = null;
+            var callables = FunctionScope.Callables;
+            if (name == "izpisi" || !callables.TryAdd(name, new(name, kind, parameters, defaults)))
+                callables[name] = null;
         }
     }
 
@@ -222,7 +241,7 @@ internal static class LocalCompletion
                         break;
                     case FunctionStatement function:
                         if (!freestanding || topLevel)
-                            scope.AddCallable(function.Name, LocalCompletionKind.Function, function.Parameters);
+                            scope.AddCallable(function.Name, LocalCompletionKind.Function, function.Parameters, function.Defaults);
                         if (canContainCursor && ContainsCursor(function.Body))
                         {
                             if (freestanding && !topLevel)
@@ -237,7 +256,7 @@ internal static class LocalCompletion
                         scope.AddCallable(type.Name, LocalCompletionKind.Type, type.Fields);
                         break;
                     case BlockStatement block:
-                        if (FindCursor(block.Statements, scope))
+                        if (FindCursor(block.Statements, new CompletionScope(scope, isBlock: true)))
                             return true;
                         break;
                     case IfStatement conditional when canContainCursor:
@@ -247,10 +266,11 @@ internal static class LocalCompletion
                             return FindCursor([alternative], scope);
                         break;
                     case ForStatement loop:
+                        var loopScope = new CompletionScope(scope, isBlock: true);
                         if (loop.Initializer is AssignmentStatement initial)
-                            scope.Assign(initial.Name);
+                            loopScope.Assign(initial.Name);
                         if (canContainCursor && ContainsCursor(loop.Body))
-                            return FindCursor(loop.Body.Statements, scope);
+                            return FindCursor(loop.Body.Statements, loopScope);
                         break;
                     case WhileStatement loop when canContainCursor && ContainsCursor(loop.Body):
                         return FindCursor(loop.Body.Statements, scope);

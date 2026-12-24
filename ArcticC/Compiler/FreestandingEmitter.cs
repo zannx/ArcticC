@@ -19,16 +19,18 @@ internal static class FreestandingEmitter
     private const string MemoryLibraryName = "std:memory";
     private const string LogLibraryName = "std:log";
     private const string LogPanicTarget = "boot_log_panic_message";
+    private const string VariadicPrintLabel = ".Lboot_print_arguments";
     private const int BytesPerDirective = 16;
     private const int MaximumAstDepth = 512;
     private const int UndefinedTag = -1;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private readonly record struct RuntimeFunction(string Label, int Arity, bool ReservedAlias = false, bool AvailableToProcesses = false);
+    private readonly record struct RuntimeFunction(string Label, int Arity, bool ReservedAlias = false,
+        bool AvailableToProcesses = false, bool Variadic = false);
 
     private static readonly Dictionary<string, RuntimeFunction> RuntimeFunctions = new(StringComparer.Ordinal)
     {
-        ["print"] = new("boot_print", 1, AvailableToProcesses: true),
-        ["izpisi"] = new("boot_print", 1, ReservedAlias: true, AvailableToProcesses: true),
+        ["print"] = new("boot_print", 1, AvailableToProcesses: true, Variadic: true),
+        ["izpisi"] = new("boot_print", 1, ReservedAlias: true, AvailableToProcesses: true, Variadic: true),
         ["readChar"] = new("boot_read_char", 0),
         ["preberiZnak"] = new("boot_read_char", 0, ReservedAlias: true),
         ["printMemoryMap"] = new("boot_print_memory_map", 0),
@@ -140,6 +142,45 @@ internal static class FreestandingEmitter
 
     internal static bool IsRuntimeFunction(string name) => RuntimeFunctions.ContainsKey(name);
 
+    internal static void CheckRuntimeCall(CallExpression call)
+    {
+        RuntimeFunction function = RuntimeFunctions[call.Name];
+        CheckIntrinsic(call.Name, call.Arguments.Count, call.ArgumentNames, call.Span, function.Arity, function.Variadic);
+    }
+
+    internal static void CheckTargetCall(string library, MemberCallExpression call)
+    {
+        var function = LookupTargetFunction(library, call);
+        CheckIntrinsic(call.Name, call.Arguments.Count, call.ArgumentNames, call.Span, function.Arity, false);
+    }
+
+    private static void CheckIntrinsic(string name, int count, IReadOnlyList<string?> names, SourceSpan span,
+        int arity, bool variadic)
+    {
+        if (names.Count != 0)
+            throw Unsupported(span, $"function '{name}' does not accept named arguments.");
+        if (count < arity || (!variadic && count > arity))
+            throw Unsupported(span, $"function '{name}' expects {arity} argument(s), got {count}.");
+    }
+
+    private static (string Label, int Arity) LookupTargetFunction(string library, MemberCallExpression call)
+    {
+        var functions = library switch
+        {
+            DisplayLibraryName => DisplayFunctions,
+            SystemLibraryName => SystemFunctions,
+            MemoryLibraryName => MemoryFunctions,
+            FileSystemLibraryName => FileSystemFunctions,
+            LogLibraryName => LogFunctions,
+            ProcessLibraryName => ProcessFunctions,
+            UserUiLibraryName => UserUiFunctions,
+            _ => throw new InvalidOperationException($"Unexpected freestanding library '{library}'."),
+        };
+        if (!functions.TryGetValue(call.Name, out var function))
+            throw Unsupported(call.Span, $"'{library}' has no function named '{call.Name}'.");
+        return function;
+    }
+
     internal static bool IsReservedRuntimeAlias(string name) =>
         RuntimeFunctions.TryGetValue(name, out RuntimeFunction function) && function.ReservedAlias;
 
@@ -155,6 +196,26 @@ internal static class FreestandingEmitter
         {
             if (statement is not FunctionStatement)
                 Emitter.CollectAssignments(statement, collect, depth: 0);
+        }
+    }
+
+    // Plain positional calls already have the stack layout required by the callee.
+    internal static int[]? BindArguments(FunctionStatement function, int count, IReadOnlyList<string?> names, SourceSpan span)
+    {
+        if (names.Count == 0)
+        {
+            if (count == function.Parameters.Count)
+                return null;
+            if (function.Defaults.Count == 0)
+                throw Unsupported(span, $"function '{function.Name}' expects {function.Parameters.Count} argument(s), got {count}.");
+        }
+        try
+        {
+            return ArgumentBinding.Bind(function, count, names, span);
+        }
+        catch (LanguageException exception)
+        {
+            throw Unsupported(exception.Span, exception.Message);
         }
     }
 
@@ -176,9 +237,11 @@ internal static class FreestandingEmitter
         private readonly Dictionary<string, string> targetNamespaces = new(StringComparer.Ordinal);
         private readonly Dictionary<string, TextLiteral> textLiterals = new(StringComparer.Ordinal);
         private readonly List<TextLiteral> textLiteralOrder = [];
-        private readonly Stack<LoopTarget> loops = new();
+        private readonly Dictionary<CallExpression, BoundArgument[]> boundCalls = new(ReferenceEqualityComparer.Instance);
+        private JumpTargets jumpTargets;
         private FunctionInfo? currentFunction;
         private int nextControlLabel;
+        private bool usesVariadicPrint;
 
         internal Emitter(IReadOnlyList<Statement> program, FreestandingVisualLayout? layout, FreestandingVisualLayout? bootLayout,
             FreestandingVisualLayout? desktop, bool isUserProgram = false, string? windowClickHandler = null,
@@ -239,6 +302,8 @@ internal static class FreestandingEmitter
             foreach (FunctionInfo function in functionOrder)
                 EmitFunction(function);
 
+            if (usesVariadicPrint)
+                EmitVariadicPrint();
             EmitStaticData();
             if (layout is not null)
                 output.AppendLine(layout.Emit(ResolveVisualHandler, ResolveVisualAction, desktop));
@@ -339,19 +404,11 @@ internal static class FreestandingEmitter
                 if (statement is FunctionStatement declaration)
                 {
                     FunctionInfo function = functions[declaration.Name];
-                    ValidateStatements(
-                        function.Declaration.Body.Statements,
-                        insideFunction: true,
-                        loopDepth: 0,
-                        depth: 0);
+                    ValidateStatements(function.Declaration.Body.Statements, new ControlScope(InsideFunction: true), depth: 0);
                 }
                 else
                 {
-                    ValidateStatement(
-                        statement,
-                        insideFunction: false,
-                        loopDepth: 0,
-                        depth: 0);
+                    ValidateStatement(statement, default, depth: 0);
                 }
             }
         }
@@ -401,6 +458,11 @@ internal static class FreestandingEmitter
                 }
 
                 var parameterNames = new HashSet<string>(StringComparer.Ordinal);
+                foreach (LiteralExpression? value in declaration.Defaults)
+                {
+                    if (value is not null)
+                        ValidateLiteral(value);
+                }
                 foreach (string parameter in declaration.Parameters)
                 {
                     if (!parameterNames.Add(parameter))
@@ -499,6 +561,11 @@ internal static class FreestandingEmitter
                         CollectAssignments(conditional.Else, collect, nextDepth);
                     break;
 
+                case SwitchStatement selection:
+                    foreach (SwitchArm arm in selection.Arms)
+                        CollectAssignments(arm.Body, collect, nextDepth);
+                    break;
+
                 case WhileStatement loop:
                     CollectAssignments(loop.Body, collect, nextDepth);
                     break;
@@ -518,7 +585,6 @@ internal static class FreestandingEmitter
                 case FunctionStatement:
                 case ImportStatement:
                 case ModuleStatement:
-                case SwitchStatement:
                 case FallthroughStatement:
                 case TypeStatement:
                 case IndexAssignmentStatement:
@@ -530,21 +596,13 @@ internal static class FreestandingEmitter
             }
         }
 
-        private void ValidateStatements(
-            IReadOnlyList<Statement> statements,
-            bool insideFunction,
-            int loopDepth,
-            int depth)
+        private void ValidateStatements(IReadOnlyList<Statement> statements, ControlScope scope, int depth)
         {
             foreach (Statement statement in statements)
-                ValidateStatement(statement, insideFunction, loopDepth, depth);
+                ValidateStatement(statement, scope, depth);
         }
 
-        private void ValidateStatement(
-            Statement statement,
-            bool insideFunction,
-            int loopDepth,
-            int depth)
+        private void ValidateStatement(Statement statement, ControlScope scope, int depth)
         {
             CheckDepth(statement.Span, depth);
             int nextDepth = depth + 1;
@@ -556,78 +614,61 @@ internal static class FreestandingEmitter
                     ValidateExpression(assignment.Value, nextDepth);
                     break;
 
+                case BlockStatement { IsElementLoop: true }:
+                    throw Unsupported(statement.Span, "element iteration requires a hosted array or list.");
                 case BlockStatement block:
-                    ValidateStatements(
-                        block.Statements,
-                        insideFunction,
-                        loopDepth,
-                        nextDepth);
+                    ValidateStatements(block.Statements, scope, nextDepth);
                     break;
 
                 case IfStatement conditional:
                     ValidateExpression(conditional.Condition, nextDepth);
-                    ValidateStatement(
-                        conditional.Then,
-                        insideFunction,
-                        loopDepth,
-                        nextDepth);
+                    ValidateStatement(conditional.Then, scope, nextDepth);
                     if (conditional.Else is not null)
+                        ValidateStatement(conditional.Else, scope, nextDepth);
+                    break;
+
+                case SwitchStatement selection:
+                    ValidateExpression(selection.Value, nextDepth);
+                    foreach (SwitchArm arm in selection.Arms)
                     {
-                        ValidateStatement(
-                            conditional.Else,
-                            insideFunction,
-                            loopDepth,
-                            nextDepth);
+                        if (arm.Label is not null)
+                            ValidateExpression(arm.Label, nextDepth);
+                        ValidateStatement(arm.Body, scope with { InsideSwitch = true }, nextDepth);
                     }
                     break;
 
                 case WhileStatement loop:
                     ValidateExpression(loop.Condition, nextDepth);
-                    ValidateStatement(
-                        loop.Body,
-                        insideFunction,
-                        loopDepth + 1,
-                        nextDepth);
+                    ValidateStatement(loop.Body, scope with { InsideLoop = true }, nextDepth);
                     break;
 
                 case ForStatement loop:
                     if (loop.Initializer is not null)
-                    {
-                        ValidateStatement(
-                            loop.Initializer,
-                            insideFunction,
-                            loopDepth,
-                            nextDepth);
-                    }
+                        ValidateStatement(loop.Initializer, scope, nextDepth);
                     if (loop.Condition is not null)
                         ValidateExpression(loop.Condition, nextDepth);
                     if (loop.Increment is not null)
-                    {
-                        ValidateStatement(
-                            loop.Increment,
-                            insideFunction,
-                            loopDepth,
-                            nextDepth);
-                    }
-                    ValidateStatement(
-                        loop.Body,
-                        insideFunction,
-                        loopDepth + 1,
-                        nextDepth);
+                        ValidateStatement(loop.Increment, scope, nextDepth);
+                    ValidateStatement(loop.Body, scope with { InsideLoop = true }, nextDepth);
                     break;
 
                 case BreakStatement jump:
-                    if (loopDepth == 0)
-                        throw Unsupported(jump.Span, "'break' requires a loop.");
+                    if (!scope.InsideLoop && !scope.InsideSwitch)
+                        throw Unsupported(jump.Span, "'break' requires a loop or switch.");
                     break;
 
                 case ContinueStatement jump:
-                    if (loopDepth == 0)
+                    if (!scope.InsideLoop)
                         throw Unsupported(jump.Span, "'continue' requires a loop.");
                     break;
 
+                case FallthroughStatement jump:
+                    if (!scope.InsideSwitch)
+                        throw Unsupported(jump.Span, "'fallthrough' requires a switch.");
+                    break;
+
                 case ReturnStatement returnStatement:
-                    if (!insideFunction)
+                    if (!scope.InsideFunction)
                     {
                         throw Unsupported(
                             returnStatement.Span,
@@ -655,10 +696,6 @@ internal static class FreestandingEmitter
                         : "imports are only supported at the top level.");
                 case ModuleStatement module:
                     throw Unsupported(module.Span, "module namespaces are not supported.");
-                case SwitchStatement selection:
-                    throw Unsupported(selection.Span, "switch statements are not supported.");
-                case FallthroughStatement fallthrough:
-                    throw Unsupported(fallthrough.Span, "fallthrough is not supported.");
                 case TypeStatement type:
                     throw Unsupported(type.Span, "type declarations are not supported.");
                 case IndexAssignmentStatement assignment:
@@ -699,6 +736,8 @@ internal static class FreestandingEmitter
                     ValidateExpression(unary.Operand, nextDepth);
                     break;
 
+                case BinaryExpression { IsInterpolation: true }:
+                    throw Unsupported(expression.Span, "string interpolation requires a hosted runtime.");
                 case BinaryExpression binary:
                     if (binary.Operator is not (
                         "+" or "-" or "*" or "/" or "%" or
@@ -725,7 +764,7 @@ internal static class FreestandingEmitter
                     throw Unsupported(member.Span, "member access is not supported.");
                 case MemberCallExpression call:
                     var (_, arity) = ResolveTargetFunction(call);
-                    ValidateArguments(call.Name, call.Arguments, arity, call.Span, nextDepth);
+                    ValidateIntrinsicArguments(call.Name, call.Arguments, call.ArgumentNames, arity, call.Span, nextDepth);
                     break;
                 default:
                     throw Unsupported(
@@ -736,41 +775,43 @@ internal static class FreestandingEmitter
 
         private void ValidateCall(CallExpression call, int depth)
         {
-            int expected;
             if (functions.TryGetValue(call.Name, out FunctionInfo? function))
             {
-                expected = function.Declaration.Parameters.Count;
-            }
-            else if (RuntimeFunctions.TryGetValue(call.Name, out RuntimeFunction runtimeFunction) &&
-                (!isUserProgram || runtimeFunction.AvailableToProcesses))
-            {
-                expected = runtimeFunction.Arity;
-            }
-            else
-            {
-                throw Unsupported(call.Span, $"function '{call.Name}' is not available.");
+                int[]? sources = BindArguments(function.Declaration, call.Arguments.Count, call.ArgumentNames, call.Span);
+                if (sources is not null)
+                {
+                    // Store the destination slot for each expression in source order. Literal
+                    // defaults occupy the remaining slots and have no evaluation side effects.
+                    var arguments = new BoundArgument[sources.Length];
+                    int nextDefault = call.Arguments.Count;
+                    for (int slot = 0; slot < sources.Length; slot++)
+                    {
+                        int source = sources[slot];
+                        if (source < 0)
+                            arguments[nextDefault++] = new BoundArgument(function.Declaration.Defaults[slot]!, slot);
+                        else
+                            arguments[source] = new BoundArgument(call.Arguments[source], slot);
+                    }
+                    boundCalls[call] = arguments;
+                }
+                foreach (Expression argument in call.Arguments)
+                    ValidateExpression(argument, depth);
+                return;
             }
 
-            ValidateArguments(call.Name, call.Arguments, expected, call.Span, depth);
+            if (!RuntimeFunctions.TryGetValue(call.Name, out RuntimeFunction runtimeFunction) ||
+                (isUserProgram && !runtimeFunction.AvailableToProcesses))
+                throw Unsupported(call.Span, $"function '{call.Name}' is not available.");
+
+            ValidateIntrinsicArguments(call.Name, call.Arguments, call.ArgumentNames, runtimeFunction.Arity,
+                call.Span, depth, runtimeFunction.Variadic);
         }
 
         private (string Label, int Arity) ResolveTargetFunction(MemberCallExpression call)
         {
             if (call.Target is not NameExpression target || !targetNamespaces.TryGetValue(target.Name, out string? library))
                 throw Unsupported(call.Span, "member calls require an imported module namespace.");
-            var functions = library switch
-            {
-                DisplayLibraryName => DisplayFunctions,
-                SystemLibraryName => SystemFunctions,
-                MemoryLibraryName => MemoryFunctions,
-                FileSystemLibraryName => FileSystemFunctions,
-                LogLibraryName => LogFunctions,
-                ProcessLibraryName => ProcessFunctions,
-                UserUiLibraryName => UserUiFunctions,
-                _ => throw new InvalidOperationException($"Unexpected freestanding library '{library}'."),
-            };
-            if (!functions.TryGetValue(call.Name, out var function))
-                throw Unsupported(call.Span, $"'{library}' has no function named '{call.Name}'.");
+            var function = LookupTargetFunction(library, call);
             if (library == SystemLibraryName && layout?.HasTerminal != true && call.Name is
                 ("backgroundTasks" or "taskInfo" or "stopTask" or "diskInfo" or "diskLabel" or "diskCheck" or "launchApp" or
                  "installedAppCount" or "installedAppName" or "installedAppVersion" or "installedAppPath" or "installedAppIcon" or "uninstallApp"))
@@ -781,15 +822,10 @@ internal static class FreestandingEmitter
             return function;
         }
 
-        private void ValidateArguments(string name, IReadOnlyList<Expression> arguments, int expected, SourceSpan span, int depth)
+        private void ValidateIntrinsicArguments(string name, IReadOnlyList<Expression> arguments,
+            IReadOnlyList<string?> names, int expected, SourceSpan span, int depth, bool variadic = false)
         {
-            if (arguments.Count != expected)
-            {
-                throw Unsupported(
-                    span,
-                    $"function '{name}' expects {expected} argument(s), got {arguments.Count}.");
-            }
-
+            CheckIntrinsic(name, arguments.Count, names, span, expected, variadic);
             foreach (Expression argument in arguments)
                 ValidateExpression(argument, depth);
         }
@@ -981,6 +1017,10 @@ internal static class FreestandingEmitter
                     EmitIf(conditional, nextDepth);
                     break;
 
+                case SwitchStatement selection:
+                    EmitSwitch(selection, nextDepth);
+                    break;
+
                 case WhileStatement loop:
                     EmitWhile(loop, nextDepth);
                     break;
@@ -990,11 +1030,15 @@ internal static class FreestandingEmitter
                     break;
 
                 case BreakStatement:
-                    Line($"    jmp {loops.Peek().BreakLabel}");
+                    Line($"    jmp {jumpTargets.Break}");
                     break;
 
                 case ContinueStatement:
-                    Line($"    jmp {loops.Peek().ContinueLabel}");
+                    Line($"    jmp {jumpTargets.Continue}");
+                    break;
+
+                case FallthroughStatement:
+                    Line($"    jmp {jumpTargets.Fallthrough}");
                     break;
 
                 case ReturnStatement returnStatement:
@@ -1036,21 +1080,73 @@ internal static class FreestandingEmitter
             Line(endLabel + ":");
         }
 
+        private void EmitSwitch(SwitchStatement selection, int depth)
+        {
+            string endLabel = NewLabel("switch_end");
+            string fallback = endLabel;
+            string[] labels = selection.Arms.Select(_ => NewLabel("switch_arm")).ToArray();
+
+            // Hold one tagged subject across all comparisons, including calls and recursion.
+            EmitExpression(selection.Value, depth);
+            EmitStackCheck(8);
+            Line("    pushl %eax");
+            Line("    pushl %edx");
+            for (int i = 0; i < labels.Length; i++)
+            {
+                SwitchArm arm = selection.Arms[i];
+                if (arm.Label is null)
+                {
+                    fallback = labels[i];
+                    continue;
+                }
+                EmitDebugLocation(arm.Span);
+                EmitExpression(arm.Label, depth);
+                EmitEquality(negate: false, keepLeft: true);
+                Line("    testl %eax, %eax");
+                Line($"    jnz {labels[i]}_match");
+            }
+            Line("    addl $8, %esp");
+            Line($"    jmp {fallback}");
+
+            // Every arm starts with a balanced stack. Fallthrough skips both label evaluation
+            // and the cleanup performed on a direct match.
+            for (int i = 0; i < labels.Length; i++)
+            {
+                SwitchArm arm = selection.Arms[i];
+                if (arm.Label is not null)
+                {
+                    Line(labels[i] + "_match:");
+                    Line("    addl $8, %esp");
+                }
+                Line(labels[i] + ":");
+                string next = i + 1 < labels.Length ? labels[i + 1] : endLabel;
+                EmitBody(arm.Body, jumpTargets with { Break = endLabel, Fallthrough = next }, depth);
+                Line($"    jmp {endLabel}");
+            }
+            Line(endLabel + ":");
+        }
+
+        private void EmitBody(BlockStatement body, JumpTargets targets, int depth)
+        {
+            JumpTargets outer = jumpTargets;
+            jumpTargets = targets;
+            try
+            {
+                EmitStatement(body, depth);
+            }
+            finally
+            {
+                jumpTargets = outer;
+            }
+        }
+
         private void EmitWhile(WhileStatement loop, int depth)
         {
             string conditionLabel = NewLabel("while_condition");
             string endLabel = NewLabel("while_end");
             Line(conditionLabel + ":");
             EmitConditionJumpFalse(loop.Condition, endLabel, depth);
-            loops.Push(new LoopTarget(endLabel, conditionLabel));
-            try
-            {
-                EmitStatement(loop.Body, depth);
-            }
-            finally
-            {
-                loops.Pop();
-            }
+            EmitBody(loop.Body, jumpTargets with { Break = endLabel, Continue = conditionLabel }, depth);
             Line($"    jmp {conditionLabel}");
             Line(endLabel + ":");
         }
@@ -1067,15 +1163,7 @@ internal static class FreestandingEmitter
             if (loop.Condition is not null)
                 EmitConditionJumpFalse(loop.Condition, endLabel, depth);
 
-            loops.Push(new LoopTarget(endLabel, incrementLabel));
-            try
-            {
-                EmitStatement(loop.Body, depth);
-            }
-            finally
-            {
-                loops.Pop();
-            }
+            EmitBody(loop.Body, jumpTargets with { Break = endLabel, Continue = incrementLabel }, depth);
 
             Line(incrementLabel + ":");
             if (loop.Increment is not null)
@@ -1266,7 +1354,7 @@ internal static class FreestandingEmitter
             Line(endLabel + ":");
         }
 
-        private void EmitEquality(bool negate)
+        private void EmitEquality(bool negate, bool keepLeft = false)
         {
             // The left value is below the right value on the expression stack.
             // Preserve EBX because the runtime ABI uses it for the right tag.
@@ -1278,7 +1366,8 @@ internal static class FreestandingEmitter
             Line("    movl 8(%esp), %eax");
             Line("    call boot_equal");
             Line("    popl %ebx");
-            Line("    addl $8, %esp");
+            if (!keepLeft)
+                Line("    addl $8, %esp");
             if (negate)
                 Line("    xorl $1, %eax");
         }
@@ -1312,36 +1401,74 @@ internal static class FreestandingEmitter
         {
             if (functions.TryGetValue(call.Name, out FunctionInfo? function))
             {
-                EmitStackCall(function.Label, call.Arguments, depth);
+                EmitStackCall(function.Label, call.Arguments, depth, bound: boundCalls.GetValueOrDefault(call));
                 return;
             }
 
             var runtimeFunction = RuntimeFunctions[call.Name];
+            if (runtimeFunction.Variadic && call.Arguments.Count > runtimeFunction.Arity)
+            {
+                usesVariadicPrint = true;
+                EmitStackCall(VariadicPrintLabel, call.Arguments, depth, passArgumentCount: true);
+                return;
+            }
+
             if (runtimeFunction.Arity == 1)
                 EmitExpression(call.Arguments[0], depth);
             EmitStackCheck(4);
             Line($"    call {runtimeFunction.Label}");
         }
 
-        private void EmitStackCall(string label, IReadOnlyList<Expression> arguments, int depth)
+        private void EmitStackCall(string label, IReadOnlyList<Expression> arguments, int depth, bool passArgumentCount = false,
+            BoundArgument[]? bound = null)
         {
-            int argumentBytes = arguments.Count * 8;
+            int count = bound?.Length ?? arguments.Count;
+            int argumentBytes = checked(count * 8);
             EmitStackCheck(argumentBytes + 4);
             if (argumentBytes != 0)
                 Line($"    subl ${argumentBytes}, %esp");
 
-            for (int index = 0; index < arguments.Count; index++)
+            for (int index = 0; index < count; index++)
             {
-                EmitExpression(arguments[index], depth);
-                int tagOffset = index * 8;
+                BoundArgument argument = bound?[index] ?? new BoundArgument(arguments[index], index);
+                EmitExpression(argument.Value, depth);
+                int tagOffset = argument.Slot * 8;
                 int payloadOffset = tagOffset + 4;
                 Line($"    movl %edx, {Memory(tagOffset, "%esp")}");
                 Line($"    movl %eax, {Memory(payloadOffset, "%esp")}");
             }
 
+            if (passArgumentCount)
+                Line(FormattableString.Invariant($"    movl ${arguments.Count}, %ecx"));
             Line($"    call {label}");
             if (argumentBytes != 0)
                 Line($"    addl ${argumentBytes}, %esp");
+        }
+
+        private void EmitVariadicPrint()
+        {
+            // ECX holds the argument count. Stack arguments are tag/payload pairs.
+            Line(VariadicPrintLabel + ":");
+            output.AppendLine("""
+                    pushl %esi
+                    pushl %edi
+                    leal 12(%esp), %esi
+                    movl %ecx, %edi
+                    jmp .Lboot_print_argument
+                .Lboot_print_comma:
+                    movb $44, %al
+                    call boot_write_byte
+                .Lboot_print_argument:
+                    movl (%esi), %edx
+                    movl 4(%esi), %eax
+                    call boot_print
+                    addl $8, %esi
+                    decl %edi
+                    jnz .Lboot_print_comma
+                    popl %edi
+                    popl %esi
+                    ret
+                """);
         }
 
         private VariableSlot? ResolveVariable(string name)
@@ -1419,7 +1546,7 @@ internal static class FreestandingEmitter
 
         private void EmitWritableData()
         {
-            bool hasTextInput = layout is { UsesTextInput: true } || desktop is { HasApplicationTextBox: true };
+            bool hasTextInput = layout is { UsesTextInput: true } || desktop is { HasApplicationTextBox: true } or { HasFileExplorer: true };
             if (hasTextInput)
             {
                 Line(".p2align 2");
@@ -1534,6 +1661,7 @@ internal static class FreestandingEmitter
     private sealed record TextLiteral(string Label, byte[] Bytes);
 
     private readonly record struct FrameSlot(int PayloadOffset, int TagOffset);
+    private readonly record struct BoundArgument(Expression Value, int Slot);
 
     private sealed class VariableSlot
     {
@@ -1550,7 +1678,8 @@ internal static class FreestandingEmitter
         internal static VariableSlot ForFrame(FrameSlot frame) => new(null, frame);
     }
 
-    private readonly record struct LoopTarget(string BreakLabel, string ContinueLabel);
+    private readonly record struct ControlScope(bool InsideFunction = false, bool InsideLoop = false, bool InsideSwitch = false);
+    private readonly record struct JumpTargets(string? Break, string? Continue, string? Fallthrough);
 
     private static bool IsMinimumIntegerMagnitude(Expression expression) =>
         expression is LiteralExpression { Value: decimal value } && value == 2147483648m;

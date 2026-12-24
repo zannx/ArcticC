@@ -11,8 +11,9 @@ The modules below run in the interpreter and in hosted executables.
 | `std:path` | `join(basePath, part)`, `normalize(path)`, `relative(basePath, path)`, `directoryName(path)`, `fileName(path)`, `extension(path)`, `isAbsolute(path)` |
 | `std:diff` | `lines(before, after)` |
 | `std:net` | `resolve(host)`, `exchange(host, port, request, timeoutMs)` |
-| `std:http` | `get(url, timeoutMs)`, `post(url, contentType, body, timeoutMs)`, `serveOnce(port, contentType, body, timeoutMs)` |
-| `std:json`, `std:csv`, `std:xml`, `std:yaml` | `parse(text)`, `stringify(value)` |
+| `std:http` | `get(url, timeoutMs = 5000)`, `post(url, contentType, body, timeoutMs)`, `serveOnce(port, contentType, body, timeoutMs)` |
+| `std:json` | `parse(text)`, `tryParse(text)`, `stringify(value)` |
+| `std:csv`, `std:xml`, `std:yaml` | `parse(text)`, `stringify(value)` |
 | `std:async` | `after(milliseconds)`, `ready(timer)`, `wait(timer)`, `waitAny(timers)` |
 | `std:time` | `now()`, `formatIso(milliseconds)`, `parseIso(text)`, `formatOffset(milliseconds, offsetMinutes)`, `formatLocal(milliseconds)` |
 | `std:crypto` | `sha256(text)`, `randomHex(byteCount)`, `encrypt(keyHex, plaintext)`, `decrypt(keyHex, sealedHex)` |
@@ -118,6 +119,8 @@ and link against the system libcurl at runtime. Linux builds that import
 
 - **JSON** objects become dictionaries and arrays become lists. The serializer
   supports dictionaries, lists, fixed arrays, numbers, booleans, text, and null.
+  `json.parse(text)` stops the program on invalid input. Use `json.tryParse(text)`
+  to handle an error and continue. Both functions require a string argument.
 - **CSV** uses comma-separated rows. The parser returns a list of rows, each
   a list of strings. Quoted fields can contain commas, quotes, and line breaks.
 - **XML** elements become dictionaries with `name`, `attributes`, and
@@ -127,6 +130,25 @@ and link against the system libcurl at runtime. Linux builds that import
   ordinary scalars, and JSON-style flow values. The serializer emits
   JSON-style flow YAML. Advanced YAML syntax such as anchors, alias nodes,
   tags, and multiline block scalars is outside this subset.
+
+### Handling JSON errors
+
+`json.tryParse(text)` returns a `ParseResult`. On success, `ok` is true, `value`
+holds the parsed data and `error` is null. Invalid JSON, unsupported numbers
+and nesting beyond 64 levels give `ok == false`, a null `value` and an error
+message. Always check `ok` because `"null"` is valid JSON. The message can
+differ between the interpreter and a hosted executable.
+
+```arcticc
+import "std:json" as json;
+
+result = json.tryParse("{\"items\":[1,2]}");
+if (result.ok) {
+    print(result.value["items"][0]);
+} else {
+    print(result.error);
+}
+```
 
 ## Timers and dates
 

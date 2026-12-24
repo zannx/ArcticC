@@ -63,6 +63,10 @@ Each imported source controls its own keyword aliases.
 | `or` | `ali` |
 | `not` | `ne` |
 
+Two contextual declarations also support Slovenian spelling. Use `lokalno`
+for `local` and `naštevanje` for `enum`. These words can still be ordinary
+identifiers outside declarations. See the [complete example](../Examples/language-tour.arcticc).
+
 ## Imports
 
 Imports are allowed only at the top level of a source file. The loader
@@ -201,6 +205,18 @@ executes `return;` produces the same value as `null`; `return null;` is also
 valid. `null == null` is `true`, and `izpisi(null)` prints an empty string.
 `null` is not a Boolean and is therefore invalid as a condition.
 
+### String interpolation
+
+Prefix a string with `$` to evaluate expressions inside braces. Expressions
+run once from left to right with the same conversions as string addition.
+Double the braces for literal braces. Inside an expression, strings use their
+usual quotes. A result always has string type, even for a single number.
+
+~~~arcticc
+scores = [2, 4, 7];
+print($"Last score {scores[2]}, total {{ {scores[0] + scores[1] + scores[2]} }}");
+~~~
+
 ### Arrays
 
 Array literals evaluate their elements from left to right. Elements can hold
@@ -246,7 +262,8 @@ izpisi(names[0] + ": " + scores["Ana"]);
 ### User-defined types
 
 Declare a type with `type` and a list of unique field names. Call the type by
-name with exactly one positional argument per field, in declaration order.
+name with exactly one argument per field. Supply values in declaration order
+or use labels such as `Point(y: 4, x: 2)`.
 The declaration must execute before the constructor is called.
 
 ~~~arcticc
@@ -263,8 +280,7 @@ function. Types and functions share the same callable-name scope.
 
 ## Variables and assignment
 
-Variables are introduced by assignment; there is no separate declaration
-keyword:
+Ordinary assignment introduces or updates a variable.
 
 ~~~arcticc
 count = 1;
@@ -282,8 +298,7 @@ call has its own local scope:
 - parameters are local and may shadow outer variables;
 - assignment updates the nearest already-defined variable;
 - if no matching variable exists, assignment creates one in the current scope;
-- an `if` or other brace-delimited block does not create another variable
-  scope.
+- an ordinary assignment inside a block uses its enclosing scope.
 
 Consequently, a function can update an existing outer variable, while a name
 first assigned inside that function remains local to the call:
@@ -298,6 +313,20 @@ func add(value) {
 
 add(5);
 izpisi(total);
+~~~
+
+Use `local name = expression;` for a fresh binding from that statement to
+the end of its block, switch arm or file. The initializer can read the
+outer binding. Assignments and nested functions within that region use the
+new binding. Declaring the same local twice in one block is an error.
+
+~~~arcticc
+i = 99;
+{
+    local i = i + 1;
+    print(i);    ° 100 °
+}
+print(i);        ° 99 °
 ~~~
 
 ## Expressions
@@ -410,8 +439,7 @@ while (count < 3) {
 }
 ~~~
 
-If the condition is initially `false`, the body is not executed. A `while`
-body does not introduce a new variable scope.
+If the condition is initially `false`, the body is not executed.
 
 A `for` loop has optional initializer, condition, and increment clauses:
 
@@ -427,9 +455,23 @@ The initializer runs once. The Boolean condition is checked before each
 iteration; omitting it is equivalent to `true`. The increment runs after every
 completed iteration and also after `continue`. The initializer and increment
 may each be either an assignment or any expression, and every clause may be
-omitted, including in `for (;;)`. A `for` loop and its body use the surrounding
-scope, so a name created by its initializer remains available after the loop.
-Braces are required around the body.
+omitted, including in `for (;;)`. Use `for (local i = 0; i < 6; i = i + 1)`
+to keep `i` inside the loop. An ordinary initializer assignment retains its
+surrounding scope. Braces are required around the body.
+
+For arrays and lists, use `for (item : collection)`. The source expression
+runs once. Each iteration reads the element at the next index, checking the
+current length before each read. Assigning to the loop variable leaves the
+collection slot unchanged. The loop variable hides any outer variable with
+the same name until the loop ends. For dictionaries, iterate over `keys(d)`.
+
+~~~arcticc
+local total = 0;
+for (score : [2, 4, 7]) {
+    total = total + score;
+}
+print($"Total {total}");
+~~~
 
 `break;` exits the nearest enclosing loop or `switch`. `continue;` advances the
 nearest enclosing loop; in a `for`, its increment runs before the next
@@ -465,6 +507,29 @@ is the initial arm when no `case` matches. A `continue;` inside a switch nested
 in a loop continues that loop. A switch body must contain at least one `case`
 or `default` arm.
 
+### Enum coverage
+
+Declare a file-local enum before using its members. Values start at zero
+and increment by one unless set explicitly. Each name and signed 32-bit
+integer value must be unique within the enum. The compiler substitutes
+the numeric value, so a member can also be used in a kernel or process.
+
+~~~arcticc
+enum Action { Add = 1, Subtract }
+func calculate(action, a, b) {
+    switch (action) {
+        case Action.Add: return a + b;
+        case Action.Subtract: return a - b;
+    }
+}
+~~~
+
+When the subject or any case is an enum member, list all members or
+provide a `default` arm. Missing cases, repeated member values and mixing
+different enums are diagnosed while parsing. Coverage is based on explicit
+member references and literal labels. Ordinary numeric variables do not
+carry an enum type at runtime.
+
 ## Functions
 
 Declare a function with `func`, followed by its name, parameters, and body:
@@ -478,13 +543,25 @@ result = twice(21);
 izpisi(result);
 ~~~
 
-Parameters and arguments are positional, comma-separated lists. A call must
-provide exactly as many arguments as the function declares parameters. Each
-argument may be any expression, including another function call; arguments are
-evaluated left to right in the caller's scope, then bound by position to fresh
-callee-local parameter variables. A function can therefore forward a parameter
-or other value directly in another call. See the
-[function-arguments example](../Examples/function-arguments.arcticc).
+Required parameters come first. A trailing parameter can have a literal
+default including a negative number, `null` or an enum member. Callers may
+use positional arguments followed by named arguments in any order. Each
+expression runs once from left to right in the caller's scope. Its value
+is then bound to the corresponding parameter. Omitting a required argument,
+supplying it twice or using an unknown label is an error.
+
+~~~arcticc
+func formatScore(score, prefix = "Score", suffix = "!") {
+    return $"{prefix} {score}{suffix}";
+}
+print(formatScore(13, suffix: "."));
+print(formatScore(prefix: "Total", score: 26));
+~~~
+
+User-defined constructors accept field names as labels. Module functions
+accept the same syntax, for example `http.get(url, timeoutMs: 2000)`.
+Built-ins and target intrinsics take positional arguments only.
+See the [function-arguments example](../Examples/function-arguments.arcticc).
 
 `return expression;` returns a value; `return;` returns no value. Reaching the
 closing brace without a return also returns no value.
@@ -511,19 +588,20 @@ value = twice(5);
 
 ## Console input and output
 
-Use `print(value)` in English sources and `izpisi(value)` in sources with
-`#jezik sl`. English sources also accept `izpisi(value)` for compatibility.
-Both spellings take exactly one argument and write its formatted value to
-standard output. Include `\n` explicitly to end a line. It always represents LF,
-independently of the host operating system.
+Use `print(first, ...)` in English sources and `izpisi(prva, ...)` in sources
+with `#jezik sl`. English sources also accept `izpisi` for compatibility.
+Both spellings take one or more arguments and write their formatted values to
+standard output in order, with a comma and no added spaces between values.
+The call returns `null`. Include `\n` explicitly to end a line. It always
+represents LF, independently of the host operating system.
 
 ~~~arcticc
-print("Hello, ArcticC!\n");
+print("Temperature", 21, "C\n");
 ~~~
 
 ~~~arcticc
 #jezik sl
-izpisi("Živjo, ArcticC!\n");
+izpisi("Temperatura", 21, "C\n");
 ~~~
 
 The interpreter and hosted GCC target provide `readLine()` and its Slovenian
@@ -683,13 +761,14 @@ spellings. `identifier`, literal, and directive lexing follow the source
 text rules above.
 
 ~~~ebnf
-program              = [ language-directive ], { import-statement | export-declaration | statement } ;
+program              = [ language-directive ], { import-statement | export-declaration | enum-declaration | statement } ;
 language-directive   = "#jezik sl" ;
 
 import-statement     = "import", string, [ "as", identifier ], ";" ;
 export-declaration   = "export", ( function-declaration | type-declaration ) ;
 
 statement            = assignment
+                     | local-declaration, ";"
                      | function-declaration
                      | type-declaration
                      | if-statement
@@ -705,21 +784,27 @@ statement            = assignment
                      | empty-statement ;
 
 assignment           = assignment-expression, ";" ;
+local-declaration    = "local", identifier, "=", expression ;
 assignment-expression = assignment-target, "=", expression ;
 assignment-target     = identifier | index-access | member-access ;
 
 function-declaration = "func", identifier, "(",
                        [ parameter-list ], ")", block ;
-parameter-list       = identifier, { ",", identifier } ;
+parameter-list       = parameter, { ",", parameter } ;
+parameter            = identifier, [ "=", default-value ] ;
+default-value        = literal | ("+" | "-"), decimal | identifier, ".", identifier ;
+enum-declaration     = "enum", identifier, "{", enum-member,
+                       { ("," | ";"), enum-member }, [ "," | ";" ], "}" ;
+enum-member          = identifier, [ "=", [ "+" | "-" ], decimal ] ;
 
 type-declaration     = "type", identifier, "{", { identifier, ";" }, "}" ;
 
 if-statement         = "if", "(", expression, ")", block,
                        [ "else", ( if-statement | block ) ] ;
 while-statement      = "while", "(", expression, ")", block ;
-for-statement        = "for", "(", [ for-clause ], ";",
-                       [ expression ], ";", [ for-clause ], ")",
-                       block ;
+for-statement        = "for", "(", (identifier, ":", expression |
+                       [ local-declaration | for-clause ], ";",
+                       [ expression ], ";", [ for-clause ]), ")", block ;
 for-clause           = assignment-expression | expression ;
 
 switch-statement     = "switch", "(", expression, ")", "{",
@@ -753,9 +838,10 @@ unary                = ( "+" | "-" | "!" | "not" ), unary
                      | postfix ;
 postfix              = primary, { index-suffix | member-suffix } ;
 primary              = literal
+                     | interpolated-string
                      | identifier, call-suffix
                      | identifier
-                     | "[", [ argument-list ], "]"
+                     | "[", [ expression, { ",", expression } ], "]"
                      | "(", expression, ")" ;
 
 index-access         = postfix, index-suffix ;
@@ -763,7 +849,9 @@ member-access        = postfix, ".", identifier ;
 index-suffix         = "[", expression, "]" ;
 member-suffix        = ".", identifier, [ call-suffix ] ;
 call-suffix          = "(", [ argument-list ], ")" ;
-argument-list        = expression, { ",", expression } ;
+argument-list        = argument, { ",", argument } ;
+argument             = [ identifier, ":" ], expression ;
+interpolated-string  = '$"', { text | "{{" | "}}" | "{", expression, "}" }, '"' ;
 
 literal              = decimal
                      | boolean
@@ -850,7 +938,7 @@ the `arcticc` .NET tool.
 | `tokens <source>` | Print tokens without execution. |
 | `ast <source>` | Print the parsed representation without execution. |
 | `api <source>` | Print public function signatures and type fields declared in the source. |
-| `check <source>` | Check syntax and resolve imports, including dependencies. |
+| `check [--strict] <source>` | Check syntax and imports. Add `--strict` to check names, arguments and fields. |
 | `compile <file> [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding project using the operating-system template. |
@@ -891,8 +979,26 @@ positions. Standard input is named `<stdin>` and buffered REPL source is named
 imports using the same rules as `run`. It checks the syntax and imports of each
 dependency. A successful check prints `Syntax and imports OK.`. On failure it
 reports the first diagnostic at its source location, including locations in
-imported files. The command stops after resolving imports. Use `run` and `test`
-to check program behavior.
+imported files.
+
+Use `arcticc check --strict <file|->` to check names, calls and fields after
+resolving imports. The IDE also runs these checks in the editor and during
+workspace checks. Both modes leave the program unexecuted.
+
+```arcticc
+type Reading { temperature; }
+sample = Reading(21);
+print(sample.temperatrua);
+```
+
+Strict mode flags the misspelled field on line 3. It also reports unknown
+variables and functions, unavailable module calls, incorrect argument counts
+and invalid named arguments. It accounts for parameter defaults.
+
+The checker treats ordinary assignments anywhere in a scope as possible
+bindings. It checks fields when a constructor or a single assignment identifies
+the type. Reassignment and dynamic values can leave the type unknown.
+Use `run` and `test` to verify initialization order and runtime behavior.
 
 ### Tests
 
@@ -988,9 +1094,12 @@ path is the source path with a `.bin` extension; a custom output path must also
 end in `.bin`. As with hosted compilation, the parent directory must exist and
 ArcticC refuses to replace an existing file or directory.
 
-The profile supports assignments, top-level functions with positional
-parameters and return values, `if`/`else`, `while`, `for`, `break`, and
-`continue`. Top-level functions can be called anywhere in the program.
+The profile supports assignments, explicit locals, top-level functions with
+named and positional arguments, literal defaults, return values, `if`/`else`,
+`while`, counted `for`, `switch`, `enum`, `break`, `fallthrough` and `continue`.
+Kernels and process packages share these control-flow rules. Collection
+iteration, dynamic string interpolation and `std:json` require a hosted
+runtime. Top-level functions can be called anywhere in the program.
 Names assigned at the top level have global storage. A function's parameters
 are local and can shadow globals. Assignments to other names inside the
 function use local storage unless a matching global exists. Reading a name
@@ -1001,10 +1110,11 @@ literals, and `null`. Addition, subtraction, and multiplication wrap at 32
 bits. Division truncates toward zero. Division and remainder detect zero
 divisors and signed overflow. Conditions require Boolean values.
 
-`print(value)` and `izpisi(value)` write to the QEMU debug console and to the
-first serial port when present. Use ASCII for serial commands. CR, LF, and CRLF
-each produce a single newline character at input. For redirected QEMU
-standard input on Windows, send commands with LF or CRLF.
+`print(first, ...)` and `izpisi(prva, ...)` write comma-separated values to the
+QEMU debug console and to the first serial port when present. Use ASCII for
+serial commands. CR, LF, and CRLF each produce a single newline character at
+input. For redirected QEMU standard input on Windows, send commands with LF or
+CRLF.
 
 | Freestanding kernel function | Slovenian alias | Result |
 | --- | --- | --- |
@@ -1207,7 +1317,8 @@ izpisi(proces.pid());
 izpisi("\n");
 ~~~
 
-The user target supports the core freestanding syntax, `print()`, and `izpisi()`.
+The user target supports the core freestanding syntax, `print(first, ...)`, and
+`izpisi(prva, ...)`.
 `std:process` provides `pid()`, `ticks()` and `exit(code)`. The program exits
 with status zero at the end of its top-level code. Each compiled image,
 including its runtime and string literals, must fit in a 4 KiB program page.

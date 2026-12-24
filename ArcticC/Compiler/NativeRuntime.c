@@ -154,6 +154,7 @@ typedef struct {
     const AcType *type;
     const char *name;
     size_t arity;
+    const char *const *labels;
 } AcCallable;
 
 typedef struct {
@@ -164,6 +165,8 @@ typedef struct {
 struct AcFunction {
     const char *name;
     const char *const *parameters;
+    size_t required;
+    AcValue (*default_value)(size_t);
     size_t parameter_count;
     size_t variable_count;
     AcBlock body;
@@ -1061,6 +1064,8 @@ static void ac_define(
     AcScope *scope,
     const char *name,
     const char *const *parameters,
+    size_t required,
+    AcValue (*default_value)(size_t),
     size_t count,
     size_t variable_count,
     int is_exported,
@@ -1087,6 +1092,8 @@ static void ac_define(
     function = &scope->functions[scope->function_count++];
     function->name = name;
     function->parameters = parameters;
+    function->required = required;
+    function->default_value = default_value;
     function->parameter_count = count;
     function->variable_count = variable_count;
     function->body = body;
@@ -1788,7 +1795,7 @@ static int ac_builtin(const char *name, AcCallableKind *kind, size_t *arity)
     } else if (strcmp(name, "sleep") == 0) {
         *kind = AC_CALL_SLEEP;
         *arity = 1;
-    } else if (strcmp(name, "len") == 0) {
+    } else if (strcmp(name, "len") == 0 || strcmp(name, "$count") == 0) {
         *kind = AC_CALL_LEN;
         *arity = 1;
     } else if (strcmp(name, "list") == 0) {
@@ -1855,10 +1862,60 @@ static void ac_check_arity(const char *name, size_t expected, size_t actual, AcS
             actual);
 }
 
+/* Expressions stay in source order. Validate the entire call before evaluating
+ * arguments, then select values by parameter when constructing the frame. */
+static size_t ac_argument_index(AcCallable call, size_t index, const char *name)
+{
+    if (call.labels == NULL)
+        return index < call.arity ? index : SIZE_MAX;
+    for (size_t i = 0; i < call.arity; i++) {
+        if (call.labels[i] == NULL ? i == index : strcmp(call.labels[i], name) == 0)
+            return i;
+    }
+    return SIZE_MAX;
+}
+
+static AcCallable ac_validate_call(AcCallable callable, size_t count, AcSpan span)
+{
+    if (callable.kind == AC_CALL_USER || callable.kind == AC_CALL_TYPE) {
+        size_t expected = callable.arity;
+        size_t required = callable.function ? callable.function->required : expected;
+        const char *const *params = callable.function ? callable.function->parameters : callable.type->fields;
+        if (count > expected || (required == expected && callable.labels == NULL && count != expected))
+            ac_check_arity(callable.name, expected, count, span);
+        callable.arity = count;
+        if (callable.labels == NULL && count >= required)
+            return callable;
+        for (size_t i = 0; i < count && callable.labels != NULL; i++) {
+            const char *label = callable.labels[i];
+            if (label == NULL)
+                continue;
+            size_t p = 0;
+            while (p < expected && strcmp(params[p], label) != 0)
+                p++;
+            if (p == expected)
+                ac_fail(span, "Unknown argument '%s' for '%s'.", label, callable.name);
+            if (ac_argument_index(callable, p, label) != i)
+                ac_fail(span, "Duplicate argument '%s' for '%s'.", label, callable.name);
+        }
+        for (size_t p = 0; p < required; p++)
+            if (ac_argument_index(callable, p, params[p]) == SIZE_MAX)
+                ac_fail(span, "Missing argument '%s' for '%s'.", params[p], callable.name);
+        return callable;
+    }
+    if (callable.labels != NULL)
+        ac_fail(span, "Built-in '%s' does not accept named arguments.", callable.name);
+    if (callable.kind != AC_CALL_PRINT || count < callable.arity)
+        ac_check_arity(callable.name, callable.arity, count, span);
+    callable.arity = count;
+    return callable;
+}
+
 static AcCallable ac_prepare_call_in_scope(
     AcScope *scope,
     const char *name,
     size_t count,
+    const char *const *labels,
     int call_depth,
     AcSpan span,
     int allow_builtins,
@@ -1873,6 +1930,7 @@ static AcCallable ac_prepare_call_in_scope(
 
     memset(&callable, 0, sizeof(callable));
     callable.name = name;
+    callable.labels = labels;
 
     if (scope == NULL || name == NULL)
         ac_fail(span, "Invalid function call.");
@@ -1880,8 +1938,7 @@ static AcCallable ac_prepare_call_in_scope(
     if (allow_builtins && strcmp(name, "izpisi") == 0) {
         callable.kind = AC_CALL_PRINT;
         callable.arity = 1;
-        ac_check_arity(name, callable.arity, count, span);
-        return callable;
+        return ac_validate_call(callable, count, span);
     }
 
     for (current = scope; current != NULL; current = current->parent) {
@@ -1904,8 +1961,7 @@ static AcCallable ac_prepare_call_in_scope(
             callable.type = type;
             callable.arity = type->field_count;
         }
-        ac_check_arity(name, callable.arity, count, span);
-        return callable;
+        return ac_validate_call(callable, count, span);
     }
 
     if (!allow_builtins || !ac_builtin(name, &builtin_kind, &arity))
@@ -1913,24 +1969,25 @@ static AcCallable ac_prepare_call_in_scope(
 
     callable.kind = builtin_kind;
     callable.arity = arity;
-    ac_check_arity(name, arity, count, span);
-    return callable;
+    return ac_validate_call(callable, count, span);
 }
 
 static AcCallable ac_prepare_call(
     AcScope *scope,
     const char *name,
     size_t count,
+    const char *const *labels,
     int call_depth,
     AcSpan span)
 {
-    return ac_prepare_call_in_scope(scope, name, count, call_depth, span, 1, 0);
+    return ac_prepare_call_in_scope(scope, name, count, labels, call_depth, span, 1, 0);
 }
 
 static AcCallable ac_prepare_member_call(
     AcValue target,
     const char *name,
     size_t count,
+    const char *const *labels,
     int call_depth,
     AcSpan span)
 {
@@ -1939,7 +1996,7 @@ static AcCallable ac_prepare_member_call(
     if (target.as.module->state != 2)
         ac_fail(span, "Module callable '%s' is unavailable while loading.", name);
     return ac_prepare_call_in_scope(
-        &target.as.module->scope, name, count, call_depth, span, 0,
+        &target.as.module->scope, name, count, labels, call_depth, span, 0,
         target.as.module->has_explicit_exports);
 }
 
@@ -2027,13 +2084,13 @@ static AcValue ac_invoke(
                 ac_fail(span, "Maximum function call depth exceeded.");
 
             ac_scope_init(&local, callable.function->closure, callable.function->variable_count, span);
-            for (index = 0; index < callable.function->parameter_count; index++)
-                ac_bind_local(
-                    &local,
-                    index,
-                    callable.function->parameters[index],
-                    arguments[index],
-                    span);
+            for (index = 0; index < callable.function->parameter_count; index++) {
+                const char *name = callable.function->parameters[index];
+                size_t source = ac_argument_index(callable, index, name);
+                AcValue value = source == SIZE_MAX
+                    ? callable.function->default_value(index) : arguments[source];
+                ac_bind_local(&local, index, name, value, span);
+            }
 
             flow = callable.function->body(&local, call_depth + 1);
             ac_scope_dispose(&local);
@@ -2064,13 +2121,16 @@ static AcValue ac_invoke(
             object->type_name = callable.type->name;
             object->field_names = callable.type->fields;
             object->field_count = callable.type->field_count;
-            if (object->field_count != 0)
-                memcpy(object->fields, arguments,
-                    object->field_count * sizeof(*arguments));
+            for (size_t i = 0; i < object->field_count; i++)
+                object->fields[i] = arguments[ac_argument_index(callable, i, object->field_names[i])];
             return ac_object_value(object);
         }
     case AC_CALL_PRINT:
-        ac_print_value(arguments[0]);
+        for (size_t index = 0; index < callable.arity; index++) {
+            if (index != 0)
+                ac_write_stdout(",", 1);
+            ac_print_value(arguments[index]);
+        }
         return ac_null();
     case AC_CALL_ABS:
         first = ac_number_argument(callable, arguments, 0, span);
@@ -2110,6 +2170,9 @@ static AcValue ac_invoke(
         ac_sleep(first, span);
         return ac_null();
     case AC_CALL_LEN:
+        if (strcmp(callable.name, "$count") == 0 && arguments[0].kind != AC_VALUE_ARRAY &&
+            arguments[0].kind != AC_VALUE_LIST)
+            ac_fail(span, "Element iteration requires an array or list.");
         if (arguments[0].kind == AC_VALUE_LIST || arguments[0].kind == AC_VALUE_DICT)
             return ac_num((long double)ac_collection_length(arguments[0], span));
         if (arguments[0].kind != AC_VALUE_ARRAY || arguments[0].as.array == NULL)

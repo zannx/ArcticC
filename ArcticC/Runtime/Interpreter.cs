@@ -517,6 +517,7 @@ public sealed partial class Interpreter
         return CallCallable(
             call.Name,
             call.Arguments,
+            call.ArgumentNames,
             call.Span,
             callable,
             scope,
@@ -534,6 +535,7 @@ public sealed partial class Interpreter
         return CallCallable(
             call.Name,
             call.Arguments,
+            call.ArgumentNames,
             call.Span,
             module.GetCallable(call.Name, call.Span),
             scope,
@@ -544,6 +546,7 @@ public sealed partial class Interpreter
     private object? CallCallable(
         string name,
         IReadOnlyList<Expression> arguments,
+        IReadOnlyList<string?> names,
         SourceSpan span,
         Callable callable,
         Scope callerScope,
@@ -553,23 +556,37 @@ public sealed partial class Interpreter
         if (callable is UserType type)
         {
             IReadOnlyList<string> fields = type.Declaration.Fields;
-            CheckArity(name, arguments, span, fields.Count);
+            int[]? order = names.Count == 0 ? null : ArgumentBinding.Bind(type.Declaration, arguments.Count, names, span);
+            if (order is null)
+                CheckArity(name, arguments, span, fields.Count);
             var values = new object?[fields.Count];
             for (int i = 0; i < fields.Count; i++)
                 values[i] = Evaluate(arguments[i], callerScope, callDepth, depth);
-            return new InstanceValue(type, values);
+            return new InstanceValue(type, order is null ? values : order.Select(i => values[i]).ToArray());
         }
 
         var function = (Function)callable;
         IReadOnlyList<string> parameters = function.Declaration.Parameters;
-        CheckArity(name, arguments, span, parameters.Count);
+        int[]? sources = null;
+        if (names.Count != 0 || function.Declaration.Defaults.Count != 0 && arguments.Count != parameters.Count)
+            sources = ArgumentBinding.Bind(function.Declaration, arguments.Count, names, span);
+        else
+            CheckArity(name, arguments, span, parameters.Count);
         if (callDepth >= MaxCallDepth)
             throw new LanguageException(span, "Maximum function call depth exceeded.");
 
         var local = new Scope(function.Closure);
+        object?[]? evaluated = null;
+        if (sources is not null)
+        {
+            evaluated = new object?[arguments.Count];
+            for (int i = 0; i < arguments.Count; i++)
+                evaluated[i] = Evaluate(arguments[i], callerScope, callDepth, depth);
+        }
         for (int i = 0; i < parameters.Count; i++)
         {
-            object? argument = Evaluate(arguments[i], callerScope, callDepth, depth);
+            object? argument = sources is null ? Evaluate(arguments[i], callerScope, callDepth, depth)
+                : sources[i] >= 0 ? evaluated![sources[i]] : function.Declaration.Defaults[i]!.Value;
             local.BindParameter(parameters[i], argument);
         }
 
@@ -578,25 +595,55 @@ public sealed partial class Interpreter
         return result.Value;
     }
 
-    private object? CallBuiltin(CallExpression call, Scope scope, int callDepth, int depth)
+    private static int? FixedBuiltinArity(string name) => name switch
     {
-        int arity = call.Name switch
-        {
-            "print" or "izpisi" => 1,
-            "abs" or "floor" or "sin" or "cos" or "sqrt" or "sleep" => 1,
-            "pow" => 2,
-            "len" or "pop" or "keys" or "assert" => 1,
-            "push" or "has" or "remove" => 2,
-            "args" or "readLine" or "preberi" or "list" or "dict" => 0,
-            "__string_trim" or "__string_parseNumber" or "__fs_readText" => 1,
-            "__string_split" or "__fs_writeText" or "__stdlib" => 2,
-            _ => throw new LanguageException(call.Span, $"Unknown function '{call.Name}'."),
-        };
-        CheckArity(call.Name, call.Arguments, call.Span, arity);
+        "abs" or "floor" or "sin" or "cos" or "sqrt" or "sleep" => 1,
+        "pow" => 2,
+        "len" or "$count" or "pop" or "keys" or "assert" => 1,
+        "push" or "has" or "remove" => 2,
+        "args" or "readLine" or "preberi" or "list" or "dict" => 0,
+        "__string_trim" or "__string_parseNumber" or "__fs_readText" => 1,
+        "__string_split" or "__fs_writeText" or "__stdlib" => 2,
+        _ => null,
+    };
 
+    internal static bool IsBuiltin(string name) => name is "print" or "izpisi" || FixedBuiltinArity(name) is not null;
+
+    internal static void CheckBuiltinArity(CallExpression call)
+    {
+        if (call.ArgumentNames.Count != 0)
+            throw new LanguageException(call.Span, $"Built-in '{call.Name}' does not accept named arguments.");
         if (call.Name is "print" or "izpisi")
         {
-            output.Write(Format(Evaluate(call.Arguments[0], scope, callDepth, depth)));
+            if (call.Arguments.Count == 0)
+                CheckArity(call.Name, call.Arguments, call.Span, 1);
+            return;
+        }
+
+        int arity = FixedBuiltinArity(call.Name)
+            ?? throw new LanguageException(call.Span, $"Unknown function '{call.Name}'.");
+        CheckArity(call.Name, call.Arguments, call.Span, arity);
+    }
+
+    private object? CallBuiltin(CallExpression call, Scope scope, int callDepth, int depth)
+    {
+        CheckBuiltinArity(call);
+        if (call.Name is "print" or "izpisi")
+        {
+            string firstValue = Format(Evaluate(call.Arguments[0], scope, callDepth, depth));
+            if (call.Arguments.Count == 1)
+            {
+                output.Write(firstValue);
+                return null;
+            }
+
+            var text = new StringBuilder(firstValue);
+            for (int i = 1; i < call.Arguments.Count; i++)
+            {
+                text.Append(',');
+                text.Append(Format(Evaluate(call.Arguments[i], scope, callDepth, depth)));
+            }
+            output.Write(text.ToString());
             return null;
         }
 
@@ -712,13 +759,14 @@ public sealed partial class Interpreter
             return WriteTextFile(path, text);
         }
 
-        if (call.Name == "len")
+        if (call.Name is "len" or "$count")
         {
             object? value = Evaluate(call.Arguments[0], scope, callDepth, depth);
             return value switch
             {
                 ArrayValue array => (decimal)array.Count,
                 ListValue list => (decimal)list.Count,
+                _ when call.Name == "$count" => throw new LanguageException(call.Span, "Element iteration requires an array or list."),
                 DictionaryValue dictionary => (decimal)dictionary.Count,
                 _ => throw new LanguageException(
                     call.Arguments[0].Span,
