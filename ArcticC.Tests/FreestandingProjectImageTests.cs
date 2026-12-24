@@ -105,6 +105,15 @@ public sealed class FreestandingProjectImageTests
             vnos = r.izberi(9, 4);
             vnos = r.stevka(vnos, 0);
             assert(r.rezultat(vnos) == 9);
+            assert(r.rezultat(9) == 9);
+            assert(r.stevka(9, 7) == 7);
+
+            vnos = r.izberi(9, 4);
+            vnos = r.stevka(vnos, 0);
+            vnos = r.izberi(vnos, 1);
+            assert(vnos == 9);
+            vnos = r.stevka(vnos, 2);
+            assert(r.rezultat(vnos) == 11);
 
             vnos = r.izberi(214748364, 3);
             vnos = r.stevka(vnos, 1);
@@ -118,6 +127,7 @@ public sealed class FreestandingProjectImageTests
             vnos = r.izberi(vnos, 1);
             vnos = r.stevka(vnos, 1);
             assert(r.rezultat(vnos) == 2147483647);
+            assert(r.stevka(2147483647, 3) == 3);
             """);
 
         var execution = Run("run", test);

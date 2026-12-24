@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using ArcticC.Compiler;
 using ArcticC.Projects;
 
@@ -14,6 +15,8 @@ public sealed class ProjectWorkspaceTests
         string apps = Path.Combine(ui, "apps");
         string src = Path.Combine(created.RootPath, "src");
         string desktop = Path.Combine(ui, ProjectWorkspace.DesktopLayoutFileName);
+        string entryPath = Path.Combine(src, "main.arcticc");
+        string entrySource = File.ReadAllText(entryPath);
 
         Assert.True(created.IsFreestanding);
         Assert.Contains("GNU GENERAL PUBLIC LICENSE", File.ReadAllText(Path.Combine(created.RootPath, "LICENSE")), StringComparison.Ordinal);
@@ -24,8 +27,18 @@ public sealed class ProjectWorkspaceTests
         VisualDesignNode desktopRoot = VisualMarkup.Load(desktop).Root;
         Assert.Equal(VisualWidgetRole.Desktop, desktopRoot.Role);
         VisualDesignNode taskbar = Assert.Single(desktopRoot.Children, node => node.Role == VisualWidgetRole.Taskbar);
-        Assert.Equal(new[] { "apps/datoteke/datoteke.arcticui", "apps/belezka/belezka.arcticui", "layout.arcticui", "nadzorna-plosca.arcticui" },
-            taskbar.Children.Where(node => node.IsTaskbarLauncher).Select(node => node.OpenLayout));
+        const string controlPanel = "nadzorna-plosca.arcticui";
+        const string browser = "apps/brskalnik/brskalnik.arcticui";
+        const string wifi = "apps/wifi/wifi.arcticui";
+        // The network-enabled template imports its Wi-Fi backend in main.arcticc.
+        // Select the package contract before inspecting the generated launchers.
+        bool networkTemplate = entrySource.Contains("import \"../ui/apps/wifi/wifi.arcticc\";", StringComparison.Ordinal);
+        Assert.Equal(networkTemplate, File.Exists(Path.Combine(ui, browser)));
+        Assert.Equal(networkTemplate, File.Exists(Path.Combine(ui, wifi)));
+        string[] baseApps = ["apps/datoteke/datoteke.arcticui", "apps/belezka/belezka.arcticui", "layout.arcticui", controlPanel];
+        string[] expectedPins = networkTemplate ? [.. baseApps, browser, wifi] : baseApps;
+        VisualDesignNode[] pinned = taskbar.Children.Where(node => node.IsTaskbarLauncher).ToArray();
+        Assert.Equal(expectedPins, pinned.Select(node => node.OpenLayout));
         Assert.True(desktopRoot.ShowShortcuts);
         Assert.Equal(6, desktopRoot.WallpaperLayers.Count);
         foreach (VisualWallpaperLayer layer in desktopRoot.WallpaperLayers)
@@ -35,10 +48,24 @@ public sealed class ProjectWorkspaceTests
         Assert.True(VisualMarkup.TryResolveWallpaperImagePath(ui, animation.Image, out string? sprite));
         Assert.Contains(sprite, FreestandingVisualLayout.GetDesktopWallpaperImagePaths(desktop));
         VisualDesignNode start = Assert.Single(desktopRoot.Children, node => node.Role == VisualWidgetRole.StartMenu);
-        VisualDesignNode panelLauncher = Assert.Single(start.Children);
-        Assert.Equal("nadzorna-plosca.arcticui", panelLauncher.OpenLayout);
-        Assert.True(VisualMarkup.TryResolveButtonImagePath(ui, Assert.IsType<string>(panelLauncher.ButtonImage), out _));
-        string panel = Path.Combine(ui, panelLauncher.OpenLayout!);
+        string[] expectedStart = networkTemplate ? [controlPanel, browser] : [controlPanel];
+        Assert.Equal(expectedStart, start.Children.Select(node => node.OpenLayout));
+        foreach (VisualDesignNode launcher in pinned.Concat(start.Children))
+        {
+            Assert.True(VisualMarkup.TryResolveButtonImagePath(ui, Assert.IsType<string>(launcher.ButtonImage), out _));
+            Assert.True(VisualMarkup.TryResolveApplicationLayoutPath(ui, launcher.OpenLayout!, out string? application));
+            Assert.Equal(VisualWidgetKind.Form, VisualMarkup.Load(application).Root.Kind);
+        }
+        if (networkTemplate)
+        {
+            string wifiLayout = Path.GetFullPath(wifi, ui);
+            Assert.Contains("WifiPovezi", VisualMarkup.Load(wifiLayout).Handlers);
+            Assert.Equal(Path.ChangeExtension(wifiLayout, ".arcticc"),
+                VisualEventSource.FreestandingSourcePath(wifiLayout, entryPath, entrySource, "WifiPovezi"));
+            Assert.Single(XDocument.Load(Path.Combine(ui, browser)).Descendants("BrowserPage"));
+            Assert.Single(XDocument.Load(wifiLayout).Descendants("WifiNetworks"));
+        }
+        string panel = Path.Combine(ui, controlPanel);
         VisualDesignNode panelRoot = VisualMarkup.Load(panel).Root;
         Assert.Equal(VisualWidgetKind.Form, panelRoot.Kind);
         VisualDesignNode[] launchers = FindLaunchers(panelRoot).ToArray();
@@ -71,18 +98,32 @@ public sealed class ProjectWorkspaceTests
         Assert.Equal(VisualWidgetKind.Form, notes.Root.Kind);
         Assert.True(notes.HasDocumentTabs);
         Assert.Contains("ShraniBelezko", notes.Handlers);
-        string entryPath = Path.Combine(src, "main.arcticc");
-        string entrySource = File.ReadAllText(entryPath);
         string notesCode = Path.ChangeExtension(notesLayout, ".arcticc");
         Assert.Equal(notesCode, VisualEventSource.FreestandingSourcePath(notesLayout, entryPath, entrySource, "ShraniBelezko"));
         Assert.Contains("func ShraniBelezko(", File.ReadAllText(notesCode), StringComparison.Ordinal);
         foreach (VisualDesignNode button in notes.Root.Children.SelectMany(FindImageButtons))
             Assert.True(VisualMarkup.TryResolveButtonImagePath(Path.GetDirectoryName(notesLayout)!, button.ButtonImage!, out _));
         string filesDirectory = Path.Combine(apps, "datoteke");
-        VisualDesignNode files = VisualMarkup.Load(Path.Combine(filesDirectory, "datoteke.arcticui")).Root;
+        string filesLayout = Path.Combine(filesDirectory, "datoteke.arcticui");
+        VisualDesignNode files = VisualMarkup.Load(filesLayout).Root;
         Assert.Equal(VisualWidgetKind.Form, files.Kind);
-        Assert.Single(files.Children, node => node.Kind == VisualWidgetKind.FileExplorer);
-        string fileTools = Assert.IsType<string>(Assert.Single(files.Children, node => node.Kind == VisualWidgetKind.Button).OpenLayout);
+        const string fileTools = "upravljanje-datotek.arcticui";
+        if (networkTemplate)
+        {
+            VisualDesignNode constraints = Assert.Single(files.Children, node => node.Kind == VisualWidgetKind.ConstraintLayout);
+            Assert.Single(constraints.Children, node => node.Kind == VisualWidgetKind.FileExplorer);
+            XElement explorer = Assert.Single(XDocument.Load(filesLayout).Descendants("FileExplorer"));
+            Assert.True((bool?)explorer.Attribute("Responsive"));
+            Assert.Single(explorer.Elements("ExplorerTree"));
+            Assert.Single(explorer.Elements("ExplorerList"));
+            Assert.Single(explorer.Elements("ExplorerButton"), button => (string?)button.Attribute("Action") == "Cut");
+            Assert.Single(explorer.Elements("ExplorerButton"), button => (string?)button.Attribute("Action") == "Paste");
+        }
+        else
+        {
+            Assert.Single(files.Children, node => node.Kind == VisualWidgetKind.FileExplorer);
+            Assert.Equal(fileTools, Assert.Single(files.Children, node => node.Kind == VisualWidgetKind.Button).OpenLayout);
+        }
         string toolsLayout = Path.Combine(filesDirectory, fileTools);
         Assert.Contains("PremakniDatoteko", VisualMarkup.Load(toolsLayout).Handlers);
         Assert.Equal(Path.ChangeExtension(toolsLayout, ".arcticc"),

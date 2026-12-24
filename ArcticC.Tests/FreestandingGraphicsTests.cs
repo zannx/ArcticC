@@ -99,14 +99,14 @@ public sealed class FreestandingGraphicsTests
         {
             const int buttonFill = 0xCB5B2D;
             const int panelFill = 0xE9EEF4;
-            var normalFill = new ScreenArea(603, 446, 6, 6);
-            var maximizedFill = new ScreenArea(875, 646, 6, 6);
+            var normalButton = new ScreenArea(594, 438, 124, 42);
+            var normalFill = new ScreenArea(normalButton.X + 9, normalButton.Y + 8, 6, 6);
             int mouseX = 512, mouseY = 384;
             Screen initial = await monitor.CaptureAsync(token);
             Assert.Equal((1024, 768), (initial.Width, initial.Height));
             Assert.True(initial.HasCursor(mouseX, mouseY));
+            Assert.Equal(normalButton, initial.BoundsOf(buttonFill));
             Assert.All(initial.ColorsIn(normalFill), color => Assert.Equal(buttonFill, color));
-            Assert.DoesNotContain(buttonFill, initial.ColorsIn(maximizedFill));
 
             await MoveToAsync(620, 459);
             await monitor.LeftButtonAsync(down: true, token);
@@ -117,6 +117,15 @@ public sealed class FreestandingGraphicsTests
             await monitor.LeftButtonAsync(down: true, token);
             await WaitForSerialAsync(process, serial, "GUI form maximized", token);
             Screen maximized = await monitor.CaptureAsync(token);
+            // The dock changes the client height. Check the fixture's right and bottom
+            // anchors against the rendered panel, independently of the button's hit target.
+            ScreenArea panel = maximized.BoundsOf(panelFill);
+            Assert.Equal((20, maximized.Width - 40), (panel.X, panel.Width));
+            var maximizedButton = new ScreenArea(panel.X + panel.Width - 14 - normalButton.Width,
+                panel.Y + panel.Height - 12 - normalButton.Height, normalButton.Width, normalButton.Height);
+            Assert.Equal(maximizedButton, maximized.BoundsOf(buttonFill));
+            var maximizedFill = new ScreenArea(maximizedButton.X + 9, maximizedButton.Y + 8, 6, 6);
+            Assert.DoesNotContain(buttonFill, initial.ColorsIn(maximizedFill));
             Assert.All(maximized.ColorsIn(normalFill), color => Assert.Equal(panelFill, color));
             Assert.All(maximized.ColorsIn(maximizedFill), color => Assert.Equal(buttonFill, color));
             await monitor.LeftButtonAsync(down: false, token);
@@ -125,7 +134,7 @@ public sealed class FreestandingGraphicsTests
             await monitor.LeftButtonAsync(down: true, token);
             await MoveToAsync(628, 459);
             await monitor.LeftButtonAsync(down: false, token);
-            await MoveToAsync(892, 659);
+            await MoveToAsync(maximizedButton.X + 26, maximizedButton.Y + maximizedButton.Height / 2);
             Assert.DoesNotContain("GUI counter: 2", ReadSerial(serial));
 
             await monitor.LeftButtonAsync(down: true, token);
@@ -279,9 +288,13 @@ public sealed class FreestandingGraphicsTests
             }
         }
         Assert.True(right >= 0, "Click did not change the rendered counter.");
-        // The example's single 18×24 digit is the only region a click should redraw differently.
-        Assert.InRange(left, 575, 592);
-        Assert.InRange(right, 575, 592);
+        // The centered 24 px caption uses 18 px cells and -2 px letter spacing.
+        // Only the last digit may change, including the antialiased edge pixels.
+        const int cellWidth = 18, advance = cellWidth - 2;
+        int prefixWidth = "Stevec: ".Length * advance;
+        int digitX = (before.Width - prefixWidth - cellWidth) / 2 + prefixWidth;
+        Assert.InRange(left, digitX, digitX + cellWidth - 1);
+        Assert.InRange(right, digitX, digitX + cellWidth - 1);
         Assert.InRange(top, 432, 455);
         Assert.InRange(bottom, 432, 455);
     }
@@ -336,6 +349,25 @@ public sealed class FreestandingGraphicsTests
             while (end < file.Length && !char.IsWhiteSpace((char)file[end]))
                 end++;
             return Encoding.ASCII.GetString(file, start, end - start);
+        }
+
+        internal ScreenArea BoundsOf(int color)
+        {
+            int left = Width, top = Height, right = -1, bottom = -1;
+            for (int y = 0; y < Height; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    if (ColorAt(x, y) != color)
+                        continue;
+                    left = Math.Min(left, x);
+                    top = Math.Min(top, y);
+                    right = Math.Max(right, x);
+                    bottom = Math.Max(bottom, y);
+                }
+            }
+            Assert.True(right >= 0, $"Expected fill #{color:X6} was not rendered.");
+            return new ScreenArea(left, top, right - left + 1, bottom - top + 1);
         }
 
         internal IEnumerable<int> ColorsIn(ScreenArea area)
