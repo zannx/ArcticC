@@ -1,0 +1,15 @@
+import "std:game" as game;
+import "std:test" as test;
+
+stage = game.scene(40, 40);
+ball = game.spawn(stage, "ball", 34, 34, 5, 5, 20, 0);
+game.accelerate(ball, 0, 200, 0.1);
+game.advance(stage, 0.1);
+test.equal(game.bounce(stage, ball, 0.5), true);
+test.equal(ball.vx, -10);
+test.equal(ball.vy, -10);
+test.equal(ball.x, 35);
+test.equal(game.bounce(stage, ball), false);
+test.equal(game.frameAt([2, 3], 40, 20), 2);
+test.equal(game.frameAt([2, 3], 40, 20, false), 3);
+test.equal(game.effect(200, 500, 60)[2], 60);

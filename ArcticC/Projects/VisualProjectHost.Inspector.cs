@@ -50,7 +50,7 @@ internal static partial class VisualProjectHost
             {
                 const string message = "Predogled se je medtem osvežil. Vnos je ohranjen. Ponovi dejanje.";
                 return InspectorPage(HttpStatusCode.Conflict,
-                    current.Project.RenderFailure(message, input, current.Version));
+                    current.Project.RenderFailure(message, input, current.Version, FieldValues(fields, current.Project.Markup)));
             }
 
             VisualHttp.RequireFormToken(fields, current.Project.FormToken);
@@ -58,7 +58,7 @@ internal static partial class VisualProjectHost
             {
                 const string message = "Predogled čaka na veljavno različico. Vnos je ohranjen.";
                 return InspectorPage(HttpStatusCode.Conflict,
-                    current.Project.RenderFailure(message, input, current.Version));
+                    current.Project.RenderFailure(message, input, current.Version, FieldValues(fields, current.Project.Markup)));
             }
 
             // This local reference stays valid even if another tab publishes a revision during the handler.

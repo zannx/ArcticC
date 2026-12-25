@@ -14,18 +14,23 @@ internal static class PackageCommand
           init <name> [--version <x.y.z>]  Create package metadata and src/lib.arcticc
             [--mit-holder <name>]          Also create a new MIT LICENSE for this holder
           publish                          Publish an immutable version to a directory
-          search [term]                    Find published package versions
+          search [term] [--json]           Find published package versions, optionally as JSON
           info <name>[@<version>]          Inspect files, dependencies and SHA-256 without installing
           submit                           Prepare a community release for review (see 'pkg submit --help')
           add <name>[@<version>]           Install a package and record its exact version
+          outdated [name] [--json]         Compare direct pins with available releases
+          upgrade [name[@<version>]]       Upgrade one or all direct dependencies
+            [--patch | --minor | --latest] Choose a release policy instead of an exact version
+            [--dry-run]                    Check the new graph without writing any files
           restore [--locked]               Verify and install the full dependency graph
           install [<name>[@<version>]]     Alias for add, or restore without an argument
           list                             Show direct and transitive dependencies
           remove <name>                    Remove a direct dependency and prune its lock
         Set ARCTICC_REGISTRY or use ~/.arcticc/registry. Without either, reads use the bundled libraries.
-        Use --bundled with search, info, add, install or restore for offline access to series and telemetry.
+        Use --bundled for offline access to series and telemetry, including outdated and upgrade.
         Use --community to read the public library catalog. Add --registry to select a community mirror.
-        Use --sha256 <digest> with an exact name@version on add or install to require specific bytes.
+        Use --sha256 <digest> with an exact name@version on add, install or upgrade to require specific bytes.
+        Upgrade stays within the current major, or the current minor for 0.x. Use --latest across majors.
         """;
 
     private const string InstallUsage = """
@@ -59,7 +64,8 @@ internal static class PackageCommand
             string action = args[0];
             string? argument = null, project = null, location = null, version = null, holder = null;
             string? digest = null, repository = null, revision = null, summary = null, summarySl = null, destination = null;
-            bool locked = false, bundled = false, community = false, dryRun = false;
+            bool locked = false, bundled = false, community = false, dryRun = false, json = false;
+            string? policy = null;
             for (int i = 1; i < args.Count; i++)
             {
                 string option = args[i];
@@ -82,7 +88,11 @@ internal static class PackageCommand
                     case "--summary" when submit && summary == null: summary = Value(); break;
                     case "--summary-sl" when submit && summarySl == null: summarySl = Value(); break;
                     case "--output" when submit && destination == null: destination = Value(); break;
-                    case "--dry-run" when submit && !dryRun: dryRun = true; break;
+                    case "--dry-run" when (submit || action == "upgrade") && !dryRun: dryRun = true; break;
+                    case "--json" when action is ("outdated" or "search") && !json: json = true; break;
+                    case "--patch" or "--minor" or "--latest" when action == "upgrade" && policy == null:
+                        policy = option;
+                        break;
                     case "--version" when action == "init" && version == null: version = Value(); break;
                     case "--mit-holder" when action == "init" && holder == null: holder = Value(); break;
                     case "--locked" when !locked: locked = true; break;
@@ -97,14 +107,15 @@ internal static class PackageCommand
             if (action == "install")
                 action = argument == null ? "restore" : "add";
             if ((locked && action != "restore") || (bundled && community) ||
-                ((bundled || community) && action is not ("add" or "restore" or "search" or "info")) ||
-                (digest != null && (action != "add" || argument?.Contains('@') != true)) || action switch
+                ((bundled || community) && action is not ("add" or "restore" or "search" or "info" or "outdated" or "upgrade")) ||
+                (digest != null && (action is not ("add" or "upgrade") || argument?.Contains('@') != true)) ||
+                (policy != null && argument?.Contains('@') == true) || action switch
                 {
                     "add" or "remove" or "init" or "info" => argument == null,
                     "submit" => argument != null || repository == null || revision == null || summary == null ||
                         (dryRun == (destination != null)),
                     "publish" or "list" or "restore" => argument != null,
-                    "search" => false,
+                    "search" or "outdated" or "upgrade" => false,
                     _ => true
                 })
                 throw new ArgumentException(usage);
@@ -113,8 +124,18 @@ internal static class PackageCommand
             PackageId Requested() => argument!.Contains('@') ? PackageId.Parse(argument) : registry.Latest(argument);
             if (action == "search")
             {
-                foreach (var id in registry.Search(argument ?? ""))
-                    output.WriteLine(community ? $"{id}  {registry.Catalog[id.ToString()].Summary}" : id.ToString());
+                var hits = registry.Search(argument ?? "");
+                if (json)
+                    output.WriteLine(JsonSerializer.Serialize(hits.Select(id => new
+                    {
+                        id.Name,
+                        id.Version,
+                        sha256 = registry.Digest(id),
+                        metadata = community ? registry.Catalog[id.ToString()] : null
+                    }), Json));
+                else
+                    foreach (var id in hits)
+                        output.WriteLine(community ? $"{id}  {registry.Catalog[id.ToString()].Summary}" : id.ToString());
                 return 0;
             }
             if (action == "info")
@@ -209,6 +230,29 @@ internal static class PackageCommand
 
             byte[]? updated = null;
             string? change = null;
+            if (action is "outdated" or "upgrade")
+            {
+                PackageId? exact = action == "upgrade" && argument?.Contains('@') == true
+                    ? PackageId.Parse(argument) : null;
+                var rows = PackageUpdates.Available(manifest.Packages, registry, exact?.Name ?? argument);
+                if (action == "outdated")
+                {
+                    PackageUpdates.Report(rows, json, output);
+                    return 0;
+                }
+
+                // Require a coherent baseline before changing any pins. A missing
+                // lock or a replaced archive must not vanish behind an upgrade.
+                bool changed = PackageUpdates.Select(data, rows, policy, exact, registry, digest);
+                PackageLock.Restore(root, manifest.Packages, registry, previous, locked: true, remove: false, dryRun: true);
+                if (!changed)
+                {
+                    output.WriteLine("No upgrades under the selected policy. No files written.");
+                    return 0;
+                }
+                updated = Encode(data);
+                manifest = ProjectManifest.Parse(updated, manifestPath);
+            }
             if (action is "add" or "remove")
             {
                 data["packages"] ??= new JsonObject();
@@ -234,7 +278,12 @@ internal static class PackageCommand
                 manifest = ProjectManifest.Parse(updated, manifestPath);
             }
 
-            byte[] next = PackageLock.Restore(root, manifest.Packages, registry, previous, locked, action == "remove");
+            byte[] next = PackageLock.Restore(root, manifest.Packages, registry, previous, locked, action == "remove", dryRun);
+            if (dryRun)
+            {
+                PackageUpdates.Describe(PackageLock.Load(previous!), PackageLock.Load(next), true, output);
+                return 0;
+            }
             bool saveLock = !ReferenceEquals(next, previous);
             if (saveLock)
                 Save(lockPath, next, previous);
@@ -255,7 +304,10 @@ internal static class PackageCommand
                 throw;
             }
 
-            output.WriteLine(change ?? $"Restored {PackageLock.Load(next).Packages.Count} package(s).");
+            if (action == "upgrade")
+                PackageUpdates.Describe(PackageLock.Load(previous!), PackageLock.Load(next), false, output);
+            else
+                output.WriteLine(change ?? $"Restored {PackageLock.Load(next).Packages.Count} package(s).");
             return 0;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException

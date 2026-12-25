@@ -63,6 +63,41 @@ third-party and bundled libraries, publish all of them to the same registry.
 
 On CLI 1.0.1 use `arcticc pkg install` and supply a registry as shown below.
 
+## Upgrade dependencies
+
+ArcticC 1.5 compares direct dependencies with the selected registry. Starting
+with the `station` project above, preview the change before applying it.
+For an unpublished checkout, use the [local mirror](registry.md#install-from-a-local-build)
+and append `--registry artifacts/library-preview` to each command.
+
+~~~sh
+arcticc pkg outdated --community --project station
+arcticc pkg upgrade sensor-units@1.1.0 --community --project station --dry-run
+arcticc pkg upgrade sensor-units@1.1.0 --community --project station --sha256 59820290495262596b3868d72d28cf794860d64e9954b209f5cdb03373d4c728
+arcticc install --locked --community --project station
+~~~
+
+Check the digest against the [reviewed metadata](../community/registry/sensor-units/1.1.0/metadata.json).
+The preview downloads and validates the current and proposed graphs without
+writing files. It lists changed direct pins, new transitive pins and entries
+leaving the lock. A real upgrade repeats those checks before writing. Both
+require an existing matching lock and the old releases on the selected
+registry. Unused sources stay in the cache. Run your own tests after upgrading.
+
+Omit the name to update all direct dependencies. By default, `pkg upgrade`
+keeps the same major version, and for 0.x also keeps the same minor version.
+`--patch` keeps the major and minor, `--minor` keeps the major even on 0.x,
+and `--latest` allows major changes. These are numeric rules and cannot
+guarantee API compatibility. Choose one rule or an exact version. Use
+`pkg add name@version` for a deliberate downgrade. Only exact targets accept
+`--sha256`.
+
+`pkg outdated [name] --json` returns an array with `name`, `current`, `patch`,
+`minor`, `latest`, `recommended` and `recommendedSha256`. It reads the index
+without downloading archives. Compare `current` with `latest` to find available
+updates. Current packages are included. `pkg search [term] --json` returns
+`name`, `version`, `sha256` and `metadata` (null outside community mode).
+
 ## Run the example
 
 From the repository root, choose a fresh writable directory for the registry.
@@ -119,7 +154,9 @@ components such as `1.2.3`, without leading zeros, ranges or prerelease suffixes
 | `pkg init <name> [--version <x.y.z>] [--mit-holder <name>]` | Create package metadata. The default version is `0.1.0`. Optionally create a new MIT license. |
 | `pkg publish` | Publish the current package to a directory. |
 | `pkg submit --help` | Show how to prepare a local folder for community review. |
-| `pkg search [term]` | List matching versions, newest first within each name. With `--community`, also search authors and English and Slovenian summaries. |
+| `pkg search [term] [--json]` | List matching versions, newest first within each name. With `--community`, also search authors and English and Slovenian summaries. |
+| `pkg outdated [name] [--json]` | Compare direct dependencies to available releases. |
+| `pkg upgrade [name[@version]] [--dry-run]` | Preview or apply verified updates. |
 | `pkg info <name>[@<version>]` | Inspect an archive without creating a project. With `--community`, also show the reviewed metadata. |
 | `pkg add <name>[@<version>]` | Install the specified version or select the highest numeric version and pin it. Use again to upgrade or downgrade. |
 | `pkg restore [--locked]` | Fetch and verify all direct and transitive dependencies. Locked mode requires an existing matching lock file. |

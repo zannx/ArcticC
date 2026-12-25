@@ -157,6 +157,8 @@ internal sealed partial class VisualDesignerControl
         string label = string.IsNullOrEmpty(caption) || caption == kind ? kind : $"{kind} · {caption}";
         if (model.Constraints?.LayoutId is { } layoutId)
             label += $" · {layoutId}";
+        if (model.Field is { } key && key != caption)
+            label += $" · {key}";
         if (node.Text != label)
             node.Text = label;
         node.ToolTipText = label;
@@ -208,7 +210,7 @@ internal sealed partial class VisualDesignerControl
         }
     }
 
-    private static string HierarchyIdentity(VisualDesignNode model) => model.Constraints?.LayoutId ?? HierarchyCaption(model);
+    private static string HierarchyIdentity(VisualDesignNode model) => model.Constraints?.LayoutId ?? model.Field ?? HierarchyCaption(model);
 
     private static string HierarchyCaption(VisualDesignNode model) =>
         string.IsNullOrWhiteSpace(model.Text) ? model.Placeholder ?? string.Empty : model.Text;

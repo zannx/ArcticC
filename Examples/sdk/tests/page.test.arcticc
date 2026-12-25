@@ -1,0 +1,14 @@
+import "std:page" as page;
+import "std:string" as text;
+import "std:test" as test;
+
+test.equal(page.escape("<&\"'>"), "&lt;&amp;&quot;&#39;&gt;");
+html = page.render("Postaje & vreme", [
+    page.card("Gora", "<script>"), page.card("A", 0), page.bullets(["<b>"]),
+    page.table(["x"], [["<img>"]]), page.link("test", "https://example.org/?q=\"")
+], "sl");
+test.equal(len(text.split(html, "<script>")), 1);
+test.equal(len(text.split(html, "<td>&lt;img&gt;</td>")), 2);
+test.equal(len(text.split(html, "<section>")), 2);
+test.equal(len(text.split(html, "</section><ul>")), 2);
+test.equal(len(text.split(html, "q=&quot;")), 2);

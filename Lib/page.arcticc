@@ -1,0 +1,77 @@
+import "std:string" as text;
+
+° A page consists of data. All user-provided strings go through escape(). °
+type Section { kind; title; body; }
+
+func replaceParts(input, from, to) {
+    local parts = text.split(input, from);
+    local result = parts[0];
+    for (local i = 1; i < len(parts); i = i + 1) {
+        result = result + to + parts[i];
+    }
+    return result;
+}
+
+export func escape(value) {
+    local result = replaceParts("" + value, "&", "&amp;");
+    result = replaceParts(result, "<", "&lt;");
+    result = replaceParts(result, ">", "&gt;");
+    result = replaceParts(result, "\"", "&quot;");
+    return replaceParts(result, "'", "&#39;");
+}
+
+export func paragraph(value) { return Section("paragraph", "", value); }
+export func heading(value) { return Section("heading", value, ""); }
+export func card(title, value) { return Section("card", title, value); }
+export func bullets(values) { return Section("list", "", values); }
+export func table(columns, rows) { return Section("table", columns, rows); }
+export func link(label, url) { return Section("link", label, url); }
+
+func fragment(part) {
+    if (part.kind == "heading") { return "<h2>" + escape(part.title) + "</h2>"; }
+    if (part.kind == "paragraph") { return "<p>" + escape(part.body) + "</p>"; }
+    if (part.kind == "card") {
+        return "<article><h2>" + escape(part.title) + "</h2><p>" + escape(part.body) + "</p></article>";
+    }
+    if (part.kind == "link") {
+        local url = "" + part.body;
+        local chunks = text.split(url, "https://");
+        assert(len(chunks) == 2 and chunks[0] == "" and chunks[1] != "");
+        return "<p><a href=\"" + escape(url) + "\">" + escape(part.title) + "</a></p>";
+    }
+    if (part.kind == "list") {
+        local html = "<ul>";
+        for (value : part.body) { html = html + "<li>" + escape(value) + "</li>"; }
+        return html + "</ul>";
+    }
+    assert(part.kind == "table" and len(part.title) > 0);
+    local html = "<div><table><thead><tr>";
+    for (label : part.title) { html = html + "<th scope=\"col\">" + escape(label) + "</th>"; }
+    html = html + "</tr></thead><tbody>";
+    for (row : part.body) {
+        assert(len(row) == len(part.title));
+        html = html + "<tr>";
+        for (cell : row) { html = html + "<td>" + escape(cell) + "</td>"; }
+        html = html + "</tr>";
+    }
+    return html + "</tbody></table></div>";
+}
+
+export func render(title, parts, language = "en") {
+    local html = "<!doctype html><html lang=\"" + escape(language) + "\"><head><meta charset=\"utf-8\">";
+    html = html + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + escape(title) + "</title>";
+    html = html + "<style>*{box-sizing:border-box}body{margin:0;background:#f1f6fc;color:#122844;font:17px/1.6 system-ui,sans-serif}";
+    html = html + "main{margin:auto;max-width:920px;padding:clamp(16px,5vw,54px);overflow-wrap:anywhere}h1,h2{line-height:1.16;letter-spacing:-.03em}h1{font-size:clamp(30px,6vw,58px)}";
+    html = html + "section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;margin:26px 0}article,div{background:white;border-radius:16px;box-shadow:0 6px 26px #345d9212}";
+    html = html + "article{padding:22px;border-top:4px solid #129d97}article h2{color:#405b72;font-size:16px;margin:0}article p{font-size:26px;font-weight:650;margin:10px 0 0}";
+    html = html + "a{color:#00616e}div{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:13px;border-bottom:1px solid #dae6f3}th{background:#183858;color:white}</style>";
+    html = html + "</head><body><main><h1>" + escape(title) + "</h1>";
+    local cards = false;
+    for (part : parts) {
+        if (part.kind == "card" and not cards) { html = html + "<section>"; cards = true; }
+        if (part.kind != "card" and cards) { html = html + "</section>"; cards = false; }
+        html = html + fragment(part);
+    }
+    if (cards) { html = html + "</section>"; }
+    return html + "</main></body></html>";
+}

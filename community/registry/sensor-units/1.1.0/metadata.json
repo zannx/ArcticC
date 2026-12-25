@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/zannx/ArcticC",
+  "revision": null,
+  "summary": "Convert ADC readings to volts, pressure, rainfall, temperature and speed units. Calibrate a sensor from two reference points.",
+  "summary_sl": "Pretvori odčitke ADC v volte ter enote tlaka, padavin, temperature in hitrosti. Umeri senzor z dvema referenčnima točkama.",
+  "license": "MIT",
+  "sha256": "59820290495262596b3868d72d28cf794860d64e9954b209f5cdb03373d4c728"
+}

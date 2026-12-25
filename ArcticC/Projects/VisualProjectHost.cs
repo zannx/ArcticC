@@ -159,10 +159,13 @@ internal static partial class VisualProjectHost
         {
             FunctionStatement[] declarations = program.OfType<FunctionStatement>()
                 .Where(function => function.Name == name).Take(2).ToArray();
-            if (declarations.Length != 1 || declarations[0].Parameters.Count != 1)
+            bool allowFields = markup.FieldNames.Count != 0;
+            int parametersCount = declarations.Length == 1 ? declarations[0].Parameters.Count : 0;
+            if (parametersCount < 1 || parametersCount > (allowFields ? 2 : 1))
             {
                 SourceSpan span = declarations.Length == 0 ? new SourceSpan(1, 1) { FilePath = entry } : declarations[0].Span;
-                throw new LanguageException(span, $"Declare visual handler '{name}' once in main.arcticc with one input parameter.");
+                string parameters = allowFields ? "one input parameter or two parameters (input, fields)" : "one input parameter";
+                throw new LanguageException(span, $"Declare visual handler '{name}' once in main.arcticc with {parameters}.");
             }
             handlers.Add(name, declarations[0]);
         }
@@ -207,6 +210,11 @@ internal static partial class VisualProjectHost
             throw new VisualHttp.RequestException(HttpStatusCode.BadRequest, "This action is not declared in the visual project.");
 
         string input = fields.GetValueOrDefault("input", "");
+        var values = FieldValues(fields, project.Markup);
+        foreach (string key in fields.Keys)
+            if (key.StartsWith(VisualMarkup.FieldPrefix, StringComparison.Ordinal) &&
+                !values.ContainsKey(key[VisualMarkup.FieldPrefix.Length..]))
+                throw new VisualHttp.RequestException(HttpStatusCode.BadRequest, "Unknown form field.");
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(token);
         execution.CancelAfter(TimeSpan.FromSeconds(5));
         try
@@ -222,7 +230,7 @@ internal static partial class VisualProjectHost
             }
 
             string? message = await Task.Run(() => preview is null
-                ? Interpreter.InvokeVisualHandler(project.Program, project.EntryPath, handler, input, execution.Token)
+                ? Interpreter.InvokeVisualHandler(project.Program, project.EntryPath, handler, input, execution.Token, values)
                 : preview.Runtime.InvokeText(handler, input, execution.Token, requireText: !replaceInput), execution.Token).ConfigureAwait(false);
             if (message is { Length: > 32_768 })
                 throw new LanguageException(handler.Span, "The visual handler response exceeds 32,768 characters.");
@@ -234,34 +242,46 @@ internal static partial class VisualProjectHost
                 if (!replaceInput)
                     preview.Result = message;
             }
-            return (HttpStatusCode.OK, project.Render(replaceInput ? null : message, nextInput, inspectorVersion));
+            return (HttpStatusCode.OK, project.Render(replaceInput ? null : message, nextInput, inspectorVersion, values));
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && execution.IsCancellationRequested)
         {
-            return (HttpStatusCode.ServiceUnavailable, project.RenderFailure("Dogodek je trajal predolgo.", input, inspectorVersion));
+            return (HttpStatusCode.ServiceUnavailable, project.RenderFailure("Dogodek je trajal predolgo.", input, inspectorVersion, values));
         }
         catch (Exception exception) when (exception is LanguageException or ArithmeticException or IOException or
             UnauthorizedAccessException or ArgumentException)
         {
             await log.WriteLineAsync($"Visual handler '{name}' failed. {exception.Message}").ConfigureAwait(false);
-            return (HttpStatusCode.InternalServerError, project.RenderFailure("Izvajanje dogodka ni uspelo.", input, inspectorVersion));
+            return (HttpStatusCode.InternalServerError, project.RenderFailure("Izvajanje dogodka ni uspelo.", input, inspectorVersion, values));
         }
     }
 
+    // A previous inspector revision may have different fields. Check keys against the
+    // layout only after matching the form token so a stale submission can recover.
     private static Dictionary<string, string> ReadEventFields(VisualHttp.Request request) =>
-        VisualHttp.ReadForm(request, VisualMarkup.HandlerField, VisualMarkup.InputHandlerField, "token", "input");
+        VisualHttp.ReadForm(request, static key =>
+            key is VisualMarkup.HandlerField or VisualMarkup.InputHandlerField or "token" or "input" ||
+            key.StartsWith(VisualMarkup.FieldPrefix, StringComparison.Ordinal) &&
+            VisualMarkup.IsIdentifier(key[VisualMarkup.FieldPrefix.Length..]));
+
+    // Only application fields enter the interpreter, in layout order. Missing fields are empty.
+    private static Dictionary<string, string> FieldValues(Dictionary<string, string> form, VisualMarkup markup) =>
+        markup.FieldNames.ToDictionary(key => key, key => form.GetValueOrDefault(VisualMarkup.FieldPrefix + key, ""),
+            StringComparer.Ordinal);
 
     private sealed record Project(VisualMarkup Markup, string EntryPath, IReadOnlyList<Statement> Program,
         Dictionary<string, FunctionStatement> Handlers, string FormToken, Preview? Preview, Dictionary<string, string> ButtonImages)
     {
-        internal string Render(string? message = null, string? input = null, long? inspectorVersion = null) => Preview is { } preview
+        internal string Render(string? message = null, string? input = null, long? inspectorVersion = null,
+            IReadOnlyDictionary<string, string>? values = null) => Preview is { } preview
             ? Markup.Render(preview.Result, preview.Input, FormToken, freestanding: true, counter: preview.Counter, buttonImageSource: GetImage)
-            : Markup.Render(message, input, FormToken, buttonImageSource: GetImage, inspectorVersion: inspectorVersion);
+            : Markup.Render(message, input, FormToken, buttonImageSource: GetImage, inspectorVersion: inspectorVersion,
+                fieldValues: values);
 
-        internal string RenderFailure(string notice, string input, long? inspectorVersion) => Preview is { } preview
+        internal string RenderFailure(string notice, string input, long? inspectorVersion, IReadOnlyDictionary<string, string> values) => Preview is { } preview
             ? Markup.Render(preview.Result, preview.Input, FormToken, freestanding: true, counter: preview.Counter, notice: notice,
                 buttonImageSource: GetImage)
-            : Markup.Render(notice, input, FormToken, buttonImageSource: GetImage, inspectorVersion: inspectorVersion);
+            : Render(notice, input, inspectorVersion, values);
 
         private string? GetImage(string path) => ButtonImages.GetValueOrDefault(path);
     }

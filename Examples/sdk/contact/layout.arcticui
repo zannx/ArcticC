@@ -1,0 +1,9 @@
+<Window Title="Contact" Width="480">
+    <StackPanel>
+        <TextBox Name="input" Label="Name" Placeholder="Eva" />
+        <TextBox Field="city" Label="City" Placeholder="Bled" />
+        <TextBox Field="notes" Label="Notes" Multiline="true" />
+        <Button Text="Preview" Click="Preview" />
+        <Button Text="Clear name" Click="Clear" ResultTarget="Input" />
+    </StackPanel>
+</Window>

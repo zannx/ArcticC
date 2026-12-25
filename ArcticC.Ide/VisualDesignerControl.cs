@@ -26,6 +26,7 @@ internal sealed partial class VisualDesignerControl : UserControl
         new(VisualWidgetKind.Guideline, "Vodilo"),
         new(VisualWidgetKind.TextBlock, "TextBlock"),
         new(VisualWidgetKind.TextBox, "TextBox"),
+        new(VisualWidgetKind.TextBox, "Poimenovano polje", NamedField: true),
         new(VisualWidgetKind.TabStrip, "Zavihki"),
         new(VisualWidgetKind.TextBox, "Pot dokumenta", DocumentPath: true),
         new(VisualWidgetKind.Button, "Button"),
@@ -132,7 +133,7 @@ internal sealed partial class VisualDesignerControl : UserControl
         Controls.Add(layout);
     }
 
-    internal event Action<int, int, VisualWidgetKind, bool>? WidgetDropped;
+    internal event Action<int, int, ToolEntry>? WidgetDropped;
     internal event Action<int>? ButtonActivated;
     internal event Action<int, VisualWidgetProperty, string?>? PropertyChanged;
     internal event Func<int, VisualWallpaperLayer?, bool>? WallpaperLayerChanged;
@@ -421,12 +422,14 @@ internal sealed partial class VisualDesignerControl : UserControl
         {
             VisualWidgetKind.Clock => AvailableClockTaskbar,
             VisualWidgetKind.Calendar => AvailableCalendarClock,
+            _ when !terminalAvailable && selectedWidget?.Kind == VisualWidgetKind.StackPanel => selectedWidget,
+            _ when selectedWidget?.Field is not null => displayedLayout?.GetParent(selectedWidget.Id),
             _ when selectedWidget?.Kind == VisualWidgetKind.ConstraintLayout => selectedWidget,
             _ when selectedWidget?.Constraints is not null => displayedLayout?.GetParent(selectedWidget.Id),
             _ => root,
         };
         if (container is not null && CanInsertTool(container, tool.Kind))
-            WidgetDropped?.Invoke(container.Id, container.Children.Count, tool.Kind, tool.DocumentPath);
+            WidgetDropped?.Invoke(container.Id, container.Children.Count, tool);
     }
 
     private void DrawTool(object? sender, DrawItemEventArgs args)
@@ -1201,7 +1204,7 @@ internal sealed partial class VisualDesignerControl : UserControl
             if (ResolveTarget(args, out ToolEntry? tool) is { } target && tool is not null)
             {
                 args.Effect = DragDropEffects.Copy;
-                WidgetDropped?.Invoke(target.ContainerId, target.Index, tool.Kind, tool.DocumentPath);
+                WidgetDropped?.Invoke(target.ContainerId, target.Index, tool);
             }
         };
 
@@ -1243,9 +1246,11 @@ internal sealed partial class VisualDesignerControl : UserControl
         VisualWidgetKind.Guideline => constraintLinks.Count != 0,
         VisualWidgetKind.Button => !bootLayout,
         VisualWidgetKind.TextBox when tool.DocumentPath => displayedLayout?.HasDocumentTabs == true && !hasDocumentPath,
+        VisualWidgetKind.TextBox when tool.NamedField => !terminalAvailable && !bootLayout && !root.ProcessWindow &&
+            root.Role != VisualWidgetRole.Desktop && displayedLayout?.HasDocumentTabs == false,
         VisualWidgetKind.TextBox => !bootLayout && root.Role != VisualWidgetRole.Desktop && !hasTextBox,
         VisualWidgetKind.TabStrip => !bootLayout && (root.Kind == VisualWidgetKind.Form || root.Workspace) &&
-            hasTextBox && displayedLayout?.HasDocumentTabs == false,
+            hasTextBox && displayedLayout is { HasDocumentTabs: false, FieldNames.Count: 0 },
         VisualWidgetKind.PixelCanvas or VisualWidgetKind.InstalledApps or VisualWidgetKind.FileExplorer => terminalAvailable && !bootLayout &&
             root.Role == VisualWidgetRole.None && !root.ProcessWindow,
         VisualWidgetKind.Clock => AvailableClockTaskbar is not null,
@@ -1283,7 +1288,7 @@ internal sealed partial class VisualDesignerControl : UserControl
     private int Scale(int value) => LogicalToDeviceUnits(value);
 
     private static bool ContainsTextBox(VisualDesignNode node, bool documentPath = false) =>
-        node.Kind == VisualWidgetKind.TextBox && node.DocumentPath == documentPath ||
+        node.Kind == VisualWidgetKind.TextBox && node.Field is null && node.DocumentPath == documentPath ||
         node.Children.Any(child => ContainsTextBox(child, documentPath));
 
     private static TableLayoutPanel MakeRows(Color background)
@@ -1331,9 +1336,9 @@ internal sealed partial class VisualDesignerControl : UserControl
 
     private readonly record struct PreviewText(string? Foreground, int? FontSize, int LetterSpacing);
 
-    private sealed record ToolEntry(VisualWidgetKind Kind, string Name, bool DocumentPath = false)
+    internal sealed record ToolEntry(VisualWidgetKind Kind, string Name, bool DocumentPath = false, bool NamedField = false)
     {
-        internal string DragKey => DocumentPath ? nameof(DocumentPath) : Kind.ToString();
+        internal string DragKey => DocumentPath ? nameof(DocumentPath) : NamedField ? nameof(NamedField) : Kind.ToString();
         public override string ToString() => Name;
     }
 

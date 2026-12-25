@@ -53,7 +53,7 @@ internal sealed partial class VisualDesignerLayout
     }
 
     private static bool CanCopy(VisualDesignNode node) =>
-        node.Kind is not (VisualWidgetKind.TextBox or VisualWidgetKind.TabStrip) &&
+        node.Kind != VisualWidgetKind.TabStrip && (node.Kind != VisualWidgetKind.TextBox || node.Field is not null) &&
         node.Children.All(CanCopy);
 
     internal IEnumerable<VisualSelectionCommand> SelectionCommands(IReadOnlyCollection<int> selection) =>
@@ -138,6 +138,7 @@ internal sealed partial class VisualDesignerLayout
 
             case VisualSelectionCommand.Duplicate:
                 var names = SiblingNames(children);
+                var fields = FieldNames.ToHashSet(StringComparer.Ordinal);
                 var copies = indices.Select(i => children[i].Constraints?.LayoutId).OfType<string>()
                     .ToDictionary(name => name, name => NextName(names, name + "Copy"), StringComparer.Ordinal);
                 int tail = Range(indices[^1]).End;
@@ -146,7 +147,8 @@ internal sealed partial class VisualDesignerLayout
                 {
                     if (LineIndent(Range(i).Start) is { } space)
                         duplicates.Append(newline).Append(space);
-                    duplicates.Append(CopyElement(children[i], Element(i), copies));
+                    string xml = CopyElement(children[i], Element(i), copies);
+                    duplicates.Append(fields.Count == 0 ? xml : CopyFields(xml, fields));
                 }
                 edits.Add((tail, tail, duplicates.ToString()));
                 next = Enumerable.Range(indices[^1] + 1, indices.Length).ToArray();
@@ -184,6 +186,28 @@ internal sealed partial class VisualDesignerLayout
         for (int n = 2; !used.Add(name); n++)
             name = FormattableString.Invariant($"{stem}{n}");
         return name;
+    }
+
+    // Field keys belong to the whole form, including controls nested in copied groups.
+    private static string CopyFields(string xml, HashSet<string> fields)
+    {
+        using var input = new StringReader(xml);
+        using var reader = XmlReader.Create(input, VisualMarkup.CreateReaderSettings());
+        int[] lines = FindLineStarts(xml);
+        var result = new StringBuilder();
+        int cursor = 0;
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element || reader.Name != "TextBox" || !reader.MoveToAttribute("Field"))
+                continue;
+            var info = (IXmlLineInfo)reader;
+            int start = lines[info.LineNumber - 1] + info.LinePosition - 1;
+            int open = xml.IndexOf(reader.QuoteChar, start);
+            result.Append(xml, cursor, open + 1 - cursor).Append(NextName(fields, reader.Value + "Copy"));
+            cursor = xml.IndexOf(reader.QuoteChar, open + 1);
+            reader.MoveToElement();
+        }
+        return result.Append(xml.AsSpan(cursor)).ToString();
     }
 
     private static string CopyElement(VisualDesignNode node, string xml, Dictionary<string, string> copies)

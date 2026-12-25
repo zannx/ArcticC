@@ -327,6 +327,8 @@ internal static class NativeCompiler
                 "library:std:json" or "library:std:csv" or "library:std:xml" or "library:std:yaml" => StandardFeatures.Data,
                 "library:std:net" => StandardFeatures.Network,
                 "library:std:http" => StandardFeatures.Network | StandardFeatures.Http,
+                "library:std:sqlite" => throw new NativeCompilationException(
+                    "std:sqlite requires the hosted interpreter. Use 'arcticc run' for this program."),
                 "library:std:time" => StandardFeatures.Time,
                 "library:std:async" => StandardFeatures.Workers,
                 "library:std:crypto" => StandardFeatures.Time | StandardFeatures.Crypto,

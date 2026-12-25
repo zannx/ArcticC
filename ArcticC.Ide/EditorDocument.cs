@@ -60,7 +60,7 @@ internal sealed class EditorDocument
     }
     internal bool IsVisualLayout => VisualEditor is not null;
     internal VisualLayoutEditor? VisualEditor { get; private set; }
-    internal event Action<int, int, VisualWidgetKind, bool>? WidgetDropped;
+    internal event Action<int, int, VisualDesignerControl.ToolEntry>? WidgetDropped;
     internal event Action<int[], VisualSelectionCommand>? SelectionEditRequested;
     internal event Action<int>? ButtonActivated;
     internal event Action<int, VisualWidgetProperty, string?>? WidgetPropertyChanged;
@@ -94,8 +94,7 @@ internal sealed class EditorDocument
         if (showVisualEditor && VisualEditor is null)
         {
             var visual = new VisualLayoutEditor(sourcePane, Editor);
-            visual.Designer.WidgetDropped += (container, index, kind, documentPath) =>
-                WidgetDropped?.Invoke(container, index, kind, documentPath);
+            visual.Designer.WidgetDropped += (container, index, tool) => WidgetDropped?.Invoke(container, index, tool);
             visual.Designer.SelectionEditRequested += (ids, command) => SelectionEditRequested?.Invoke(ids, command);
             visual.Designer.ButtonActivated += button => ButtonActivated?.Invoke(button);
             visual.Designer.PropertyChanged += (id, property, value) => WidgetPropertyChanged?.Invoke(id, property, value);

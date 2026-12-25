@@ -118,6 +118,8 @@ internal sealed partial class FreestandingVisualLayout
         try
         {
             VisualMarkup markup = parsedMarkup ?? VisualMarkup.Load(path);
+            if (markup.FieldNames.Count != 0)
+                throw new NativeCompilationException($"{path}: Named TextBox fields are only available in hosted forms.");
             if (markup.Root.Role == VisualWidgetRole.Desktop)
                 throw new NativeCompilationException($"{path}: Supply the desktop separately from the main and boot layouts.");
             if (markup.Root.ProcessWindow)

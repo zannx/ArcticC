@@ -58,6 +58,38 @@ class CommunityCliTests(unittest.TestCase):
         self.assertEqual(2 if error else 0, result.returncode, result.stderr + result.stdout)
         return result.stderr if error else result.stdout
 
+    def test_upgrade_reviewed_sensor_library(self):
+        # Execute only a known, reviewed first-party release.
+        digest = "59820290495262596b3868d72d28cf794860d64e9954b209f5cdb03373d4c728"
+        project = self.root / "station"
+        options = ["--community", "--registry", self.mirror, "--project", project]
+        hits = json.loads(self.command("pkg", "search", "@zannx odcitke ADC", "--json", *options))
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["name"], "sensor-units")
+        self.assertEqual(hits[0]["metadata"]["summary_sl"].split()[1], "odčitke")
+        self.assertEqual(hits[0]["sha256"], digest)
+        self.command("install", "sensor-units@1.0.0", *options)
+        before = (project / "arcticc.lock.json").read_bytes()
+        plan = json.loads(self.command("pkg", "outdated", "--json", *options))
+        self.assertEqual(plan[0]["current"], "1.0.0")
+        self.assertIn(digest, self.command("pkg", "upgrade", "sensor-units@1.1.0", "--dry-run", *options))
+        self.assertEqual((project / "arcticc.lock.json").read_bytes(), before)
+        self.command("pkg", "upgrade", "sensor-units@1.1.0", "--sha256", digest, *options)
+        self.command("install", "--locked", *options)
+        check = project / "main.arcticc"
+        check.write_text('import "dep:sensor-units" as u;\nimport "std:test" as test;\n'
+                         'test.equal(u.toCelsius(32), 0);\n'
+                         'test.equal(u.adcVoltage(341, 1023, 3.3), 1.1);\n'
+                         'test.equal(u.adcVoltage(1024, 1023, 3.3), null);\n'
+                         'test.equal(u.adcVoltage(1.5, 1023, 3.3), null);\n'
+                         'test.equal(u.adcVoltage(0, 0, 3.3), null);\n'
+                         'test.equal(u.toHpa(101325), 1013.25);\n'
+                         'test.equal(u.toPa(1013.25), 101325);\n'
+                         'test.equal(u.toMillimeters(2), 50.8);\n'
+                         'test.equal(u.toInches(50.8), 2);\n')
+        self.command("check", "--strict", check)
+        self.command("run", check)
+
     def test_submit_build_and_install_round_trip(self):
         preview = self.command(*self.options, "--dry-run")
         self.assertFalse(self.output.exists())

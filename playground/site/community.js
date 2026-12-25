@@ -15,11 +15,12 @@ $('#subtitle').textContent = tr('Browse source libraries, download the SDK and f
 $('#start').append(link(tr('Submit a library →', 'Predlagaj knjižnico →'), 'docs-registry.html#submit-a-library', true),
     link(tr('Authors and collaboration', 'Avtorji in sodelovanje'), 'people.html?lang=' + lang), link('SDK', '#sdk'), link(tr('Statistics', 'Statistika'), '#statistics'));
 $('#libraries-list h2').textContent = tr('Package registry', 'Register knjižnic');
-$('#filter').placeholder = tr('Search libraries…', 'Išči po knjižnicah…');
+$('#filter').placeholder = tr('Library, topic or @author', 'Knjižnica, tema ali @avtor');
 $('#filter').setAttribute('aria-label', $('#filter').placeholder);
-$('#note').textContent = tr('Run the command in your project with CLI 1.3 or later. Open the details for an exact SHA-256 pin in 1.4. Review the source before use.',
-    'Ukaz zaženi v mapi projekta s CLI 1.3 ali novejšim. V podrobnostih je za CLI 1.4 tudi ukaz s preverjanjem SHA-256. Pred uporabo preglej izvorno kodo.');
+$('#note').textContent = tr('Choose a version and review its source. Open the details to verify a download or preview an upgrade with CLI 1.5.',
+    'Izberi različico in preglej kodo. V podrobnostih najdeš ukaz za preverjanje prenosa in predogled nadgradnje s CLI 1.5.');
 $('#registry-actions').append(link(tr('Package guide', 'Navodila'), 'docs-packages.html'),
+    link(tr('Upgrade guide', 'Nadgradnje'), 'docs-packages.html#upgrade-dependencies'),
     link(tr('Suggest a library ↗', 'Predlog knjižnice ↗'), tickets + 'library.yml'),
     link(tr('Catalog JSON', 'Katalog JSON'), 'registry/catalog.json'));
 $('#sdk h2').textContent = tr('Application SDK', 'Orodja za razvoj aplikacij');
@@ -61,43 +62,113 @@ function copyButton(command, label) {
     return copy;
 }
 
-function card(item) {
+const releaseId = item => item.name + '-' + item.version;
+const releaseLink = (name, version) =>
+    'community.html?' + new URLSearchParams({lang, package:name}) + '#' + releaseId({name, version});
+const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function card(releases, usedBy, selected = null) {
+    const item = releases.find(row => releaseId(row) === selected) || releases[0];
     const article = tag('article'), actions = tag('div', null, 'actions');
+    const heading = tag('div', null, 'heading');
+    heading.append(tag('h3', item.name));
+    if (releases.length > 1) {
+        const select = tag('select');
+        select.setAttribute('aria-label', tr('Version of ', 'Različica knjižnice ') + item.name);
+        for (const row of releases) select.add(new Option(row.version, row.version));
+        select.value = item.version;
+        select.onchange = () => {
+            const id = releaseId({name:item.name, version:select.value});
+            const replacement = card(releases, usedBy, id);
+            replacement.querySelector('details').open = details.open;
+            article.replaceWith(replacement);
+            replacement.querySelector('select').focus({preventScroll:true});
+            history.replaceState(null, '', '#' + id);
+        };
+        heading.append(select);
+    }
     const command = tag('code', 'arcticc install ' + item.name + '@' + item.version + ' --registry ' + registry);
     const copy = copyButton(command, tr('Copy command', 'Kopiraj ukaz'));
     actions.append(copy, link(tr('Source ↗', 'Koda ↗'), item.source),
         link('JSON', 'registry/' + item.name + '/' + item.version + '.json'));
     const details = tag('details');
-    const deps = Object.entries(item.dependencies).map(([name, version]) => name + '@' + version);
+    const deps = Object.entries(item.dependencies);
     details.append(tag('summary', tr('Dependencies and SHA-256', 'Odvisnosti in SHA-256')),
-        tag('p', deps.join(', ') || tr('No dependencies', 'Brez odvisnosti')), tag('p', item.sha256));
+        tag('h4', deps.length ? tr('Requires', 'Zahteva') : tr('No dependencies', 'Brez odvisnosti')));
+    for (const [name, version] of deps)
+        details.append(link(name + '@' + version, releaseLink(name, version)));
+    const dependents = usedBy.get(releaseId(item));
+    if (dependents) {
+        details.append(tag('h4', tr('Used by', 'Uporabljajo')));
+        for (const {name, version} of dependents)
+            details.append(link(name + '@' + version, releaseLink(name, version)));
+    }
+    details.append(tag('p', item.sha256, 'digest'));
     const pinned = tag('code', command.textContent + ' --sha256 ' + item.sha256);
     details.append(tag('p', tr('CLI 1.4 · Compare the digest with a trusted source.',
         'CLI 1.4 · Primerjaj SHA-256 z vrednostjo iz zaupanja vrednega vira.')),
         pinned, copyButton(pinned, tr('Copy pinned command', 'Kopiraj ukaz s SHA-256')));
+    const preview = tag('code', 'arcticc pkg upgrade ' + item.name + '@' + item.version +
+        ' --dry-run --registry ' + registry + ' --sha256 ' + item.sha256);
+    details.append(tag('h4', tr('Preview an upgrade from an older version', 'Predogled nadgradnje s starejše različice')),
+        preview, copyButton(preview, tr('Copy preview command', 'Kopiraj ukaz za predogled')));
     const info = [item.version, '@' + item.author, item.license];
     if (item.bundled) info.push(tr('Bundled', 'V CLI'));
     const byline = tag('small');
-    byline.append(info[0] + ' · ', link(info[1], 'people.html?author=' + item.author + '&lang=' + lang),
-        ' · ' + info.slice(2).join(' · '));
-    article.id = item.name + '-' + item.version;
-    article.append(tag('h3', item.name), byline,
+    byline.append(link(info[0], releaseLink(item.name, item.version)), ' · ',
+        link(info[1], 'people.html?author=' + item.author + '&lang=' + lang), ' · ' + info.slice(2).join(' · '));
+    article.id = releaseId(item);
+    article.append(heading, byline,
         tag('p', lang === 'sl' && item.summary_sl || item.summary), command, actions, details);
     return article;
 }
 
 async function libraries() {
     const items = await get('registry/catalog.json');
-    const filter = $('#filter'), catalog = $('#catalog');
-    filter.value = (new URL(location.href).searchParams.get('package') || '').slice(0, 100);
-    function show() {
-        const query = filter.value.trim().toLowerCase();
-        const matches = items.filter(item => [item.name, item.author, item.summary, item.summary_sl]
-            .join(' ').toLowerCase().includes(query));
-        catalog.replaceChildren(...matches.map(card));
+    const filter = $('#filter'), catalog = $('#catalog'), source = $('#library-source');
+    const params = new URLSearchParams(location.search);
+    source.setAttribute('aria-label', tr('Availability', 'Dostopnost'));
+    source.add(new Option(tr('All libraries', 'Vse knjižnice'), 'all'));
+    source.add(new Option(tr('Bundled in CLI', 'Vključene v CLI'), 'bundled'));
+    source.add(new Option(tr('Registry only', 'Samo v registru'), 'registry'));
+    if (['bundled', 'registry'].includes(params.get('scope'))) source.value = params.get('scope');
+    filter.value = (params.get('package') || '').slice(0, 100);
+    const usedBy = new Map(), index = new Map();
+    items.sort((a, b) => a.name.localeCompare(b.name, 'en') ||
+        b.version.localeCompare(a.version, 'en', {numeric:true}));
+    for (const item of items) {
+        for (const [name, version] of Object.entries(item.dependencies)) {
+            const id = releaseId({name, version});
+            if (!usedBy.has(id)) usedBy.set(id, []);
+            usedBy.get(id).push(item);
+        }
+        index.set(item, fold([item.name + '@' + item.version, '@' + item.author, item.license,
+            item.summary, item.summary_sl].join(' ')));
+    }
+    function show(changed) {
+        if (changed) {
+            const url = new URL(location.href);
+            if (filter.value) url.searchParams.set('package', filter.value);
+            else url.searchParams.delete('package');
+            if (source.value === 'all') url.searchParams.delete('scope');
+            else url.searchParams.set('scope', source.value);
+            url.hash = 'libraries-list';
+            history.replaceState(null, '', url);
+        }
+        const query = fold(filter.value).trim().split(/\s+/);
+        const matches = items.filter(item => (source.value === 'all' || item.bundled === (source.value === 'bundled')) &&
+            query.every(word => index.get(item).includes(word)));
+        const groups = new Map();
+        for (const item of matches) {
+            if (!groups.has(item.name)) groups.set(item.name, []);
+            groups.get(item.name).push(item);
+        }
+        $('#registry-count').textContent = tr('Libraries ', 'Knjižnice ') + groups.size +
+            tr(' · Releases ', ' · Različice ') + matches.length;
+        catalog.replaceChildren(...Array.from(groups.values(), group => card(group, usedBy, location.hash.slice(1))));
         if (!matches.length) catalog.append(tag('p', tr('No matching library.', 'Ni zadetkov.')));
     }
-    filter.oninput = show;
+    filter.oninput = source.onchange = () => show(true);
+    window.addEventListener('hashchange', () => { show(); scrollToSection(); });
     show();
 }
 async function statistics() {

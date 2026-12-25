@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="learn.css">
   <link rel="stylesheet" href="hub.css">
+  <link rel="stylesheet" href="registry.css">
   <script type="module" src="community.js"></script>
 </head>
 <body>
@@ -31,9 +32,16 @@
     </div>
     <noscript>Enable JavaScript or open the <a href="docs.html">manual</a>.</noscript>
     <section id="libraries-list">
-      <div class="heading"><h2></h2><input id="filter" type="search" maxlength="100"></div>
+      <div class="heading">
+        <h2></h2>
+        <div class="registry-tools">
+          <input id="filter" type="search" maxlength="100">
+          <select id="library-source"></select>
+        </div>
+      </div>
       <p id="note"></p>
-      <div class="grid" id="catalog" aria-live="polite"></div>
+      <div id="registry-count" role="status"></div>
+      <div class="grid" id="catalog"></div>
       <div class="actions" id="registry-actions"></div>
     </section>
     <section id="sdk" class="strip"><h2></h2><p></p><div class="actions"></div></section>

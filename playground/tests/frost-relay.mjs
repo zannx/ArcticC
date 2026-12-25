@@ -20,6 +20,18 @@ export async function testFrostRelay(browser, url) {
         const score = () => Number.parseInt(document.getElementById('score').textContent, 10);
         assert.equal(await page.evaluate(score), 0);
         assert.ok((await page.textContent('#fuel')).trim());
+        // Observe actual Web Audio starts without relying on an audio output device.
+        await page.evaluate(() => {
+            window.cues = 0;
+            const start = OscillatorNode.prototype.start;
+            OscillatorNode.prototype.start = function (...args) {
+                const result = start.apply(this, args);
+                window.cues++;
+                return result;
+            };
+        });
+        await page.click('#sound');
+        await page.waitForSelector('#sound[aria-pressed=true]');
         // Once the worker is ready, the entire flight must work offline.
         await page.context().setOffline(true);
         await page.click('#start');
@@ -29,6 +41,9 @@ export async function testFrostRelay(browser, url) {
         // independent of the frame rate or WebAssembly startup speed on the runner.
         await page.waitForFunction(() => Number.parseInt(document.getElementById('score').textContent, 10) >= 1,
             undefined, {timeout: 30000});
+        await page.waitForFunction(() => window.cues > 0);
+        await page.click('#sound');
+        await page.waitForSelector('#sound[aria-pressed=false]');
         assert.ok(await page.locator('#sky').evaluate(canvas =>
             canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0));
         await page.keyboard.press('Space');

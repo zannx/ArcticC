@@ -30,6 +30,10 @@ p, h1 { margin: 0 }
 #fuel { color: #ffb276; letter-spacing: .21em }
 .shield { text-align: right }
 .shield svg { filter: drop-shadow(0 0 9px #ff8e4d44) }
+#sound { min-height: 36px; font-size: 13px; padding: 0 10px; white-space: nowrap; pointer-events: auto }
+#sound[aria-pressed=true] { color: var(--mint); border-color: var(--mint) }
+@media (max-width: 700px) { .meter { display:none } }
+@media (max-width: 375px) { #sound { font-size: 11px; padding: 0 6px } .hud { gap: 5px } }
 .meter { gap: 5px; transform: skewX(-23deg) }
 .meter i { width: clamp(8px,2.4vw,25px); height: 6px; border-radius: 1px; background: #244259 }
 .meter .lit { background: var(--mint); box-shadow: 0 0 13px #40e7ce99 }
@@ -101,6 +105,7 @@ kbd { font: 600 14px var(--mono); padding: 3px 6px; background: #0a1828; border:
     header, .hint, .toolbar a, .meter { display: none }
     main { width: min(97%, 1000px); height: 100svh; margin: 0 auto; display: grid; justify-items: center; align-content: center }
     section { margin: 0; width: min(74vw, 164svh); border-radius: 12px }
+    #sound { position:fixed; top:42%; left:1vw; width:11vw; white-space:normal; padding:3px; font-size:11px }
     .hud { position: fixed; inset: 12px 10px auto; pointer-events: none; z-index: 1 }
     .stat { display: block }
     .stat svg { display: none }

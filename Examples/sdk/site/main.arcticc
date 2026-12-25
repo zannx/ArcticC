@@ -1,0 +1,15 @@
+import "std:page" as page;
+
+readings = [["Pokljuka", 4, 82], ["Planica", 6, 74], ["Bled", 9, 64]];
+total = 0;
+coldest = readings[0][1];
+for (row : readings) { total = total + row[1]; if (row[1] < coldest) { coldest = row[1]; } }
+print(page.render("Gorske postaje", [
+    page.paragraph("Vzorčne meritve ob 8. uri. Podatki so namenjeni vaji."),
+    page.card("Število postaj", len(readings)),
+    page.card("Povprečna temperatura", "" + floor(total * 10 / len(readings)) / 10 + " °C"),
+    page.card("Najnižja temperatura", "" + coldest + " °C"),
+    page.heading("Jutranje meritve"),
+    page.table(["Postaja", "Temperatura (°C)", "Vlaga (%)"], readings),
+    page.link("Več o ArcticC", "https://github.com/zannx/ArcticC")
+], "sl"));

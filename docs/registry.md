@@ -23,6 +23,25 @@ dependencies. The `info` command displays the source link without following it.
 Use [an explicit SHA-256 pin](packages.md) to verify a first download against
 a digest from a trusted channel. Review the dependency code as well.
 
+With CLI 1.5, try `arcticc pkg search "@zannx odcitke" --community --json`.
+Search matches all words across names, versions, authors, licenses and both
+summaries, ignoring case and accents. The [registry page](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html#libraries-list)
+groups matching versions by library. Pick a version to see its source,
+installation command, digest and links to dependencies and consumers.
+
+The [upgrade guide](packages.md#upgrade-dependencies) takes the station
+from Sensor Units 1.0.0 to 1.1.0. After upgrading, try these readings in
+`station/main.arcticc`. They represent 1.1 volts, 1013.25 hPa and 50.8 mm.
+
+~~~arcticc
+import "dep:sensor-units" as units;
+print(units.adcVoltage(341, 1023, 3.3), units.toHpa(101325), units.toMillimeters(2));
+~~~
+
+`adcVoltage` expects an integer reading from zero through the full-scale
+code and a positive reference voltage. Invalid readings return `null`.
+`toPa` and `toInches` provide the reverse pressure and rainfall conversions.
+
 ## Install from a local build
 
 From an ArcticC checkout, use Python 3.10+ and the .NET 10 SDK. If you already

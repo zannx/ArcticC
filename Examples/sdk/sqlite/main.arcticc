@@ -1,0 +1,22 @@
+import "std:sqlite" as db;
+import "std:string" as text;
+import "std:test" as test;
+
+options = args();
+test.require(len(options) == 1 or len(options) == 3,
+    "Pass a database path and optionally a station and temperature in Celsius.");
+file = options[0];
+station = "Bled";
+temperature = 20;
+if (len(options) == 3) {
+    station = options[1];
+    temperature = text.parseNumber(options[2]);
+}
+
+° Save a sample, then read the station's history from a new connection. °
+db.transaction(file, [
+    db.statement("CREATE TABLE IF NOT EXISTS readings (id INTEGER PRIMARY KEY, station TEXT NOT NULL, degrees REAL NOT NULL)"),
+    db.statement("INSERT INTO readings(station, degrees) VALUES (?, ?)", [station, temperature])
+]);
+rows = db.query(file, "SELECT COUNT(*) AS samples, ROUND(AVG(degrees), 2) AS mean FROM readings WHERE station = ?", [station]);
+print(station + " | samples=" + rows[0]["samples"] + " | average=" + rows[0]["mean"] + " °C\n");

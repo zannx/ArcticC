@@ -23,13 +23,15 @@ otherwise noted. The 1.4 routed HTTP server requires the local interpreter.
 | `std:string`, `std:math` | See the [string](language-reference.md#bundled-string-library) and [math](language-reference.md#bundled-math-library) references. |
 | [`std:game`](sdk.md#games) | `grid(rows, wall = "#")`, `canEnter(world, x, y)`, `move(world, position, direction)`, `route(world, start, goal)`, `render(world, position, marker = "@")` |
 | [`std:ui`](sdk.md#graphical-applications) | `numbers(input, low, high, limit = 32)`, `sparkline(values, low, high)`, `progress(value, total, width = 10)` |
-| [`std:game` scenes](sdk.md#real-time-2d-games) | `scene`, `spawn`, `despawn`, `overlaps`, `clamp`, `contain`, `axis`, `advance`, `ticks`, `snapshot` |
+| [`std:game` scenes](sdk.md#real-time-2d-games) | `scene`, `spawn`, `despawn`, `overlaps`, `clamp`, `contain`, `axis`, `advance`, `ticks`, `accelerate`, `bounce`, `frameAt`, `effect`, `snapshot` |
+| [`std:page`](web-export.md) | `escape`, `heading`, `paragraph`, `card`, `bullets`, `table`, `link`, `render` |
+| [`std:sqlite`](sqlite.md) | `execute`, `query`, `statement`, `transaction`, `tryExecute`, `tryQuery`, `tryTransaction`. Hosted interpreter with system SQLite. |
 | [`std:web` routing](sdk.md#routed-applications-and-json-apis) | `route`, `serve`, `kind`, `data`, `html`, `script`, `plain`, `problem`. Use the interpreter for the loopback host. |
 | [`std:web`](sdk.md#local-http-servers) | `escapeHtml(value)`, `report(title, fields)`, `serveReport(port, title, fields, timeoutMs = 10000)`, `serveJson(port, value, timeoutMs = 10000)` |
 | [`std:board`](sdk.md#arduino-uno) | `elapsed(now, since)`, `button(debounceMs = 25)`, `sample(buttonState, now, pressed)`, `toggleSketch(pin, debounceMs = 25)` |
 
-The [application SDK](sdk.md) includes runnable examples and instructions for
-using these four modules with the earlier 1.1.0 CLI. The web module uses
+The [application SDK](sdk.md) includes examples and version requirements.
+Use ArcticC 1.5.0 for the complete set of modules. The web module uses
 the same loopback listener and build dependencies as `std:http`.
 
 ## Collections, streams, and files

@@ -6,7 +6,7 @@ if (lang === 'sl') {
     $('nav').setAttribute('aria-label', 'Glavni meni');
     $('#categories').setAttribute('aria-label', 'Vrsta projekta');
     $('#play-frost-relay').href = 'frost-relay.html?lang=sl';
-    for (const el of document.querySelectorAll('nav a[href="./"], #create, #challenges, #sdk, #people')) el.search = '?lang=sl';
+    for (const el of document.querySelectorAll('nav a[href="./"], #create, #challenges, #sdk, #people, #relay-cup')) el.search = '?lang=sl';
 }
 const search = $('#filter'), status = $('#directory-status'), reset = $('#reset-filter');
 search.placeholder = tr('Search by project or author…', 'Išči po projektu ali avtorju…');

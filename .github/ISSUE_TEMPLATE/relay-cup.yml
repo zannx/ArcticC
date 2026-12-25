@@ -1,0 +1,48 @@
+name: Relay Cup · 150
+description: Submit answers for public review / Oddaj odgovore v javni pregled
+title: "[Relay Cup 150] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Rules / Pravila](https://github.com/zannx/ArcticC/blob/master/docs/relay-cup.md)
+
+        This issue, your GitHub account and your answers will be public. Enter a pseudonym only. Keep personal details, school names and credentials out of the submission. Do not attach files or programs. You can play privately without opening an issue.
+
+        Objava, račun GitHub in odgovori bodo javni. Uporabi samo vzdevek. Izpusti osebne podatke, ime šole in gesla. Ne prilagaj datotek ali programov. Igraš lahko tudi brez objave.
+  - type: input
+    id: team
+    attributes:
+      label: Team alias / Vzdevek ekipe
+      description: |
+        Use 3–24 ASCII letters, digits, hyphens or underscores. Start with a letter.
+        Uporabi 3–24 črk brez šumnikov, števk, vezajev ali podčrtajev. Začni s črko.
+      placeholder: Polar-7
+    validations:
+      required: true
+  - type: textarea
+    id: answers
+    attributes:
+      label: Round 150 answers / Odgovori za krog 150
+      description: |
+        Paste the complete answer JSON from the Relay Cup or play.py. No code, links or attachments.
+        Prilepi celoten JSON z odgovori iz igre Relay Cup ali orodja play.py. Brez kode, povezav in prilog.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Approach / Postopek
+      description: |
+        In English or Slovenian, explain one algorithm and a boundary case you checked.
+        V slovenščini ali angleščini razloži en algoritem in robni primer, ki si ga preveril.
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Public review / Javni pregled
+      options:
+        - label: These are our own answers. We agree to publish the team alias, answers, score and issue link. / Odgovori so naši. Strinjamo se z objavo vzdevka, odgovorov, rezultata in povezave do prijave.
+          required: true

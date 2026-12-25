@@ -9,7 +9,7 @@ internal enum VisualOrientation { Vertical, Horizontal }
 internal enum VisualFileDialog { None, Open, SaveAs }
 internal enum VisualWidgetProperty
 {
-    Text, Placeholder, Width, Height, FontSize, LetterSpacing, Foreground, Background, InputForeground,
+    Text, Placeholder, Field, Width, Height, FontSize, LetterSpacing, Foreground, Background, InputForeground,
     TitleBarBackground, TitleBarForeground, ControlBackground, ControlForeground, CloseBackground, Accent,
     Click, OnMinimize, OnMaximize, OnRestore, OnClose, OnShown, OnReady,
     Image, Animation, AnimationImage, AnimationX, AnimationY, FrameDurationMs, ClockFormat, ClockDateFormat, OpenLayout,
@@ -43,6 +43,7 @@ internal sealed record VisualDesignNode(int Id, VisualWidgetKind Kind, string Te
     internal bool ShowShortcuts { get; init; } = true;
     internal bool ResultTargetInput { get; init; }
     internal bool DocumentPath { get; init; }
+    internal string? Field { get; init; }
     internal IReadOnlyList<string> TabLabels { get; init; } = [];
     internal string? SaveDocument { get; init; }
     internal int? Width { get; init; }
@@ -137,6 +138,7 @@ internal sealed partial class VisualDesignerLayout
         return false;
     }
     internal bool HasDocumentTabs => markup.HasDocumentTabs;
+    internal IReadOnlyList<string> FieldNames => markup.FieldNames;
     internal string? ManagedSaveHandler => nodes.Values.FirstOrDefault(node => node.Kind == VisualWidgetKind.TabStrip)?.SaveDocument;
     internal IReadOnlySet<string> Handlers => markup.Handlers.Concat(new[]
     {
@@ -191,9 +193,11 @@ internal sealed partial class VisualDesignerLayout
         return Replace(openingName, closingName + nameLength, name + contents + name);
     }
 
-    internal string Insert(int containerId, int index, VisualWidgetKind kind, bool documentPath = false)
+    internal string Insert(int containerId, int index, VisualWidgetKind kind, bool documentPath = false, bool namedField = false)
     {
         VisualDesignNode container = GetNode(containerId);
+        if (namedField && (kind != VisualWidgetKind.TextBox || documentPath))
+            throw new VisualMarkupException("Poimenovano polje zahteva navadno vnosno polje.");
         if (container.Kind is not (VisualWidgetKind.Window or VisualWidgetKind.Form or VisualWidgetKind.StackPanel or
             VisualWidgetKind.ConstraintLayout or VisualWidgetKind.Clock) ||
             index < 0 || index > container.Children.Count)
@@ -227,6 +231,8 @@ internal sealed partial class VisualDesignerLayout
             VisualWidgetKind.Guideline => NewGuidelineMarkup(container),
             VisualWidgetKind.TextBlock => "<TextBlock Text=\"Besedilo\" />",
             VisualWidgetKind.TextBox when documentPath => "<TextBox DocumentPath=\"true\" Label=\"Pot dokumenta\" Placeholder=\"/zapiski.txt\" />",
+            VisualWidgetKind.TextBox when namedField =>
+                $"<TextBox Field=\"{NextName(FieldNames.ToHashSet(StringComparer.Ordinal), "field")}\" Placeholder=\"Vnesi besedilo\" />",
             VisualWidgetKind.TextBox => "<TextBox Name=\"input\" Label=\"Vnos\" Placeholder=\"Vnesi besedilo\" />",
             VisualWidgetKind.Button => "<Button Text=\"Gumb\" />",
             VisualWidgetKind.Clock => "<Clock Align=\"Right\" Format=\"HH:mm\" DateFormat=\"dd.MM.yyyy\" FontSize=\"16\" />",
@@ -377,6 +383,7 @@ internal sealed partial class VisualDesignerLayout
             VisualWidgetProperty.Text when node.Kind == VisualWidgetKind.TextBox => "Label",
             VisualWidgetProperty.Text when node.Kind is VisualWidgetKind.TextBlock or VisualWidgetKind.Button => "Text",
             VisualWidgetProperty.Placeholder when node.Kind == VisualWidgetKind.TextBox => "Placeholder",
+            VisualWidgetProperty.Field when node.Field is not null => "Field",
             VisualWidgetProperty.Width => "Width",
             VisualWidgetProperty.Height => "Height",
             VisualWidgetProperty.FontSize => "FontSize",
@@ -422,6 +429,8 @@ internal sealed partial class VisualDesignerLayout
         };
         if (property == VisualWidgetProperty.Text && value is null)
             throw new VisualMarkupException("Za besedilo gradnika vnesi vrednost.");
+        if (property == VisualWidgetProperty.Field && string.IsNullOrWhiteSpace(value))
+            throw new VisualMarkupException("Vnesi ime polja.");
         if (string.IsNullOrWhiteSpace(value) && property is not (VisualWidgetProperty.Text or VisualWidgetProperty.Placeholder))
             value = null;
 

@@ -107,7 +107,7 @@ namespace ArcticC
             }
 
             string toolCommand = commandArguments[0].ToLowerInvariant();
-            if (toolCommand is "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve")
+            if (toolCommand is "export" or "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve")
             {
                 if (hasProgramArgumentSeparator)
                     return UsageError(error, "Program arguments are only valid with the run command.");
@@ -115,6 +115,7 @@ namespace ArcticC
                 ReadOnlySpan<string> options = commandArguments.AsSpan(1);
                 return toolCommand switch
                 {
+                    "export" => ExportCommand.Run(options, output, error),
                     "test" => TestCommand.Run(options, output, error),
                     "fmt" => FormatCommand.Run(options, output, error),
                     "serve" => RunServe(options, output, error),
@@ -1245,6 +1246,11 @@ namespace ArcticC
             output.WriteLine("                                   Print guest package transfer commands");
             output.WriteLine("  arcticc serve <project> [--pixels] [--host <IPv4 address>] [--port <port>]");
             output.WriteLine("  arcticc install [name[@version]]  Add a package or restore the project");
+            output.WriteLine("  arcticc export wasm <source> -o <module.wasm>     Compile numeric functions to WebAssembly");
+            output.WriteLine("  arcticc export browser <source> -o <app.zip> [--runtime <browser-kit.zip>]");
+            output.WriteLine("  arcticc export html <source> -o <page.html>       Run a trusted page generator");
+            output.WriteLine("  arcticc pkg outdated             Check installed package versions");
+            output.WriteLine("  arcticc pkg upgrade --dry-run    Preview dependency updates");
             output.WriteLine("  arcticc pkg search --community   Browse reviewed packages from the public registry");
             output.WriteLine("  arcticc pkg submit --help        Prepare a library for community review");
             output.WriteLine("  arcticc pkg --help               Publish, install and lock library packages");

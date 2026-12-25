@@ -1,3 +1,5 @@
+import {staticPage} from './static-page.js';
+import {setupExport} from './export.js';
 import {setupPublish} from './publish.js';
 import {examples} from './examples.js';
 import {openCourse} from './learn.js';
@@ -12,11 +14,14 @@ let selected = 0;
 let exercise, checking = false;
 if (new URL(location.href).searchParams.get('lang') === 'sl') {
     const game = $('play-frost-relay');
+    $('preview-page').textContent = 'Predogled strani ↗';
+    $('page-heading').textContent = 'Predogled spletne strani';
     game.lang = 'sl';
     game.textContent = 'Igraj Frost Relay';
     game.href = 'frost-relay.html?lang=sl';
 }
 setupPublish(source);
+setupExport(source);
 
 function showStatus(text, state = '') {
     status.textContent = text;
@@ -35,7 +40,13 @@ function showInput(show) {
     input.hidden = !show;
     if (show) input.focus();
 }
+$('preview-page').onclick = () => {
+    $('site-preview').srcdoc = staticPage(output.textContent);
+    $('page-dialog').showModal();
+};
+$('page-dialog').onclose = () => $('site-preview').removeAttribute('srcdoc');
 function clearOutput() {
+    $('preview-page').hidden = true;
     output.textContent = $('time').textContent = error.textContent = '';
     error.hidden = true;
     $('result').scrollTop = 0;
@@ -146,6 +157,7 @@ function start() {
             case 'result':
                 busy(false);
                 output.textContent = data.Output;
+                $('preview-page').hidden = !!data.Error || !/^\s*<!doctype\s+html\s*>/i.test(data.Output);
                 $('time').textContent = Math.round(performance.now() - started) + ' ms';
                 if (data.Error) {
                     failedAt = [data.Line, data.Column];

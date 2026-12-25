@@ -1,0 +1,18 @@
+#libraries-list .registry-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+#libraries-list select {
+    appearance: auto; width: auto; max-width: 100%; height: auto; padding: 9px;
+    background: var(--panel); color: var(--text); border: 1px solid #354969; border-radius: 8px;
+}
+#registry-count { margin-top: 16px; color: var(--muted); font: 14px/1.5 var(--mono) }
+#catalog .heading { gap: 8px }
+#catalog .heading h3 { color: var(--text) }
+#catalog .heading select { font: 14px var(--mono); color: var(--accent); padding: 5px 8px }
+#catalog article:target { border-color: var(--accent) }
+#catalog article { scroll-margin-top: 20px }
+#catalog details code, #catalog details button { margin-top: 10px }
+#catalog details h4 { margin: 14px 0 0; color: var(--muted); font-size: 13px }
+#catalog .digest { user-select: all; color: var(--muted); margin-top: 10px }
+#catalog > p { grid-column: 1 / -1; color: var(--muted) }
+@media (max-width: 700px) {
+    #libraries-list .registry-tools, #libraries-list #library-source { width: 100% }
+}

@@ -43,6 +43,10 @@ def check_sources(site):
         "playground/ArcticC.Playground.csproj", "playground/Playground.cs", "playground/build.py",
         "playground/runtime/ArcticC.Runtime.csproj", "playground/manual/Manual.csproj",
         "playground/manual/Program.cs", "playground/manual/page.html", "playground/tests/check_downloads.py",
+        "playground/browser/static-page.js", "playground/site/export.js", "playground/site/cup.js",
+        "playground/tests/export.mjs", "playground/tests/cup.mjs", "docs/web-export.md", "docs/sqlite.md", "docs/relay-cup.md",
+        "ArcticC/Compiler/WasmCompiler.cs", "ArcticC/Tooling/ExportCommand.cs", "ArcticC/Runtime/SqliteNative.cs",
+        "Examples/sdk/orbit/sound.js", "Examples/sdk/site/main.arcticc", "Examples/sdk/wasm/measure.arcticc",
         "Examples/sdk/orbit/simulation.arcticc", "playground/site/worker.js", "playground/tests/frost-relay.mjs",
         "playground/site/frost-relay.html", "playground/site/frost-relay.css",
         "playground/site/frost-relay.js", "playground/site/frost-scene.js",
@@ -58,10 +62,18 @@ def check_sources(site):
         if not name.startswith("LICENSES/dotnet/"):
             require(source[name] == (ROOT / name).read_bytes(), f"Stale source.zip file: {name}")
 
+    kit = read(site / "browser-kit.zip")
+    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-1.5.0.txt", "LICENSE",
+             "LICENSES/dotnet/THIRD-PARTY-NOTICES.TXT", "source.zip"} <= kit.keys(), "Incomplete browser kit")
+    require("main.arcticc" not in kit and len(kit["source.zip"]) > 0, "Invalid browser kit")
+    for path in ("app.js", "app.css", "index.html", "static-page.js"):
+        require(kit[path] == source["playground/browser/" + path], f"Stale app shell: {path}")
+    require(kit["worker.js"] == source["playground/site/worker.js"], "Stale worker")
+    require((site / "sound.js").read_bytes() == source["Examples/sdk/orbit/sound.js"], "Stale audio renderer")
     community = read(site / "community.zip")
     for name in ("LICENSE", ".gitattributes", "build_registry.py", "registry.py", "challenges.py", "test_contest.py",
                  "metrics.py", "ecosystem.json", "people.py", "people.json", "projects.json", "showcase.py", "contest/play.py",
-                 "contest/score.py", "starter/" + WORKFLOW):
+                 "contest/relay_cup.py", "contest/relay-cup.json", "test_relay_cup.py", "contest/score.py", "starter/" + WORKFLOW):
         require("community/" + name in community, f"community.zip missing {name}")
     require(community == {k: v for k, v in source.items() if k.startswith("community/")},
             "community.zip and source.zip disagree")
@@ -87,10 +99,14 @@ def check_starters(site, source, workflow):
 
     sdk = read(site / "sdk.zip")
     require(sdk["LICENSE"] == source["LICENSES/MIT.txt"], "Wrong SDK license")
-    require({"Examples/sdk/orbit/index.html", "Examples/sdk/orbit/player.js", "Examples/sdk/api/main.arcticc",
+    require({"Examples/sdk/contact/layout.arcticui", "Examples/sdk/contact/main.arcticc",
+             "Examples/sdk/sqlite/main.arcticc", "Examples/sdk/wasm/measure.arcticc", "Examples/sdk/orbit/sound.js",
+             "Examples/sdk/orbit/index.html", "Examples/sdk/orbit/player.js", "Examples/sdk/api/main.arcticc",
              "Examples/sdk/verify.py", "Examples/sdk/desktop/layout.arcticui",
              "Examples/sdk/desktop/arcticc.json", "README.md"} <= sdk.keys(), "Incomplete SDK")
-    for module, app in (("board", "microcontroller"), ("game", "game"), ("ui", "desktop"), ("web", "web")):
+    require(sdk["Lib/sqlite.arcticc"] == source["Lib/sqlite.arcticc"], "Stale SQLite module")
+    require(b'import "../../../Lib/sqlite.arcticc"' in sdk["Examples/sdk/sqlite/main.arcticc"], "SQLite import")
+    for module, app in (("page", "site"), ("board", "microcontroller"), ("game", "game"), ("ui", "desktop"), ("web", "web")):
         path = f"Lib/{module}.arcticc"
         require(sdk[path] == source[path], f"Stale SDK module: {module}")
         for script in (f"{app}/main.arcticc", f"tests/{module}.test.arcticc"):

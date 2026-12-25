@@ -1,0 +1,14 @@
+func squared(x) { return x * x; }
+
+export func energy(mass: number, speed: number): number {
+    if (mass < 0) { return 0; }
+    return mass * squared(speed) / 2;
+}
+
+export func sumSquares(n) {
+    local result = 0;
+    for (local i = 1; i <= n; i = i + 1) {
+        result = result + squared(i);
+    }
+    return result;
+}

@@ -5,11 +5,14 @@ import html
 import http.client
 import json
 import re
+import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
-from contextlib import contextmanager
+import zipfile
+from contextlib import closing, contextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -83,6 +86,22 @@ def desktop(cli):
             require(expected in html.unescape(result), f"Missing desktop output: {expected}")
 
 
+def contact(cli):
+    with server(cli, lambda p: ["serve", SDK / "contact", "--port", p]) as (proc, port):
+        _, page = request(proc, port)
+        token = re.search(r'name="token" value="([^"]+)"', page)
+        require(token and 'name="field.city"' in page, "Missing contact form")
+        fields = {"token": token[1], "handler": "Preview", "input": "Eva",
+                  "field.city": "Bled", "field.notes": "Call on Friday"}
+        _, result = request(proc, port, "POST", fields)
+        require("Eva from Bled · Call on Friday" in html.unescape(result), "Named field values missing")
+        fields.pop("handler")
+        _, cleared = request(proc, port, "POST", {**fields, "inputHandler": "Clear"})
+        require('name="input" value=""' in cleared and 'name="field.city" value="Bled"' in cleared
+                and "Call on Friday" in cleared,
+                "Clearing the main input reset named fields")
+
+
 def web(cli):
     for mode, method in [("html", "GET"), ("json", "GET"), ("json", "HEAD")]:
         def start(port):
@@ -138,12 +157,16 @@ def orbit(cli):
         require(rejected.returncode != 0 and "Unrecognized Frost Relay asset" in rejected.stderr,
                 rejected.stderr)
     with server(cli, lambda p: ["run", SDK / "orbit/main.arcticc", "--", p], cwd=SDK / "orbit") as (proc, port):
-        require("Frost Relay" in request(proc, port)[1], "Missing title")
+        page = request(proc, port)[1]
+        require("Frost Relay" in page and 'id="sound"' in page and 'src="/sound.js"' in page, "Missing game controls")
+        mime, sound = request(proc, port, target="/sound.js")
+        require(mime == "text/javascript" and "AudioContext" in sound, "Missing audio renderer")
         mime, script = request(proc, port, target="/player.js")
-        require(mime == "text/javascript" and "requestAnimationFrame" in script, "Missing renderer")
+        require(mime == "text/javascript" and "requestAnimationFrame" in script and "gameAudio" in script,
+                "Missing renderer")
 
-        def step(left=False, reset=False):
-            payload = {"ms": 48, "left": left, "right": False, "reset": reset}
+        def step(left=False, reset=False, ms=48):
+            payload = {"ms": ms, "left": left, "right": False, "reset": reset}
             _, data = request(proc, port, "POST", target="/step", body=json.dumps(payload),
                               headers={"Content-Type": "application/json", "Origin": f"http://{HOST}:{port}"})
             return json.loads(data)
@@ -153,6 +176,81 @@ def orbit(cli):
         require(initial["state"] == "flying" and moved["sprites"][0][1] < initial["sprites"][0][1],
                 "Ship did not move")
         require(step(reset=True) == initial, "Round reset was not deterministic")
+        require(step()["flame"] != initial["flame"], "The engine flame is not animated")
+        for _ in range(20):
+            frame = step(ms=96)
+            if frame["score"] > 0:
+                break
+        require(frame["score"] == 1 and len(frame["sounds"]) == 1 and len(frame["particles"]) == 5,
+                "A stationary flight should collect a crystal and trigger sound and particles")
+        next_frame = step()
+        require(not next_frame["sounds"] and next_frame["particles"] != frame["particles"],
+                "Sound should fire once while particles animate")
+
+
+def database(cli):
+    with tempfile.TemporaryDirectory() as work:
+        path = Path(work) / "weather.sqlite"
+        example = SDK / "sqlite/main.arcticc"
+        for args, expected in [
+            ([], "Bled | samples=1 | average=20"),
+            (["Bled", "23"], "Bled | samples=2 | average=21.5"),
+            (["Škofja Loka", "-5.25"], "Škofja Loka | samples=1 | average=-5.25"),
+        ]:
+            output = run(cli, "run", example, "--", path, *args)
+            require(expected in output, output)
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as connection:
+            rows = connection.execute("SELECT station, degrees FROM readings ORDER BY id").fetchall()
+            require(rows == [("Bled", 20), ("Bled", 23), ("Škofja Loka", -5.25)], rows)
+
+
+def exports(cli, runtime):
+    with tempfile.TemporaryDirectory() as work:
+        site = Path(work) / "report.html"
+        run(cli, "export", "html", SDK / "site/main.arcticc", "-o", site)
+        page = site.read_text(encoding="utf-8")
+        require(page.lower().startswith("<!doctype html>") and "Gorske postaje" in page and
+                "Število postaj" in page and "<td>Pokljuka</td>" in page and "6.3 °C" in page,
+                "Static report export omitted readings")
+
+        module = Path(work) / "measure.wasm"
+        run(cli, "export", "wasm", SDK / "wasm/measure.arcticc", "-o", module)
+        require(module.read_bytes().startswith(b"\0asm\1\0\0\0"), "Missing WebAssembly module header")
+        node = shutil.which("node")
+        if node:
+            run([node], "-e", """
+                const assert = require('node:assert/strict');
+                const wasm = new WebAssembly.Module(require('node:fs').readFileSync(process.argv[1]));
+                assert.deepEqual(WebAssembly.Module.imports(wasm), []);
+                const api = new WebAssembly.Instance(wasm).exports;
+                assert.deepEqual(Object.keys(api).sort(), ['energy', 'sumSquares']);
+                assert.equal(api.energy(-1, 4), 0);
+                assert.equal(api.energy(1.5, -4), 12);
+                assert.equal(api.sumSquares(0), 0);
+                assert.equal(api.sumSquares(10), 385);
+            """, module)
+            print("WebAssembly exports executed in Node.js.")
+        else:
+            print("Node.js unavailable. Checked the WebAssembly header only.")
+
+        if runtime is None:
+            candidates = [Path(cli[-1]).with_name("browser-kit.zip"),
+                          SDK.parents[1] / "playground/dist/browser-kit.zip"]
+            runtime = next((path for path in candidates if path.is_file()), None)
+            if runtime is None:
+                print("Browser ZIP skipped. Supply --runtime browser-kit.zip to verify it.")
+                return
+        app = Path(work) / "app.zip"
+        source = Path(work) / "main.arcticc"
+        source.write_text('import "std:game" as game; print("Živjo", game.axis(true, false));', encoding="utf-8")
+        run(cli, "export", "browser", source, "-o", app, "--runtime", runtime)
+        with zipfile.ZipFile(runtime) as kit, zipfile.ZipFile(app) as bundle:
+            require(sorted(bundle.namelist()) == sorted(kit.namelist() + ["main.arcticc"]),
+                    "Browser export did not retain the runtime")
+            require(bundle.read("main.arcticc") == source.read_bytes(), "Browser source changed")
+            for entry in kit.infolist():
+                require(bundle.read(entry.filename) == kit.read(entry), f"Runtime file changed: {entry.filename}")
+        print("Browser ZIP verified against the supplied runtime.")
 
 
 def web_failures(cli):
@@ -195,6 +293,7 @@ web.serve({port}, [web.route("GET", "/bad", "Broken"), web.route("GET", "/", "Go
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arcticc", default="arcticc", help="ArcticC CLI executable or DLL")
+    parser.add_argument("--runtime", type=Path, help="Matching browser-kit.zip for the browser export check")
     options = parser.parse_args()
     cli = [str(Path(options.arcticc).resolve()) if Path(options.arcticc).is_file() else options.arcticc]
     if options.arcticc.lower().endswith(".dll"):
@@ -210,12 +309,15 @@ def main():
     sketch = run(cli, "run", board, "--", "sketch")
     for fragment in ["void setup()", "void loop()", "INPUT_PULLUP", "now - changedAt >= debounceMs"]:
         require(fragment in sketch, f"Missing sketch code: {fragment}")
+    database(cli)
+    exports(cli, options.runtime)
     desktop(cli)
+    contact(cli)
     web(cli)
     api(cli)
     orbit(cli)
     web_failures(cli)
-    print("SDK passed: maze, Frost Relay, visual form, HTTP GET/HEAD/POST, button simulation and sketch generation.")
+    print("SDK passed: SQLite, HTML, WebAssembly, maze, Frost Relay, visual form, HTTP, button simulation and sketch generation.")
 
 
 if __name__ == "__main__":

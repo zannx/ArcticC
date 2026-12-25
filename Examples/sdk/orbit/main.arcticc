@@ -18,6 +18,7 @@ test.require(fs.isFile(folder + "main.arcticc") and fs.isFile(folder + "simulati
     "Start Frost Relay from the SDK root or Examples/sdk/orbit folder.");
 page = asset(folder, "index.html", "<!-- ArcticC Frost Relay v1 -->");
 client = asset(folder, "player.js", "// ArcticC Frost Relay v1");
+soundClient = asset(folder, "sound.js", "// ArcticC Frost Relay sound v1");
 session = flight.start();
 
 func Home(request) {
@@ -25,6 +26,9 @@ func Home(request) {
 }
 func Player(request) {
     return web.script(client);
+}
+func Audio(request) {
+    return web.script(soundClient);
 }
 func Tick(request) {
     local command = request["body"];
@@ -43,5 +47,6 @@ if (len(options) > 0) { port = text.parseNumber(options[0]); }
 web.serve(port, [
     web.route("GET", "/", "Home"),
     web.route("GET", "/player.js", "Player"),
+    web.route("GET", "/sound.js", "Audio"),
     web.route("POST", "/step", "Tick")
 ]);

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay Cup · ArcticC</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="learn.css">
+  <link rel="stylesheet" href="hub.css">
+  <link rel="stylesheet" href="cup.css">
+  <script type="module" src="cup.js"></script>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
+      <a href="./" data-sl="Igrišče">Playground</a>
+      <a href="academy.html" data-sl="Akademija">Academy</a>
+      <a href="projects.html" data-sl="Projekti">Projects</a>
+      <a class="active" aria-current="page" href="cup.html">Relay Cup</a>
+      <a href="community.html" data-sl="Skupnost">Community</a>
+    </nav>
+  </header>
+  <main class="wrap hub cup">
+    <div class="hero">
+      <select id="lang" aria-label="Language / Jezik"><option value="en">English</option><option value="sl">Slovenščina</option></select>
+      <div class="eyebrow" data-sl="Krog 150 · ArcticC">Round 150 · ArcticC</div>
+      <h1>Relay Cup</h1>
+      <p data-sl="Reši tri naloge v brskalniku. Vsak pravilen izpis prinese eno točko. Sodeluješ lahko tudi brez prijave.">Solve three challenges in your browser. Earn one point per correct output. No account needed to practice.</p>
+      <div class="actions">
+        <a href="#standings" data-sl="Lestvica">Standings</a>
+        <a href="#showcase" data-sl="Galerija avtorjev">Creator gallery</a>
+        <a href="docs-relay-cup.html" data-sl="Pravila">Rules</a>
+        <a href="contest-kit.zip" download data-sl="Paket za delo brez povezave ↓">Offline kit ↓</a>
+      </div>
+    </div>
+    <section>
+      <div class="heading">
+        <div id="tasks"></div>
+        <strong id="points" aria-live="polite">0 / 12</strong>
+      </div>
+      <div id="arena">
+        <article>
+          <h2 id="title"></h2>
+          <p id="prompt"></p>
+          <code id="sample"></code>
+          <details><summary data-sl="Namig">Hint</summary><p id="hint"></p></details>
+          <ol id="results"></ol>
+        </article>
+        <article>
+          <label for="program">main.arcticc</label>
+          <textarea id="program" maxlength="32768" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+          <div class="actions">
+            <button type="button" class="primary" id="check" disabled data-sl="Preveri štiri primere">Check four cases</button>
+            <button type="button" id="save" data-sl="Shrani kodo ↓">Save code ↓</button>
+          </div>
+          <p role="status" id="feedback"></p>
+        </article>
+      </div>
+    </section>
+    <section class="strip">
+      <h2 data-sl="Oddaj rezultate">Enter your results</h2>
+      <p data-sl="Osnutki veljajo do osvežitve strani. Prenesi odgovore ali pripravi javno prijavo na GitHubu s psevdonimom in rezultati. Koda ostane pri tebi.">Drafts last until you reload. Download answers or prepare a public GitHub entry with your team alias and results. Your code stays on this device.</p>
+      <form class="actions" id="registration">
+        <label for="team" data-sl="Ekipa">Team</label>
+        <input id="team" required placeholder="Polar-7" maxlength="24" pattern="[A-Za-z][A-Za-z0-9_\-]{2,23}" aria-describedby="format">
+        <button id="submit" class="primary" disabled data-sl="Pripravi prijavo">Prepare entry</button>
+        <button type="button" id="entry" disabled data-sl="Prenesi odgovore ↓">Download answers ↓</button>
+      </form>
+      <p id="format" data-sl="Uporabi 3–24 znakov. Začni s črko A–Z, uporabiš lahko tudi številke, vezaj in podčrtaj.">Use 3–24 characters. Start with a letter A–Z. Digits, hyphens and underscores are also allowed.</p>
+      <a id="review" target="_blank" rel="noopener noreferrer" hidden data-sl="Preglej in oddaj na GitHubu ↗">Review and submit on GitHub ↗</a>
+    </section>
+    <section id="standings">
+      <h2 data-sl="Lestvica potrjenih rezultatov">Reviewed standings</h2>
+      <div id="leaders"></div>
+    </section>
+    <section id="showcase">
+      <h2 data-sl="Galerija zunanjih avtorjev">Community creator gallery</h2>
+      <div class="grid" id="gallery"></div>
+      <div class="actions">
+        <a class="primary" id="share-project" href="https://github.com/zannx/ArcticC/issues/new?template=project-showcase.yml" data-sl="Predlagaj projekt ↗">Submit a project ↗</a>
+        <a href="projects.html" id="examples" data-sl="Primeri ekipe ArcticC →">ArcticC examples →</a>
+        <a href="source.zip" download data-sl="Izvorna koda in licence ↓">Source and licenses ↓</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

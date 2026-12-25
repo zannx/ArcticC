@@ -4,13 +4,15 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ArcticC.Runtime;
+using ArcticC.Compiler;
+using ArcticC.Tooling;
 using ArcticC.Syntax;
 
 [assembly: SupportedOSPlatform("browser")]
 
 public static partial class Playground
 {
-    private const int SourceLimit = 32_768;
+    private const int SourceLimit = ExportCommand.SourceLimit;
     public static void Main() { }
 
     [JSExport]
@@ -45,6 +47,14 @@ public static partial class Playground
         {
             return Encode(output.ToString(), "Stopped after 65,536 characters of output.");
         }
+    }
+
+    [JSExport]
+    public static byte[] Export(string source, byte[] kit)
+    {
+        if (source.Length > SourceLimit) throw new InvalidDataException("Source is too long.");
+        return kit.Length == 0 ? WasmCompiler.Compile(Parser.Parse(Lexer.Tokenize(source))) :
+            ExportCommand.Browser(source, kit);
     }
 
     // Each dedicated browser worker keeps its own interpreter scope. Reuse the

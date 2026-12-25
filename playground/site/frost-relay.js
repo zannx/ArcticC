@@ -16,6 +16,7 @@ if (sl) {
     byId('left').setAttribute('aria-label', 'Levo');
     byId('right').setAttribute('aria-label', 'Desno');
 }
+const playEffects = gameAudio(byId('sound'), sl ? ['Zvok izklopljen','Zvok vklopljen'] : ['Sound off','Sound on']);
 const draw = createScene(byId('sky'));
 const meter = document.querySelector('.meter');
 for (let i = 0; i < 10; ++i) meter.append(document.createElement('i'));
@@ -101,6 +102,7 @@ function accept(next) {
     previous = reset ? null : frame;
     reset = false;
     frame = next;
+    if (phase === 'flying') playEffects(frame.sounds);
     received = performance.now();
     if (!previous || frame.score !== previous.score || frame.fuel !== previous.fuel) {
         byId('score').textContent = String(frame.score).padStart(2, '0') + ' / 10';
