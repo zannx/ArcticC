@@ -4,7 +4,7 @@ ArcticC CLI 1.3 adds a guided way to create a **new** repository under your own 
 
 ## Try it locally
 
-Install [ArcticC CLI 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0) or build this checkout with .NET 10 using `dotnet build ArcticC/ArcticC.csproj -c Release`. From the checkout, you can replace `arcticc` in the examples with `dotnet ArcticC/bin/Release/net10.0/ArcticC.dll`. Dry runs work without GitHub or a login.
+Install [ArcticC CLI 1.4.0](https://github.com/zannx/ArcticC/releases/tag/v1.4.0) or build this checkout with .NET 10 using `dotnet build ArcticC/ArcticC.csproj -c Release`. From the checkout, you can replace `arcticc` in the examples with `dotnet ArcticC/bin/Release/net10.0/ArcticC.dll`. Dry runs work without GitHub or a login.
 
 ```sh
 arcticc github my-puzzle --starter game --template --dry-run

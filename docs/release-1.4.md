@@ -1,9 +1,36 @@
-# ArcticC 1.4.0 development preview
+# ArcticC 1.4.0
 
-This preview covers the command-line tools, Windows IDE, standard library,
-Playground and the local GitHub Linguist integration kit. The public
-[1.3.0 release](https://github.com/zannx/ArcticC/releases/tag/v1.3.0) remains
-available separately. An editor extension has its own version number.
+[Download the release](https://github.com/zannx/ArcticC/releases/tag/v1.4.0)
+and verify the files against `SHA256SUMS`. The VS Code extension is unchanged
+at 1.4.0 and has its own version cycle.
+
+## Install on Windows x64
+
+Extract `ArcticC-1.4.0-win-x64.zip` into a fresh folder. Install the .NET 10
+Desktop Runtime for x64. Start `ArcticC.Ide.exe` or open PowerShell in the
+folder containing the executables. To play Frost Relay, run
+
+~~~powershell
+.\ArcticC.exe --version
+.\ArcticC.exe run Examples/sdk/orbit/main.arcticc -- 8083
+~~~
+
+Open [Frost Relay](http://127.0.0.1:8083/) on the same computer. Use the
+arrow keys or A and D to steer and Space to pause. Stop the server with Ctrl+C.
+
+## Install or update the CLI
+
+With the .NET 10 SDK, download `ArcticC.1.4.0.nupkg` into an empty folder.
+In that folder, install the CLI with the following command.
+
+~~~sh
+dotnet tool install --global ArcticC --version 1.4.0 --source .
+~~~
+
+For an existing global tool, use
+`dotnet tool update --global ArcticC --version 1.4.0 --source .`.
+Expect `arcticc --version` to print `ArcticC 1.4.0`.
+The [VS Code extension](lsp.md) manages its own CLI installation.
 
 ## Try it locally
 
@@ -79,9 +106,9 @@ saving and launching the form.
 
 ## 5. Find projects and collaborators
 
-[Build the local Playground](../playground/README.md#run-locally) and visit
-[Authors](http://127.0.0.1:8000/people.html?lang=en) or
-[Avtorji](http://127.0.0.1:8000/people.html?lang=sl).
+Visit [Authors](https://arcticc-playground.clean-gecko-7746.chatgpt.site/people.html?lang=en)
+or [Avtorji](https://arcticc-playground.clean-gecko-7746.chatgpt.site/people.html?lang=sl)
+in the Playground.
 The [directory](community.md) groups approved projects and library releases
 by GitHub owner. Filter tasks, browse the code and open a draft for
 discussion. You decide whether to submit it on GitHub. No separate ArcticC

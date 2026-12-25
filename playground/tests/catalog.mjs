@@ -17,6 +17,11 @@ export async function testCatalog(page, url) {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.locator('#categories button[data-category="app"]').click({trial: true});
     }
+    const gameGuide = await page.locator('#frost-relay').getAttribute('href');
+    assert.equal(gameGuide, 'docs-sdk.html#real-time-2d-games');
+    const guide = await page.request.get(url + gameGuide);
+    assert.ok(guide.ok());
+    assert.match(await guide.text(), /id="real-time-2d-games"/);
     await page.click('[data-category="app"]');
     assert.equal(await cards.count(), apps.length);
     await page.click('[data-category="game"]');

@@ -41,7 +41,7 @@ and open a trusted folder. Save one example as `weather.arcticc`. With
 .NET 10 installed, set a breakpoint on the print statement with **F9**,
 start the debugger with **F5**, then inspect the two readings in Variables.
 
-The [released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.3.0)
+The [released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.4.0)
 can also check and run that file from the terminal.
 
 ~~~sh
@@ -51,7 +51,7 @@ arcticc run weather.arcticc
 
 ## Start a project
 
-[Install ArcticC 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0) and choose a directory that does not exist yet.
+[Install ArcticC 1.4.0](https://github.com/zannx/ArcticC/releases/tag/v1.4.0) and choose a directory that does not exist yet.
 
 ~~~sh
 arcticc new game ice

@@ -36,7 +36,7 @@ their approach in person. See `README-en.md` in the ZIP for timing and rules.
 Use **Check** for the supplied cases. Save edits using the download button before
 you leave the editor. **Get GitHub project** downloads a clean starter ZIP.
 Extract it, replace its `main.arcticc` with your own file and run the checks
-in that directory with Python 3.10+ and [CLI 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0).
+in that directory with Python 3.10+ and [CLI 1.4.0](https://github.com/zannx/ArcticC/releases/tag/v1.4.0).
 
 ~~~sh
 python check.py

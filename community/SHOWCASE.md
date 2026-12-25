@@ -27,7 +27,7 @@ po en premik v vsako vrstico. Za namig vpiši `?`.
 
 ## Start a project
 
-1. Install the [ArcticC 1.3.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.3.0)
+1. Install the [ArcticC 1.4.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.4.0)
    and .NET 10. Run `arcticc --version` to check your setup.
 2. Extract `arcticc-starter.zip` from the playground build, or copy
    [starter/](starter/) from this checkout, including its hidden
