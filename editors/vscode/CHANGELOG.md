@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Keep the newest verified CLI when multiple VS Code windows finish checking for updates out of order. Concurrent installs of the same version share one copy.
+
 ## 1.2.0
 
 - Install the latest stable ArcticC CLI in trusted VS Code windows and make it available in new integrated terminals.

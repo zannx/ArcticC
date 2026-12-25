@@ -2,7 +2,7 @@
   "name": "arcticc-language",
   "displayName": "ArcticC",
   "description": "English and Slovenian syntax highlighting, completion and diagnostics with automatic installation of the latest stable ArcticC CLI.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "publisher": "arcticc",
   "license": "GPL-2.0-only",
   "repository": {

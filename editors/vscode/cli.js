@@ -7,6 +7,7 @@ const { promisify } = require('node:util');
 const execFile = promisify(require('node:child_process').execFile);
 const releases = require('./releases');
 const { unpackCli } = require('./unpack');
+const { withRecordLock } = require('./record-lock');
 
 const day = 24 * 60 * 60 * 1000;
 const windows = process.platform === 'win32';
@@ -88,38 +89,37 @@ async function cached(root, record) {
     } catch { /* A missing or damaged private copy needs a fresh install. */ }
 }
 
-async function installCli({ root, dotnet, force = false, report = () => {},
+// Call under the record lock after each network or verification step. Only
+// refresh the timestamp of the release that was actually checked.
+async function reuseInstalled(root, version) {
+    const record = await readRecord(root);
+    const current = await cached(root, record);
+    if (!current || releases.compareVersions(current.version, version) < 0) return;
+    if (current.version === version) await saveRecord(root, { ...record, checkedAt: Date.now() });
+    return current;
+}
+
+async function selectCli({ root, dotnet, force = false, report = () => {},
     source = releases, unpack = unpackCli, execute = run }) {
-    const previous = await readRecord(root);
-    const current = await cached(root, previous);
-    // The .NET Install Tool may move dotnet to a new path after a runtime patch.
-    // Keep using the verified CLI even when GitHub is unreachable.
-    if (current && current.command !== dotnet) {
-        const version = await execute(dotnet, [...current.args, '--version']);
-        if (version !== 'ArcticC ' + current.version) throw new Error('Cannot run the cached ArcticC CLI.');
-        const temp = path.join(current.directory, randomUUID() + '.tmp');
-        await fs.writeFile(temp, terminalScript(dotnet), { mode: 0o700, flag: 'wx' });
-        await fs.rename(temp, path.join(current.directory, launcher));
-        current.command = dotnet;
-        previous.dotnet = dotnet;
-        previous.fingerprint = await fingerprint(current.directory);
-        await saveRecord(root, previous);
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    if (!force) {
+        const fresh = await withRecordLock(root, async () => {
+            const record = await readRecord(root);
+            const age = Date.now() - record?.checkedAt;
+            if (age >= 0 && age < day) return cached(root, record);
+        });
+        if (fresh) return fresh;
     }
-    const age = Date.now() - previous?.checkedAt;
-    if (current && !force && age >= 0 && age < day) return current;
 
     try {
         const release = await source.latestRelease();
-        if (current && releases.compareVersions(current.version, release.version) >= 0) {
-            await saveRecord(root, { ...previous, checkedAt: Date.now() });
-            return current;
-        }
+        const installed = await withRecordLock(root, () => reuseInstalled(root, release.version));
+        if (installed) return installed;
         report('Downloading ArcticC ' + release.version);
         const bytes = await source.downloadPackage(release);
-        await fs.mkdir(root, { recursive: true, mode: 0o700 });
-        // Each window stages its own copy. Only a verified CLI is made active.
-        // Leave prior copies intact for servers and terminals that still use them.
+        // Never hold the lock during a download, unpack or process launch.
         const directory = await fs.mkdtemp(path.join(root, 'cli-'));
+        let published = false;
         try {
             await unpack(bytes, directory);
             const record = { version: release.version, folder: path.basename(directory), dotnet };
@@ -129,19 +129,48 @@ async function installCli({ root, dotnet, force = false, report = () => {},
                 throw new Error('The ArcticC CLI reported an unexpected version.');
             await fs.writeFile(path.join(directory, launcher), terminalScript(dotnet), { mode: 0o700, flag: 'wx' });
             record.fingerprint = await fingerprint(directory);
-            record.checkedAt = Date.now();
-            await saveRecord(root, record);
-            return cli;
-        } catch (error) {
-            if ((await fs.lstat(directory)).isDirectory() &&
+            return await withRecordLock(root, async () => {
+                const winner = await reuseInstalled(root, release.version);
+                if (winner) return winner;
+                await saveRecord(root, { ...record, checkedAt: Date.now() });
+                published = true;
+                return cli;
+            });
+        } finally {
+            // Only discard this window's unpublished staging area. A previously
+            // active CLI may still be in use by terminals in other windows.
+            if (!published && (await fs.lstat(directory)).isDirectory() &&
                 path.dirname(await fs.realpath(directory)) === await fs.realpath(root))
                 await fs.rm(directory, { recursive: true, force: true });
-            throw error;
         }
     } catch (error) {
+        const current = await withRecordLock(root, async () => cached(root, await readRecord(root)));
         if (!current) throw error;
         return { ...current, updateError: error.message };
     }
+}
+
+async function installCli(options) {
+    const { root, dotnet, execute = run } = options;
+    let cli = await selectCli(options);
+    // A runtime patch may have moved dotnet. Verify outside the lock and
+    // retry with the winning CLI if another window upgraded in the meantime.
+    while (cli.command !== dotnet) {
+        const version = await execute(dotnet, [...cli.args, '--version']);
+        if (version !== 'ArcticC ' + cli.version) throw new Error('Cannot run the cached ArcticC CLI.');
+        cli = await withRecordLock(root, async () => {
+            const record = await readRecord(root);
+            const current = await cached(root, record);
+            if (!current) throw new Error('The cached ArcticC CLI changed during verification.');
+            if (current.directory !== cli.directory || current.command === dotnet) return current;
+            const temp = path.join(current.directory, randomUUID() + '.tmp');
+            await fs.writeFile(temp, terminalScript(dotnet), { mode: 0o700, flag: 'wx' });
+            await fs.rename(temp, path.join(current.directory, launcher));
+            await saveRecord(root, { ...record, dotnet, fingerprint: await fingerprint(current.directory) });
+            return { ...current, command: dotnet };
+        });
+    }
+    return cli;
 }
 
 module.exports = { findRuntime, installCli };

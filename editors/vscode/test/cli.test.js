@@ -2,10 +2,13 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { findRuntime, installCli } = require('../cli');
+const { withRecordLock } = require('../record-lock');
 
 const windows = process.platform === 'win32';
 const host = windows ? 'dotnet.exe' : 'dotnet';
@@ -127,6 +130,120 @@ test('forced checks can upgrade immediately but never downgrade or redownload th
     assert.deepEqual(await install('1.0.9', { force: true }), next);
     assert.deepEqual(await install('1.0.10', { force: true }), next);
     assert.deepEqual(calls, ['latest', 'download', 'latest', 'download', 'latest', 'latest']);
+});
+
+test('recovers the record lock of an exited extension host', async t => {
+    const { root } = await fixture(t);
+    const child = spawnSync(process.execPath, ['-e', ''], { windowsHide: true });
+    assert.equal(child.status, 0);
+    assert.throws(() => process.kill(child.pid, 0), { code: 'ESRCH' });
+    const lock = path.join(root, 'current.lock');
+    await fs.mkdir(lock);
+    await fs.writeFile(path.join(lock, child.pid + '-' + randomUUID()), '');
+    const owners = await withRecordLock(root, () => fs.readdir(lock));
+    assert.equal(owners.length, 1);
+    assert.ok(owners[0].startsWith(process.pid + '-'));
+    assert.deepEqual(await fs.readdir(root), []);
+});
+
+test('releases the record lock after a failed write', async t => {
+    const { root } = await fixture(t);
+    await assert.rejects(withRecordLock(root, async () => { throw new Error('write failed'); }), /write failed/);
+    assert.deepEqual(await fs.readdir(root), []);
+    assert.equal(await withRecordLock(root, () => 'retried'), 'retried');
+});
+
+test('serializes concurrent record changes within one process', async t => {
+    const { root, state } = await fixture(t);
+    await fs.writeFile(state, '0');
+    const increment = () => withRecordLock(root, async () => {
+        const value = Number(await fs.readFile(state, 'utf8'));
+        await fs.writeFile(state, String(value + 1));
+    });
+    await Promise.all([increment(), increment()]);
+    assert.equal(await fs.readFile(state, 'utf8'), '2');
+});
+
+async function assertSameInstall(state, version, winner, other) {
+    const record = JSON.parse(await fs.readFile(state, 'utf8'));
+    assert.equal(record.version, version);
+    assert.equal(record.folder, path.basename(winner.directory));
+    assert.equal(winner.version, version);
+    assert.deepEqual(other, winner);
+}
+
+test('a slower staged CLI cannot replace a newer release installed during verification', async t => {
+    const { install, state, root } = await fixture(t);
+    let newer;
+    const slower = await install('1.0.9', {
+        async execute(_, [dll]) {
+            newer = await install('1.0.10');
+            return 'ArcticC ' + await fs.readFile(dll, 'utf8');
+        }
+    });
+    await assertSameInstall(state, '1.0.10', newer, slower);
+    assert.deepEqual((await fs.readdir(root)).sort(), [path.basename(newer.directory), 'current.json']);
+});
+
+test('a stale no-update response cannot restore the old record when refreshing the check time', async t => {
+    const { install, state } = await fixture(t);
+    const initial = await install('1.0.9');
+    let newer;
+    const source = {
+        async latestRelease() {
+            newer = await install('1.0.10', { force: true });
+            return { version: initial.version };
+        }
+    };
+    const slower = await install(initial.version, { force: true, source });
+    await assertSameInstall(state, '1.0.10', newer, slower);
+});
+
+test('a failed download uses the working copy installed meanwhile by another window', async t => {
+    const { install, state } = await fixture(t);
+    let newer;
+    const result = await install('1.0.9', {
+        async unpack() {
+            newer = await install('1.0.10');
+            throw new Error('incomplete package');
+        }
+    });
+    const { updateError, ...cli } = result;
+    assert.equal(updateError, 'incomplete package');
+    await assertSameInstall(state, '1.0.10', newer, cli);
+});
+
+test('a .NET path change verifies the winner again after an overlapping CLI upgrade', async t => {
+    const { install, state, root } = await fixture(t);
+    const initial = await install('1.0.9');
+    const dotnet = path.join(root, 'new-runtime', host);
+    const verified = [];
+    let newer;
+    const moved = await install('1.0.9', {
+        dotnet,
+        async execute(_, [dll]) {
+            verified.push(dll);
+            if (!newer) newer = await install('1.0.10', { force: true });
+            return 'ArcticC ' + await fs.readFile(dll, 'utf8');
+        }
+    });
+    assert.deepEqual(verified, [...initial.args, ...newer.args]);
+    await assertSameInstall(state, '1.0.10', { ...newer, command: dotnet }, moved);
+    assert.deepEqual(await install('1.0.10', { dotnet }), moved);
+});
+
+test('two windows verifying the same release concurrently keep only one installation', async t => {
+    const { install, state, root } = await fixture(t);
+    let release, count = 0;
+    const bothStaged = new Promise(resolve => { release = resolve; });
+    const execute = async (_, [dll]) => {
+        if (++count === 2) release();
+        await bothStaged;
+        return 'ArcticC ' + await fs.readFile(dll, 'utf8');
+    };
+    const [first, second] = await Promise.all([install('1.0.1', { execute }), install('1.0.1', { execute })]);
+    await assertSameInstall(state, '1.0.1', first, second);
+    assert.deepEqual((await fs.readdir(root)).sort(), [path.basename(first.directory), 'current.json']);
 });
 
 test('damaged cache is never used offline and is replaced on the next successful check', async t => {
