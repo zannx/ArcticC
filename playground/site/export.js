@@ -1,3 +1,5 @@
+import {programs} from './export-examples.js';
+
 const byId = id => document.getElementById(id);
 const sl = new URL(location.href).searchParams.get('lang') === 'sl';
 const tr = (en, si) => sl ? si : en;
@@ -10,17 +12,14 @@ export function setupExport(source) {
         byId('export').textContent = 'Izvozi program ↓';
         for (const el of dialog.querySelectorAll('[data-sl]')) el.textContent = el.dataset.sl;
     }
+    // Set both destinations before enabling the dialog, even on a slow connection.
+    for (const [name, program] of Object.entries(programs)) {
+        byId('try-' + name).href = './' + (sl ? '?lang=sl' : '') + '#code=' + encodeURIComponent(program);
+    }
     let job;
     byId('export').onclick = () => {
         dialog.showModal();
         status.textContent = '';
-        for (const name of ['site', 'wasm']) {
-            const example = byId('try-' + name);
-            if (!example.href) fetch(name + '.txt').then(async response => {
-                if (!response.ok) throw new Error();
-                example.href = './' + (sl ? '?lang=sl' : '') + '#code=' + encodeURIComponent(await response.text());
-            }).catch(() => { example.hidden = true; });
-        }
     };
     function finish(message = '') {
         job?.abort();

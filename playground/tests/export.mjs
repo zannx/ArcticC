@@ -44,6 +44,13 @@ export async function testExport(browser, url) {
             return result.path();
         }
         await open('print("needs a browser");');
+        // A click immediately after opening the dialog must already have a destination.
+        const tab = page.context().waitForEvent('page', {timeout:10000});
+        await page.click('#try-site');
+        const example = await tab;
+        await example.waitForLoadState('domcontentloaded');
+        assert.match(await example.inputValue('#source'), /std:page/);
+        await example.close();
         await page.click('#export-wasm');
         await status.filter({hasText:/function/i}).waitFor();
         assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
@@ -51,7 +58,9 @@ export async function testExport(browser, url) {
             const link = page.locator('#try-' + kind + '[href]');
             await link.waitFor();
             const code = decodeURIComponent((await link.getAttribute('href')).split('#code=')[1]);
-            assert.equal(code, await (await page.request.get(url + kind + '.txt')).text());
+            const file = kind === 'wasm' ? 'wasm/measure' : 'site/main';
+            const original = await readFile(new URL('../../Examples/sdk/' + file + '.arcticc', import.meta.url), 'utf8');
+            assert.equal(code, original.replace(/\r\n/g, '\n'));
             await open(code);
             if (kind === 'wasm') {
                 const {instance, module} = await WebAssembly.instantiate(await readFile(await download(kind)));

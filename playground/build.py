@@ -201,8 +201,10 @@ def build(stage):
     build_starter(result / "arcticc-starter.zip")
     build_challenges(result)
     build_cup(result)
-    for example in ("wasm/measure", "site/main"):
-        shutil.copyfile(regular(ROOT / f"Examples/sdk/{example}.arcticc"), result / (example.split("/")[0] + ".txt"))
+    examples = {key: regular(ROOT / f"Examples/sdk/{key}/{file}.arcticc").read_text(encoding="utf-8")
+                for key, file in (("wasm", "measure"), ("site", "main"))}
+    (result / "export-examples.js").write_text("export const programs = " + json.dumps(examples) + ";\n",
+                                              encoding="utf-8", newline="\n")
     portable_sdk(stage, result / "sdk.zip")
     (result / "ecosystem.json").write_text(json.dumps(read_snapshot(), ensure_ascii=False, indent=2) + "\n",
                                            encoding="utf-8", newline="\n")
