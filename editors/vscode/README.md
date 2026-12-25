@@ -14,8 +14,22 @@ izpiši($"Vsota je {seštej(3, 4)}.");
 ~~~
 
 `izpiši` works with CLI 1.0.1 and later. The older `izpisi` and English
-`print` also work. Save the example as `hello.arcticc`. After installation,
-open a **new integrated terminal** and run these commands.
+`print` also work.
+
+## Run a program
+
+Save the example as `hello.arcticc` and click **▶ Run File** at the top
+right of the editor. You can also choose **ArcticC: Run File** from the
+Command Palette. The integrated terminal shows `Vsota je 7.` and accepts
+keyboard input for interactive programs.
+
+Run File saves changes to the selected file before starting. Canceling a
+save cancels the run. Open a folder in VS Code to run with the program's
+directory as the working directory. When no folder is open, VS Code uses
+your home directory. The button is available in trusted windows.
+
+To run the same example manually, open a **new integrated terminal** in
+the program's directory.
 
 ~~~sh
 arcticc --version
@@ -39,7 +53,9 @@ Native compilation still needs a compatible GCC toolchain.
 
 - Set `arcticc.executable` to your own executable to skip managed installation.
 - Set `arcticc.cli.autoInstall` to `false` to use `arcticc` on PATH instead.
-- Set `arcticc.languageServer.enabled` to `false` for highlighting alone.
+- Set `arcticc.languageServer.enabled` to `false` to turn off background
+  diagnostics and completion. Clicking **Run File** can still install and run
+  the CLI according to your CLI settings.
 
 Reload the window after changing these settings. In Restricted Mode the
 extension provides highlighting without downloading or running the CLI.

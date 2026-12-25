@@ -7,10 +7,10 @@ errors to standard error. It checks source code without running the program.
 
 ## VS Code
 
-The [VS Code extension](../editors/vscode) version 1.2.0 includes the
+The [VS Code extension](../editors/vscode) includes the
 [standalone TextMate grammar](../editors/grammar) version 1.0.1. It recognizes English
 and Slovenian syntax in `.arcticc` files. Highlighting works in Restricted
-Mode and without a compiler. To use highlighting alone, set
+Mode and without a compiler. To turn off the background language server, set
 `arcticc.languageServer.enabled` to `false` in user settings.
 
 Install [ArcticC from the Marketplace](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
@@ -22,7 +22,14 @@ requires a separate CLI installation.
 code --install-extension arcticc.arcticc-language
 ~~~
 
-Version 1.2.0 installs the latest stable CLI when activated in a trusted window.
+Starting with version 1.3.0, click **▶ Run File** in the editor title or use
+**ArcticC: Run File** from the Command Palette in a trusted window. The
+extension saves the selected file and runs it with the configured CLI. The
+integrated terminal accepts input and shows output and errors. An explicit
+run can use the CLI even when the language server is off.
+
+Since version 1.2.0, the extension installs the latest stable CLI by default
+when activated in a trusted window.
 It checks GitHub again on activation after 24 hours. Run **ArcticC: Install or
 Update CLI** to check immediately. Open a new integrated terminal and check
 `arcticc --version`. The extension uses .NET 10 on PATH or requests it through

@@ -81,7 +81,7 @@ jobs:
           version=$(node -p "require('./editors/vscode/package.json').version")
           vsix="artifacts/ArcticC-$version/arcticc-language-$version.vsix"
           unzip -tq "$vsix"
-          for file in cli.js record-lock.js releases.js unpack.js extension.js; do
+          for file in cli.js record-lock.js releases.js unpack.js extension.js run.js; do
             unzip -p "$vsix" "extension/$file" | cmp "editors/vscode/$file" -
           done
           unzip -p "$vsix" extension/LICENSE.txt | cmp LICENSE -
