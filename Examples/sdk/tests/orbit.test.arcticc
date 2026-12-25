@@ -49,9 +49,19 @@ for (i = 0; i < 10; i = i + 1) {
     hit(run, "spark");
 }
 test.equal(run.state, "won");
+test.equal(len(run.particles.sprites), 5);
 test.equal(run.score, 10);
 hit(run, "rock");
 test.equal(run.fuel, 3);
+
+burst = flight.start();
+impact = hit(burst, "spark");
+test.equal(impact["sounds"][0][0], 540);
+test.equal(len(impact["particles"]), 5);
+later = flight.update(burst, false, false, 64);
+test.equal(len(later["sounds"]), 0);
+test.require(later["particles"][0][2] < impact["particles"][0][2], "Debris moves up before gravity pulls it down");
+test.equal(later["flame"], 0.74);
 
 lost = flight.start();
 for (i = 0; i < 3; i = i + 1) {

@@ -14,8 +14,9 @@ internal static class VisualEventSource
     internal static VisualEventEdit Prepare(string source, string sourcePath, string? currentHandler,
         IReadOnlySet<string> linkedHandlers, bool freestanding = false, bool systemAction = false, bool documentTabs = false,
         bool documentSave = false, bool documentOpen = false, bool processWindow = false,
-        (string Path, string Source)? entry = null)
+        (string Path, string Source)? entry = null, IReadOnlyList<string>? fieldNames = null)
     {
+        bool namedFields = !freestanding && fieldNames is { Count: > 0 };
         IReadOnlyList<Token> tokens = Lexer.Tokenize(source, sourcePath);
         IReadOnlyList<Statement> program = Parser.Parse(tokens);
         IEnumerable<Statement> expanded;
@@ -45,7 +46,8 @@ internal static class VisualEventSource
             if (existing is not null)
             {
                 int arity = existing.Parameters.Count;
-                bool compatible = systemAction ? arity == 0 : documentSave ? arity == 3 : arity == 1 || (documentTabs && arity == 3);
+                bool compatible = systemAction ? arity == 0 : documentSave ? arity == 3 :
+                    arity == 1 || (documentTabs && arity == 3) || (namedFields && arity == 2);
                 if (!compatible)
                 {
                     string message = (systemAction, documentSave, documentTabs) switch
@@ -53,6 +55,7 @@ internal static class VisualEventSource
                         (true, _, _) => $"Sistemski dogodek '{name}' mora biti brez parametrov.",
                         (_, true, _) => $"Shranjevanje dokumenta '{name}' potrebuje tri parametre (vnos, pot, zavihek).",
                         (_, _, true) => $"Dogodek '{name}' potrebuje vnos ali tri parametre (vnos, pot, zavihek).",
+                        _ when namedFields => $"Dogodek '{name}' potrebuje vnos ali dva parametra (vnos, polja).",
                         _ => $"Dogodek '{name}' mora imeti en parameter.",
                     };
                     throw new LanguageException(existing.Span, message);
@@ -87,9 +90,11 @@ internal static class VisualEventSource
             (_, true, _, _) => slovenian ? "neres" : "false",
             (_, _, true, _) => slovenian ? "nič" : "null",
             (_, _, _, true) => "input",
+            _ when namedFields => $"input + \" \" + fields[\"{fieldNames![0]}\"]",
             _ => "\"Klik: \" + input",
         };
-        string parameters = systemAction ? string.Empty : documentTabs || documentSave || documentOpen ? "input, path, tab" : "input";
+        string parameters = systemAction ? string.Empty : documentTabs || documentSave || documentOpen ? "input, path, tab" :
+            namedFields ? "input, fields" : "input";
         string generated = source + separator + string.Join(newline,
             $"func {name}({parameters}) {{", $"    {returnKeyword} {returnValue};", "}", string.Empty);
 

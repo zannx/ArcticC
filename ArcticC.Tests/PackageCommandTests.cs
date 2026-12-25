@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace ArcticC.Tests;
 
-public sealed class PackageCommandTests : IDisposable
+public sealed partial class PackageCommandTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("arcticc-packages-");
 

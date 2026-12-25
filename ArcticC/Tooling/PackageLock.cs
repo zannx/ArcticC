@@ -31,7 +31,7 @@ internal sealed record PackageLock(string Format, Dictionary<string, string> Roo
     }
 
     internal static byte[] Restore(string root, IReadOnlyDictionary<string, string> roots,
-        PackageRegistry registry, byte[]? original, bool locked, bool remove)
+        PackageRegistry registry, byte[]? original, bool locked, bool remove, bool dryRun = false)
     {
         var previous = original == null ? null : Load(original);
         if (locked && previous == null)
@@ -54,8 +54,9 @@ internal sealed record PackageLock(string Format, Dictionary<string, string> Roo
 
         // Resolve and validate the entire graph, including all existing files,
         // before installing anything. Never overwrite edited source in the cache.
-        foreach (var (path, contents) in pending)
-            Save(path, contents);
+        if (!dryRun)
+            foreach (var (path, contents) in pending)
+                Save(path, contents);
         return unchanged ? original! : updated;
 
         void Visit(PackageId id)

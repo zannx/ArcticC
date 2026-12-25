@@ -1,0 +1,47 @@
+° Convert temperature readings, not temperature differences. °
+export func toCelsius(fahrenheit: number): number {
+    delta = fahrenheit - 32;
+    return delta * 5 / 9;
+}
+export func toFahrenheit(celsius: number): number {
+    return celsius * 9 / 5 + 32;
+}
+export func toKelvin(celsius: number): number {
+    return celsius + 273.15;
+}
+export func toKmh(metersPerSecond: number): number {
+    return metersPerSecond * 3.6;
+}
+export func toMps(kilometersPerHour: number): number {
+    return kilometersPerHour / 3.6;
+}
+° Linear two-point calibration. Extrapolate beyond the measured range. °
+export func calibrate(raw: number, rawA: number, valueA: number, rawB: number, valueB: number) {
+    if (rawA == rawB) {
+        return null;
+    }
+    return valueA + (raw - rawA) * (valueB - valueA) / (rawB - rawA);
+}
+° The full-scale code for a 10-bit converter is 1023. Reject clipped inputs. °
+export func adcVoltage(code: number, fullScale: number, referenceVolts: number) {
+    if (fullScale < 1 or floor(fullScale) != fullScale or referenceVolts <= 0) {
+        return null;
+    }
+    if (code < 0 or code > fullScale or floor(code) != code) {
+        return null;
+    }
+    return code * referenceVolts / fullScale;
+}
+° Pressure and rainfall for weather stations. °
+export func toHpa(pascals: number): number {
+    return pascals / 100;
+}
+export func toPa(hectopascals: number): number {
+    return hectopascals * 100;
+}
+export func toMillimeters(inches: number): number {
+    return inches * 25.4;
+}
+export func toInches(millimeters: number): number {
+    return millimeters / 25.4;
+}

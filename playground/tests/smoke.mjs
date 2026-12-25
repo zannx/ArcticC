@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { testExport } from './export.mjs';
+import { testCup } from './cup.mjs';
 import { testPeople } from './people.mjs';
 import { testCatalog } from './catalog.mjs';
 import { testFrostRelay } from './frost-relay.mjs';
@@ -162,6 +164,8 @@ try {
     await testPublish(page, url);
     await testCatalog(page, url);
     await testFrostRelay(browser, url);
+    await testCup(browser, url);
+    await testExport(browser, url);
     await testPeople(page, url);
     await testEcosystem(page, url);
     await testCourse(page, url);

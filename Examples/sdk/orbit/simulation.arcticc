@@ -7,6 +7,8 @@ type Flight {
     score;
     seed;
     state;
+    particles;
+    elapsed;
 }
 
 ° Repeatable patterns make a route possible to practise and replay. °
@@ -20,7 +22,7 @@ func scatter(run, item) {
 export func start() {
     local world = game.scene(640, 380);
     local ship = game.spawn(world, "ship", 296, 318, 48, 23);
-    local run = Flight(world, ship, 3, 0, 29, "flying");
+    local run = Flight(world, ship, 3, 0, 29, "flying", game.scene(640, 380), 0);
     for (local i = 0; i < 9; i = i + 1) {
         local kind = "spark";
         if (i % 3 == 2) { kind = "rock"; }
@@ -35,18 +37,33 @@ export func start() {
 }
 
 export func update(run, left, right, elapsedMs) {
+    local sounds = list();
     local frames = game.ticks(run.world, elapsedMs);
     for (local step = 0; step < frames and run.state == "flying"; step = step + 1) {
+        run.elapsed = run.elapsed + 16;
+        for (piece : run.particles.sprites) { game.accelerate(piece, 0, 900, 0.016); }
+        game.advance(run.particles, 0.016);
+        for (piece : run.particles.sprites) { game.bounce(run.particles, piece, 0.5); }
+        if (len(run.particles.sprites) > 0 and run.elapsed >= 640) {
+            run.particles = game.scene(640, 380);
+        }
         run.ship.vx = 435 * game.axis(left, right);
         game.advance(run.world, 0.016);
         game.contain(run.world, run.ship);
         for (item : run.world.sprites) {
             if (item.kind == "ship") { continue; }
             if (game.overlaps(run.ship, item)) {
+                run.elapsed = 0;
+                run.particles = game.scene(640, 380);
+                for (local i = -2; i <= 2; i = i + 1) {
+                    game.spawn(run.particles, item.kind, run.ship.x + 22, run.ship.y, 4, 4, i * 58, -165 + i * i * 23);
+                }
                 if (item.kind == "spark") {
+                    push(sounds, game.effect(540, 1160, 115));
                     run.score = run.score + 1;
                     if (run.score == 10) { run.state = "won"; }
                 } else {
+                    push(sounds, game.effect(174, 42, 220, 0.09));
                     run.fuel = run.fuel - 1;
                     if (run.fuel == 0) { run.state = "lost"; }
                 }
@@ -58,6 +75,9 @@ export func update(run, left, right, elapsedMs) {
         }
     }
     local frame = game.snapshot(run.world);
+    frame["sounds"] = sounds;
+    frame["particles"] = game.snapshot(run.particles)["sprites"];
+    frame["flame"] = game.frameAt([1, 0.74, 0.92, 0.8], run.elapsed, 64);
     frame["fuel"] = run.fuel;
     frame["score"] = run.score;
     frame["state"] = run.state;

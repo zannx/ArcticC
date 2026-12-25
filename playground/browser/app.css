@@ -1,0 +1,84 @@
+:root {
+    font: 16px/1.5 system-ui, sans-serif;
+    color: #142f31;
+    background: #eff9f6;
+    --green: #086c5d;
+    --muted: #506c6b;
+    --line: #d7e7e2;
+    --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+    --pad: clamp(18px, 3vw, 32px);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0 auto; width: min(91%, 1080px); padding-bottom: 30px }
+h1, h2, p, pre { margin: 0 }
+header, footer, .brand, .bar, a, button { display: flex; align-items: center }
+header { min-height: 84px; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line) }
+.brand { gap: 9px; font-size: 23px; font-weight: 720; letter-spacing: -.05em }
+.brand span { color: var(--muted); font: 13px var(--mono); letter-spacing: 0; align-self: baseline }
+a, summary, button { cursor: pointer; color: var(--green); font: 600 14px/1.5 system-ui, sans-serif }
+a { text-decoration: none; gap: 7px; padding: 8px 0 }
+a:hover, summary:hover { text-decoration: underline; text-underline-offset: 4px }
+a svg, button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+:focus-visible { outline: 3px solid #269981; outline-offset: 3px }
+.title { position: relative; isolation: isolate; overflow: hidden; padding: 46px 0 42px; border-bottom-right-radius: 20px }
+.landscape { position: absolute; z-index: -1; right: 0; bottom: 0; width: min(62%, 630px); height: auto }
+h1 { font-size: clamp(35px, 5vw, 56px); letter-spacing: -.055em; font-weight: 660; line-height: 1.18 }
+h1 span { color: #248472 }
+.title p { margin-top: 6px; color: var(--muted) }
+.workspace {
+    display: grid; grid-template-columns: minmax(265px, 34%) minmax(0, 1fr);
+    background: white; border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: 0 16px 48px -12px #164c4220;
+}
+.console, .response { padding: var(--pad); min-width: 0 }
+.console { display: flex; flex-direction: column; border-right: 1px solid var(--line) }
+.bar, label { min-height: 32px; margin-bottom: 16px }
+.bar { gap: 14px; flex-wrap: wrap }
+h2, label { font-weight: 650; font-size: 18px; line-height: 32px; letter-spacing: -.025em }
+#status { margin-left: auto; font-size: 13px; font-weight: 520; color: var(--muted); display: inline-flex; align-items: center; gap: 7px }
+#status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #30ad8a }
+#status[data-state=busy]::before { background: #da9828 }
+#status[data-state=error]::before { background: #ca5448 }
+textarea, pre { font: 15px/1.6 var(--mono); color: inherit; tab-size: 4 }
+textarea {
+    width: 100%; padding: 15px; flex: 1 1 auto; min-height: 205px; resize: vertical; border-radius: 10px;
+    background: #f7fbfa; border: 1px solid #cedfdc;
+}
+textarea::placeholder, #empty { color: #607875 }
+#empty { font-size: 15px }
+button { justify-content: center; gap: 9px; border: 0; border-radius: 10px }
+.console button { margin-top: 18px; min-height: 47px; font-size: 16px; background: var(--green); color: white; width: 100% }
+#run:enabled:hover { background: #035348 }
+button:disabled { opacity: .6; cursor: wait }
+#stop { background: #a0392d }
+#stop:hover { background: #802c22 }
+#toggle { background: #e5f5f0; min-height: 32px; padding: 4px 12px }
+#toggle:hover { background: #cef0e5 }
+pre { overflow: auto; max-height: 58vh; white-space: pre-wrap; overflow-wrap: anywhere }
+#error { color: #99372c; margin-bottom: 14px }
+#preview { width: 100%; height: clamp(345px, 58vh, 650px); border: 1px solid var(--line); border-radius: 10px; display: block }
+details { margin-top: 15px; border-bottom: 1px solid var(--line) }
+summary { padding: 14px 0 }
+#source { background: white; border: 1px solid var(--line); border-radius: 12px; padding: var(--pad); margin-bottom: 22px }
+footer { gap: 22px; padding: 10px 0 }
+footer a { color: var(--muted); font-weight: 500; font-size: 13px }
+@media (max-width: 720px) {
+    header { min-height: 68px }
+    .title { padding: 28px 0; border-bottom-right-radius: 10px }
+    .title p { font-size: 14px }
+    .workspace { grid-template-columns: minmax(0, 1fr); border-radius: 15px }
+    .console { border-right: 0; border-bottom: 1px solid var(--line) }
+    textarea { min-height: 88px; height: 100px; font-size: 16px; padding: 10px 13px }
+    .bar, label { margin-bottom: 10px }
+    .console button { margin-top: 12px }
+    .response { min-height: 185px }
+}
+@media (max-width: 525px) {
+    .brand { font-size: 20px; gap: 6px }
+    .brand svg { width: 30px }
+    .brand span { display: none }
+    #download-source { font-size: 13px }
+    .title { padding-bottom: 55px }
+    .landscape { width: min(72%, 265px) }
+}

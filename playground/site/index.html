@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="learn.css">
   <link rel="stylesheet" href="publish.css">
+  <link rel="stylesheet" href="export.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -40,6 +41,8 @@
       <div class="playground-intro">
         <p>Write and run ArcticC in your browser.</p>
         <a id="play-frost-relay" href="frost-relay.html">Play Frost Relay</a>
+        <a id="relay-cup" href="cup.html">Relay Cup</a>
+        <button id="export" aria-haspopup="dialog">Export app ↓</button>
       </div>
     </div>
     <section id="course" hidden aria-labelledby="lesson-title">
@@ -87,7 +90,7 @@
             <textarea wrap="off" autocapitalize="off" spellcheck="false" autocomplete="off" autocorrect="off" maxlength="32768" id="source" aria-label="ArcticC code"></textarea>
           </div>
         </div>
-        <div class="base"><span id="cursor"></span><span>ArcticC 1.4</span></div>
+        <div class="base"><span id="cursor"></span><span>ArcticC 1.5</span></div>
       </section>
       <section class="pane console" aria-label="Console">
         <div class="bar">
@@ -96,7 +99,7 @@
           <button id="copy-output" aria-label="Copy output" title="Copy output"><svg><use href="#copy"/></svg></button>
           <button id="clear" title="Clear output" aria-label="Clear output"><svg viewBox="0 0 24 24"><path d="M3 6h18m-12 0V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7"/></svg></button>
         </div>
-        <div id="result"><pre id="output"></pre><button id="error" hidden></button></div>
+        <div id="result"><button id="preview-page" hidden>Preview page ↗</button><pre id="output"></pre><button id="error" hidden></button></div>
         <textarea id="input" hidden spellcheck="false" aria-label="Standard input" maxlength="32768" placeholder="One line for each readLine() call"></textarea>
         <div class="base"><span id="status" role="status">Loading runtime…</span><span id="time"></span></div>
       </section>
@@ -128,5 +131,27 @@
   </dialog>
   <dialog id="copy-link"><form method="dialog"><button aria-label="Close">×</button></form><h2>Copy manually</h2><textarea readonly aria-label="Text to copy"></textarea></dialog>
   <div id="toast" role="status" hidden></div>
+  <dialog id="page-dialog" aria-labelledby="page-heading">
+    <form method="dialog"><button aria-label="Close / Zapri">×</button></form>
+    <h2 id="page-heading">Website preview</h2>
+    <iframe id="site-preview" title="ArcticC HTML" sandbox="" referrerpolicy="no-referrer"></iframe>
+  </dialog>
+  <dialog id="export-dialog" aria-labelledby="export-heading">
+    <form method="dialog"><button aria-label="Close / Zapri">×</button></form>
+    <h2 id="export-heading" data-sl="Izvozi program">Export app</h2>
+    <p data-sl="Izvozi kodo iz urejevalnika. Vnos ostane zaseben.">Export the current editor contents. Your input stays private.</p>
+    <section>
+      <button id="export-zip" data-sl="Prenesi aplikacijo ZIP">Download app · ZIP</button>
+      <p data-sl="Program z vnosom, izpisom ali stranjo HTML. Razširi ZIP in ga odpri na statičnem spletnem strežniku.">A single script with input, output or an HTML page. Unzip and serve on a static web host.</p>
+      <a id="try-site" target="_blank" rel="noopener" data-sl="Odpri primer strani ↗">Open website example ↗</a>
+    </section>
+    <section>
+      <button id="export-wasm" data-sl="Prenesi modul WASM">Download module · WASM</button>
+      <p data-sl="Številske funkcije z oznako export func. Brez uvozov in izpisovanja.">For numeric functions declared with export func. No imports or printing.</p>
+      <a id="try-wasm" target="_blank" rel="noopener" data-sl="Odpri primer funkcij ↗">Open numeric example ↗</a>
+    </section>
+    <p role="status" id="export-status"></p>
+    <a href="docs-web-export.html" data-sl="Kako uporabim izvoz?">How to use these files</a>
+  </dialog>
 </body>
 </html>

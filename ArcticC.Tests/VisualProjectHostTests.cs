@@ -8,6 +8,101 @@ namespace ArcticC.Tests;
 
 public sealed class VisualProjectHostTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostedNamedFieldsKeepValuesSeparateAndRejectUnexpectedKeys(bool inspect)
+    {
+        string root = Directory.CreateTempSubdirectory("arcticc-form-").FullName;
+        using var output = new ReadyOutput();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        Task? host = null;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, ProjectManifest.ManifestFileName), """{"dependencies":{}}""");
+            File.WriteAllText(Path.Combine(root, ProjectWorkspace.LayoutFileName), """
+                <Window>
+                  <TextBox Name="input" Label="Name" />
+                  <StackPanel>
+                    <TextBox Field="city" Label="City" />
+                    <TextBox Field="notes" Label="Notes" Multiline="true" />
+                    <TextBox Field="token" Label="Ticket" />
+                  </StackPanel>
+                  <Button Text="Show" Click="Show" />
+                  <Button Text="Legacy" Click="Legacy" />
+                  <Button Text="Replace" Click="Change" ResultTarget="Input" />
+                  <Button Text="Fail" Click="Fail" />
+                </Window>
+                """);
+            File.WriteAllText(Path.Combine(root, ProjectWorkspace.MainFileName), """
+                func Show(input, fields) {
+                    local summary = input + "|" + fields["city"] + "|" + fields["token"] + "|" + fields["notes"];
+                    fields["city"] = "handler copy";
+                    return summary;
+                }
+                func Legacy(input) { return "Legacy " + input; }
+                func Change(input, fields) { return fields["city"]; }
+                func Fail(input, fields) { return 12; }
+                """);
+            host = VisualProjectHost.RunAsync(root, "127.0.0.1", 0, output, stop.Token);
+            if (await Task.WhenAny(output.Address.Task, host).WaitAsync(stop.Token) == host)
+                await host;
+            using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false })
+                { BaseAddress = new Uri(await output.Address.Task.WaitAsync(stop.Token)) };
+            string home = inspect ? VisualLayoutInspector.PagePath : "/";
+            string route = inspect ? VisualLayoutInspector.EventPath : "/event";
+            string page = await client.GetStringAsync(home, stop.Token);
+            string token = Regex.Match(page, "name=\"token\" value=\"([A-F0-9]+)\"").Groups[1].Value;
+            Assert.NotEmpty(token);
+            Assert.Contains("name=\"field.token\"", page);
+            const string notes = "<b>Čaj</b>\n&";
+            async Task<string> Post(string name, HttpStatusCode expected, string? extra = null)
+            {
+                var pairs = new List<KeyValuePair<string, string>>
+                {
+                    new("token", token), new(name == "Change" ? "inputHandler" : "handler", name),
+                    new("input", "Eva"), new("field.city", "Bled"), new("field.notes", notes)
+                };
+                if (extra != null) pairs.Add(new(extra, "extra"));
+                using var form = new FormUrlEncodedContent(pairs);
+                using var response = await client.PostAsync(route, form, stop.Token);
+                Assert.Equal(expected, response.StatusCode);
+                return await response.Content.ReadAsStringAsync(stop.Token);
+            }
+
+            string shown = await Post("Show", HttpStatusCode.OK, "field.token");
+            Assert.Contains("Eva|Bled|extra|" + notes, WebUtility.HtmlDecode(shown));
+            Assert.DoesNotContain("<b>", shown);
+            Assert.Contains("name=\"field.city\" value=\"Bled\"", shown);
+            Assert.Contains("Eva|Bled||", await Post("Show", HttpStatusCode.OK));
+            Assert.Contains("Legacy Eva", await Post("Legacy", HttpStatusCode.OK));
+            string changed = await Post("Change", HttpStatusCode.OK);
+            Assert.Contains("name=\"input\" value=\"Bled\"", changed);
+            Assert.Contains(HtmlEncoder.Default.Encode(notes), changed);
+            Assert.Contains("name=\"field.city\" value=\"Bled\"", await Post("Fail", HttpStatusCode.InternalServerError));
+            await Post("Show", HttpStatusCode.BadRequest, "field.city");
+            await Post("Show", HttpStatusCode.BadRequest, "field.unknown");
+            Assert.DoesNotContain("Bled", await client.GetStringAsync(home, stop.Token));
+            if (inspect)
+            {
+                string path = Path.Combine(root, ProjectWorkspace.LayoutFileName);
+                File.WriteAllText(path, File.ReadAllText(path).Replace("Field=\"notes\"", "Field=\"comment\""));
+                // A second tab submits the old form after the first has refreshed the layout.
+                Assert.Contains("name=\"field.comment\"", await Post("Show", HttpStatusCode.Conflict));
+                string conflict = await Post("Show", HttpStatusCode.Conflict);
+                Assert.Contains("name=\"field.city\" value=\"Bled\"", conflict);
+                Assert.DoesNotContain(HtmlEncoder.Default.Encode(notes), conflict);
+            }
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { if (host is not null) await host; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            finally { Directory.Delete(root, recursive: true); }
+        }
+    }
+
     [Fact]
     public void InspectorIsAvailableOnlyForLoopbackHostedProjects()
     {

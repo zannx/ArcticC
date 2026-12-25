@@ -24,6 +24,11 @@ internal static class ModuleLoader
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
 
+    internal static bool BrowserImport(string path) => path is
+        "std:math" or "std:collections" or "std:io" or "std:test" or "std:string" or
+        "std:regex-engine" or "std:regex-pattern" or "std:json" or "std:csv" or "std:diff" or
+        "std:game" or "std:ui" or "std:page" or "std:board";
+
     internal static IReadOnlyList<Statement> Expand(
         IReadOnlyList<Statement> program,
         string? entryPath,
@@ -223,10 +228,7 @@ internal static class ModuleLoader
         private ModuleContext ResolveImport(ImportStatement import, ModuleContext importer)
         {
             string requested = import.Path;
-            if (OperatingSystem.IsBrowser() && requested is not
-                ("std:math" or "std:collections" or "std:io" or "std:test" or "std:string" or
-                 "std:regex-engine" or "std:regex-pattern" or "std:json" or "std:csv" or "std:diff" or
-                 "std:game" or "std:ui" or "std:board"))
+            if (OperatingSystem.IsBrowser() && !BrowserImport(requested))
                 throw new LanguageException(import.Span, $"Import '{requested}' is unavailable in the browser playground.");
             if (string.IsNullOrWhiteSpace(requested))
                 throw new LanguageException(import.Span, "Import path cannot be empty.");

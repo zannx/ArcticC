@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eff9f6">
+  <title>main.arcticc · ArcticC</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 42 36" width="38" height="34" aria-hidden="true">
+        <path fill="#07695e" d="M1 32 17 4l5 9-11 19z"/>
+        <path fill="#0ba28a" d="m14 32 14-25 13 25H31l-4-8-4 8z"/>
+        <path fill="#b7f4df" d="M10 16 17 4l5 9-5-2-2 5-2-3z"/>
+      </svg>
+      ArcticC <span>1.5.0</span>
+    </div>
+    <a id="download-source" href="./main.arcticc" download="main.arcticc">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Download code
+    </a>
+  </header>
+  <main>
+    <section class="title">
+      <svg class="landscape" viewBox="0 0 630 184" aria-hidden="true" preserveAspectRatio="xMaxYMax slice">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#d0eee9" stop-opacity="0"/><stop offset="1" stop-color="#cbefea"/>
+          </linearGradient>
+          <linearGradient id="mist">
+            <stop stop-color="#eff9f6"/><stop offset=".45" stop-color="#eff9f6" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#sky)" d="M0 0h630v184H0z"/>
+        <circle cx="453" cy="85" r="44" fill="#ffefc6"/>
+        <path fill="#c6e8df" d="m0 155 139-37 63 13 89-58 24 19 24-9 68 51 84-37 139 59v28H0z"/>
+        <path fill="#83cbbf" d="m60 184 169-45 54 7 110-89 66 64 28-14 54 34 89-30v73z"/>
+        <path fill="#f3fffb" d="m316 119 77-62 43 42-39-21-19 34 1-27z"/>
+        <path fill="#55af9e" d="m392 58 67 63 28-14 54 34-56 5-112-31 19-37 25 6z"/>
+        <path fill="#4a9f94" d="m217 184 58-26 52-14 51 4 41-15 76 12 60-33 75 13v59z"/>
+        <path fill="#227c72" d="M630 132q-70 3-139 26t-147 26h286z"/>
+        <path fill="#e1fff6" d="M234 184q38-19 108-21t93-10q-12 9-65 14t-59 17z"/>
+        <path fill="url(#mist)" d="M0 0h630v184H0z"/>
+        <path fill="none" stroke="#487e77" stroke-linecap="round" stroke-width="2"
+              d="M292 37q6-1 10 4 2-6 10-7m11 15q4-1 7 3 2-5 7-5"/>
+      </svg>
+      <h1>main<span>.arcticc</span></h1>
+      <p>Runs locally in your browser</p>
+    </section>
+    <div class="workspace">
+      <section class="console">
+        <label for="input">Input</label>
+        <textarea id="input" placeholder="One value per line" spellcheck="false" autocapitalize="off"
+                  autocomplete="off" maxlength="32768" rows="6"></textarea>
+        <button id="run" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4v16l13-8z"/></svg> Run
+        </button>
+        <button id="stop" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></svg> Stop
+        </button>
+      </section>
+      <section class="response" aria-labelledby="out-label">
+        <div class="bar">
+          <h2 id="out-label">Output</h2>
+          <button id="toggle" type="button" hidden>Text</button>
+          <span id="status" role="status">Loading…</span>
+        </div>
+        <pre id="error" role="alert" hidden></pre>
+        <p id="empty">Run the program to see its output.</p>
+        <pre id="output" tabindex="0"></pre>
+        <iframe id="preview" title="Static page preview" sandbox="" referrerpolicy="no-referrer" hidden></iframe>
+      </section>
+    </div>
+    <details>
+      <summary>View source</summary>
+      <pre id="source" tabindex="0"></pre>
+    </details>
+    <noscript>Enable JavaScript to run this program.</noscript>
+  </main>
+  <footer>
+    <a id="download-runtime" href="./source.zip" download>Runtime source</a>
+    <a href="./LICENSE" download>License</a>
+  </footer>
+</body>
+</html>

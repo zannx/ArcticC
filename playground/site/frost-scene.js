@@ -81,7 +81,7 @@ function landscape(width, height) {
     return sky;
 }
 
-function sprite(c, kind, x, y, w, h, clock) {
+function sprite(c, kind, x, y, w, h, clock, flame) {
     c.save();
     c.translate(x+w/2, y+h/2);
     c.scale(w/2,h/2);
@@ -89,7 +89,7 @@ function sprite(c, kind, x, y, w, h, clock) {
     if (kind === 'ship') {
         c.shadowColor = '#30dffd';
         c.shadowBlur = 18;
-        polygon('#19b6ec',[-.19,.55,0,2.4+.3*Math.sin(clock/45),.19,.55]);
+        polygon('#19b6ec',[-.19,.55,0,2.6*flame,.19,.55]);
         polygon('#b5fff8',[-.1,.55,0,1.63,.1,.55]);
         c.shadowBlur = 0;
         polygon('#3485b5',[-1,.81,0,-1,1,.81,0,.49]);
@@ -138,8 +138,12 @@ export function createScene(canvas) {
                     y = py + (y-py)*mix;
                 }
             }
-            sprite(c,kind,x,y,w,h,clock);
+            sprite(c,kind,x,y,w,h,clock,frame?.flame ?? .94+.06*Math.sin(clock/45));
         });
+        for (const [kind,x,y,w,h] of frame?.particles ?? []) {
+            c.fillStyle = kind === 'rock' ? '#ffaa68' : '#67ffdb';
+            c.fillRect(x,y,w,h);
+        }
         if (!effect) return;
         const t = (clock-effect.time)/360;
         if (t < 0 || t >= 1) return;

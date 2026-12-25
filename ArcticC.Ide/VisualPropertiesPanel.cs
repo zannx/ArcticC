@@ -74,6 +74,7 @@ internal sealed partial class VisualPropertiesPanel : UserControl
         Controls.Add(layout);
 
         AddRow(fields, CreateField(VisualWidgetProperty.Text, "Besedilo"));
+        AddRow(fields, CreateField(VisualWidgetProperty.Field, "Ime polja v kodi"));
         AddRow(fields, CreateField(VisualWidgetProperty.Placeholder, "Namig v polju"));
         AddRow(fields, CreateField(VisualWidgetProperty.TabLabels, "Imena zavihkov"));
         AddRow(fields, CreateField(VisualWidgetProperty.SaveDocument, "Funkcija za shranjevanje dokumenta"));
@@ -243,6 +244,7 @@ internal sealed partial class VisualPropertiesPanel : UserControl
                     VisualWidgetKind.InstalledApps => "Nameščene aplikacije",
                     VisualWidgetKind.FileExplorer => "Raziskovalec datotek",
                     VisualWidgetKind.TextBox when node.DocumentPath => "Pot dokumenta",
+                    VisualWidgetKind.TextBox when node.Field is not null => "Poimenovano polje",
                     _ => node?.Kind.ToString() ?? "Klikni gradnik na predogledu.",
                 },
             };
@@ -804,6 +806,7 @@ internal sealed partial class VisualPropertiesPanel : UserControl
         VisualWidgetProperty.Text => node.Kind is not (VisualWidgetKind.StackPanel or VisualWidgetKind.ConstraintLayout or
             VisualWidgetKind.Clock or VisualWidgetKind.Calendar or VisualWidgetKind.TabStrip),
         VisualWidgetProperty.Placeholder => node.Kind == VisualWidgetKind.TextBox,
+        VisualWidgetProperty.Field => node.Field is not null,
         VisualWidgetProperty.TabLabels or VisualWidgetProperty.SaveDocument => node.Kind == VisualWidgetKind.TabStrip,
         VisualWidgetProperty.CornerRadius => VisualMarkup.SupportsCornerRadius(node.Kind),
         VisualWidgetProperty.InputForeground => node.Kind == VisualWidgetKind.TextBox,
@@ -835,6 +838,7 @@ internal sealed partial class VisualPropertiesPanel : UserControl
     {
         VisualWidgetProperty.Text => node.Text,
         VisualWidgetProperty.Placeholder => node.Placeholder,
+        VisualWidgetProperty.Field => node.Field,
         VisualWidgetProperty.TabLabels => string.Join('|', node.TabLabels),
         VisualWidgetProperty.SaveDocument => node.SaveDocument,
         VisualWidgetProperty.Width => node.Width?.ToString(CultureInfo.InvariantCulture),
@@ -914,6 +918,16 @@ internal sealed partial class VisualPropertiesPanel : UserControl
         }
 
         string normalized = input.Trim();
+        if (property == VisualWidgetProperty.Field)
+        {
+            if (!VisualMarkup.IsIdentifier(normalized) || normalized == "input")
+            {
+                message = "Vnesi veljavno ime polja. Ime input pripada glavnemu vnosu.";
+                return false;
+            }
+            value = normalized;
+            return true;
+        }
         if (normalized.Length == 0)
         {
             value = null;

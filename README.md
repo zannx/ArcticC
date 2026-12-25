@@ -15,6 +15,15 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
+## ArcticC 1.5.0 development preview
+
+[Try the seven additions locally](docs/release-1.5.md). Build a [website or a
+WebAssembly module](docs/web-export.md), save measurements in [SQLite](docs/sqlite.md),
+design [multi-field forms](docs/designer.md), or add animation, collisions and sound
+to a [2D game](docs/sdk.md). Preview [library upgrades](docs/packages.md) and
+practice [Relay Cup](docs/relay-cup.md) in a [local Playground](playground/README.md).
+The public site and the download links below refer to the previous release.
+
 ## New in ArcticC 1.4.0
 
 Follow the [1.4 walkthrough](docs/release-1.4.md) to

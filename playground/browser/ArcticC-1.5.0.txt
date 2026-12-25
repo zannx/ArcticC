@@ -1,0 +1,16 @@
+ArcticC 1.5.0 browser kit
+
+Extract the entire archive and serve this directory as a static website.
+For a local preview, run this command from the extracted directory.
+
+    python -m http.server 8000 --bind 127.0.0.1
+
+Open http://127.0.0.1:8000/ and choose Run. The program runs locally in a
+WebAssembly worker. Stop ends the worker. Execution is limited to 4 seconds.
+The source and input may each contain up to 32,768 UTF-16 code units.
+
+The page preview displays static output from std:page. Scripts, external
+resources, navigation and forms are disabled. Use Text for the original HTML.
+
+main.arcticc is the exported program. See source.zip for the runtime source
+and LICENSE for licensing information.

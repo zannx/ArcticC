@@ -274,7 +274,10 @@ internal static class VisualHttp
             await stream.WriteAsync(response.Body, token).ConfigureAwait(false);
     }
 
-    internal static Dictionary<string, string> ReadForm(Request request, params string[] fieldNames)
+    internal static Dictionary<string, string> ReadForm(Request request, params string[] fieldNames) =>
+        ReadForm(request, name => fieldNames.Contains(name, StringComparer.Ordinal));
+
+    internal static Dictionary<string, string> ReadForm(Request request, Func<string, bool> allowField)
     {
         if (!string.Equals(request.ContentType?.Split(';', 2)[0].Trim(), "application/x-www-form-urlencoded",
                 StringComparison.OrdinalIgnoreCase))
@@ -297,7 +300,7 @@ internal static class VisualHttp
             if (separator <= 0)
                 throw BadRequest("Invalid event form.");
             string name = WebUtility.UrlDecode(field[..separator]);
-            if (!fieldNames.Contains(name, StringComparer.Ordinal) ||
+            if (!allowField(name) ||
                 !fields.TryAdd(name, WebUtility.UrlDecode(field[(separator + 1)..])))
                 throw BadRequest("Invalid or repeated event field.");
         }

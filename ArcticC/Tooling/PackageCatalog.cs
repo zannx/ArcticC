@@ -43,9 +43,20 @@ internal sealed record PackageCatalogEntry(
             throw new InvalidDataException("Use a full 40-character Git commit SHA for --revision.");
     }
 
-    internal bool Matches(string term) =>
-        Name.Contains(term, StringComparison.OrdinalIgnoreCase) || Author.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-        Summary.Contains(term, StringComparison.OrdinalIgnoreCase) || SummarySl.Contains(term, StringComparison.OrdinalIgnoreCase);
+    internal static string Normalize(string text)
+    {
+        var result = new StringBuilder();
+        foreach (Rune c in text.Normalize(NormalizationForm.FormD).EnumerateRunes())
+            if (Rune.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                result.Append(Rune.ToLowerInvariant(c));
+        return result.ToString();
+    }
+
+    internal bool Matches(string[] words)
+    {
+        string text = Normalize($"{Name}@{Version} @{Author} {License} {Summary} {SummarySl}");
+        return words.All(word => text.Contains(word, StringComparison.Ordinal));
+    }
 
     internal static Dictionary<string, PackageCatalogEntry> Load(byte[] bytes, IReadOnlyDictionary<string, string> index)
     {

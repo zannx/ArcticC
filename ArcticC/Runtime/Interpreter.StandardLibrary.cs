@@ -13,6 +13,7 @@ public sealed partial class Interpreter
         {
             "json" or "xml" or "csv" or "yaml" => CallStandardData(operation, args, span),
             "net" or "http" => CallStandardNetwork(operation, args, span),
+            "sqlite" when !OperatingSystem.IsBrowser() => CallStandardSqlite(operation, args, span),
             "time" or "crypto" => CallStandardTimeCrypto(operation, args, span),
             "fs" when operation == "fs.glob" => CallStandardGlob(args, span),
             "fs" => CallStandardFileSystem(operation, args, span),

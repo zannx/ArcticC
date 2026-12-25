@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "community"))
 from challenges import build_challenges
+from contest.relay_cup import build_cup
 from metrics import read_snapshot
 from people import directory as people_directory
 from showcase import build_starter, catalog, starter_files
@@ -79,6 +80,7 @@ def sources(site):
              "playground/ArcticC.Playground.csproj", "playground/Playground.cs", "playground/build.py",
              "playground/runtime/ArcticC.Runtime.csproj", "playground/manual/Manual.csproj",
              "playground/manual/Program.cs", "playground/manual/page.html")]
+    paths.extend(select(HERE / "browser", {".js", ".css", ".html", ".txt"}))
     paths.extend(select(ROOT / "docs", {".md"}))
     paths.extend(select(ROOT / "Examples/starters", {".arcticui", ".arcticc"}, {"arcticc.json", "README.md"}))
     paths.extend(sdk_sources())
@@ -101,7 +103,7 @@ def sdk_sources():
 def portable_sdk(stage, destination):
     # The published 1.1.0 CLI predates these built-ins. Ship ordinary local
     # imports with the same implementation for the standalone download.
-    modules = ("game", "ui", "web", "board")
+    modules = ("game", "ui", "web", "board", "page", "sqlite")
     readme = stage / "sdk-readme.md"
     readme.write_text(regular(ROOT / "docs/sdk.md").read_text(encoding="utf-8").replace("](../", "]("),
                       encoding="utf-8", newline="\n")
@@ -141,7 +143,7 @@ def fingerprint(directory):
 
 def check_output(output):
     inputs = (REGISTRY, ROOT / "ArcticC", ROOT / "Lib", ROOT / "Examples", ROOT / "community",
-              ROOT / "docs", HERE / "site", HERE / "runtime", HERE / "tests", HERE / "manual")
+              ROOT / "docs", HERE / "site", HERE / "browser", HERE / "runtime", HERE / "tests", HERE / "manual")
     if output.is_symlink() or any(output == folder or folder in output.parents for folder in inputs):
         raise ValueError(f"Invalid output directory: {output}")
     if output.exists() and any(regular(output).iterdir()):
@@ -183,6 +185,8 @@ def build(stage):
         if target.exists():
             raise ValueError(f"Duplicate site asset: {path}")
         shutil.copyfile(path, target)
+    shutil.copyfile(regular(HERE / "browser/static-page.js"), result / "static-page.js")
+    shutil.copyfile(regular(ROOT / "Examples/sdk/orbit/sound.js"), result / "sound.js")
     if not (result / "index.html").is_file():
         raise FileNotFoundError("Missing playground/site/index.html")
 
@@ -196,6 +200,9 @@ def build(stage):
         (result / f"{name}.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
     build_starter(result / "arcticc-starter.zip")
     build_challenges(result)
+    build_cup(result)
+    for example in ("wasm/measure", "site/main"):
+        shutil.copyfile(regular(ROOT / f"Examples/sdk/{example}.arcticc"), result / (example.split("/")[0] + ".txt"))
     portable_sdk(stage, result / "sdk.zip")
     (result / "ecosystem.json").write_text(json.dumps(read_snapshot(), ensure_ascii=False, indent=2) + "\n",
                                            encoding="utf-8", newline="\n")
@@ -224,14 +231,22 @@ def build(stage):
     community["community/.gitattributes"] = ROOT / "community/.gitattributes"
     for name in ("SHOWCASE.md", "showcase.py", "test_showcase.py", "projects.json", "people.json", "people.py", "test_people.py"):
         community["community/" + name] = ROOT / "community" / name
-    for name in ("challenges.py", "test_contest.py", "metrics.py", "test_metrics.py", "ecosystem.json", "registry.py", "test_registry.py"):
+    for name in ("challenges.py", "test_contest.py", "test_relay_cup.py", "test_registry_cli.py", "metrics.py", "test_metrics.py", "ecosystem.json", "registry.py", "test_registry.py"):
         community["community/" + name] = ROOT / "community" / name
     for folder in ("registry", "challenges", "education", "contest"):
         for path in select(ROOT / "community" / folder, {".json", ".md", ".py"}, {"LICENSE"}):
             community[path.relative_to(ROOT).as_posix()] = path
     community.update({p.relative_to(ROOT).as_posix(): p for p in starter_files()})
     archive(result / "community.zip", community)
-    archive(result / "source.zip", sources(site) | community | notices, fingerprint(result))
+    full_source = sources(site) | community | notices
+    # Keep runtime source and notices with exported apps, including offline copies.
+    # This inner archive has no build fingerprint, avoiding a circular digest.
+    archive(stage / "source.zip", full_source)
+    kit = {p.name: p for p in files(HERE / "browser")}
+    kit.update({"worker.js": result / "worker.js", "source.zip": stage / "source.zip"})
+    kit.update({p.relative_to(result).as_posix(): p for p in files(result / "_framework")})
+    archive(result / "browser-kit.zip", kit | notices | {"LICENSE": ROOT / "LICENSE"})
+    archive(result / "source.zip", full_source, fingerprint(result))
     return result
 
 

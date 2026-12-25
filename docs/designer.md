@@ -1,6 +1,6 @@
 # Desktop Designer
 
-Arrange a desktop app visually in ArcticC IDE 1.4.0 for Windows. The IDE edits
+Arrange a desktop app visually in ArcticC IDE 1.5.0 for Windows. The IDE edits
 the same `layout.arcticui` file that the local browser host renders. Commands
 in this guide use the Slovenian interface labels.
 
@@ -24,6 +24,62 @@ arcticc test Thermometer
 Double-click a button in the designer to open or prepare its event handler.
 The converter already has handlers in [main.arcticc](../Examples/starters/desktop/main.arcticc).
 Editing layout groups preserves those bindings.
+
+## Collect multiple values in one form
+
+Start a new hosted project with `arcticc new desktop Contact`. Open the
+project in the Windows IDE and edit `layout.arcticui` in **Oblikovalnik**.
+Keep one **TextBox** for the main input. Drag **Poimenovano polje** from
+**Gradniki** into the stack twice. Set **Ime polja v kodi** to `city` and
+`notes` respectively. Give each a visible label and turn on multiline
+editing for the notes. Double-click a new button to create a handler
+that receives `input` and `fields`.
+
+For a complete example, replace the contents of `layout.arcticui` and
+`main.arcticc` with these two files.
+
+~~~xml
+<Window Title="Contact" Width="480">
+    <StackPanel>
+        <TextBox Name="input" Label="Name" Placeholder="Eva" />
+        <TextBox Field="city" Label="City" Placeholder="Bled" />
+        <TextBox Field="notes" Label="Notes" Multiline="true" />
+        <Button Text="Preview" Click="Preview" />
+        <Button Text="Clear name" Click="Clear" ResultTarget="Input" />
+    </StackPanel>
+</Window>
+~~~
+
+~~~arcticc
+func Preview(input, fields) {
+    if (input == "" or fields["city"] == "") {
+        return "Enter your name and city.";
+    }
+    return input + " from " + fields["city"] + " · " + fields["notes"];
+}
+
+func Clear(input) { return ""; }
+~~~
+
+Save both files, run `arcticc serve Contact` and open the printed address.
+Enter `Eva`, `Bled` and `Call on Friday`. **Preview** returns
+`Eva from Bled · Call on Friday`. **Clear name** empties the main input
+and leaves both additional fields intact. This example keeps the values
+on the form until you reload the page. It does not save contacts to disk.
+
+- A named input uses `Field` instead of `Name`. Each key must be a unique
+  ArcticC identifier within the form. The key `input` is reserved for the
+  main TextBox. Labels can change without affecting the keys. When you
+  rename a key, update the matching dictionary lookups in your code.
+- A one-parameter handler keeps receiving the main input. If you have
+  named fields, a second parameter receives a dictionary of their text
+  values in layout order. An absent main input or omitted field supplies
+  an empty string. Editing the dictionary in code changes only that copy.
+  `ResultTarget="Input"` requires a main TextBox and replaces only its value.
+- The live layout inspector restores drafts by key when the layout changes.
+  The local server accepts up to 16 KiB for the whole URL-encoded submission.
+  Named fields apply to hosted forms. Freestanding projects, document
+  tabs and process windows keep their original input model.
 
 ## Edit a selection
 
@@ -54,8 +110,9 @@ Text fields in the properties panel keep their own editing keys.
 
 These commands work in ordinary app windows and forms. A window root,
 a boot layout, the OS desktop and a terminal layout are protected. A
-selection containing an input field cannot be duplicated because a window
-supports a single main input. The IDE validates the resulting XML before
+selection containing the main input cannot be duplicated. Named fields
+can be copied, even as part of a group. The designer assigns unused keys
+such as `cityCopy` and `cityCopy2`. The IDE validates the resulting XML before
 applying it. Deleting the target of an existing anchor, for example, leaves
 the project unchanged.
 
@@ -98,3 +155,10 @@ izbor** pod drevesom jih lahko podvojiš, premakneš, združiš ali odstraniš.
 V skupini **ConstraintLayout** jih lahko poravnaš po robu prvega izbranega
 gradnika v drevesu ali enakomerno razporediš po širini oziroma višini.
 S **Ctrl+Z** razveljaviš celoten ukaz. S **Ctrl+S** shraniš spremembe.
+
+V obrazcu za `arcticc serve` lahko poleg glavnega vnosa **TextBox** dodaš
+več gradnikov **Poimenovano polje**. Pri vsakem v **Lastnosti** nastavi
+**Ime polja v kodi**. Če polje poimenuješ `mesto`, v funkciji
+`func Prikazi(vnos, polja)` do njegove vrednosti dostopaš s
+`polja["mesto"]`. Stare funkcije z enim parametrom še naprej dobijo glavni
+vnos. Če preimenuješ polje v oblikovalniku, popravi tudi ključ v kodi.

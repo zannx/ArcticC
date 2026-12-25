@@ -46,6 +46,8 @@ internal sealed class VisualMarkup
     internal const string ResultToken = "{result}";
     internal const string HandlerField = "handler";
     internal const string InputHandlerField = "inputHandler";
+    // Keep application keys distinct from the host's token and button names.
+    internal const string FieldPrefix = "field.";
     internal static IReadOnlyList<string> FormOnlyAttributes { get; } =
     [
         "TitleBarBackground", "TitleBarForeground", "ControlBackground", "ControlForeground", "CloseBackground",
@@ -168,13 +170,15 @@ internal sealed class VisualMarkup
     private readonly IReadOnlySet<string> inputHandlers;
 
     private VisualMarkup(VisualDesignNode root, IReadOnlySet<string> feedbackHandlers, IReadOnlySet<string> inputHandlers,
-        bool hasTextBox, bool hasDocumentTabs, VisualStarFlight? starFlight, IReadOnlyList<VisualLayoutWarning> layoutWarnings)
+        bool hasTextBox, bool hasDocumentTabs, VisualStarFlight? starFlight, IReadOnlyList<VisualLayoutWarning> layoutWarnings,
+        IReadOnlyList<string> fieldNames)
     {
         Root = root;
         this.feedbackHandlers = feedbackHandlers;
         this.inputHandlers = inputHandlers;
         Handlers = feedbackHandlers.Concat(inputHandlers).ToFrozenSet(StringComparer.Ordinal);
         HasTextBox = hasTextBox;
+        FieldNames = fieldNames;
         HasDocumentTabs = hasDocumentTabs;
         HasConstraintLayout = ContainsConstraintLayout(root);
         StarFlight = starFlight;
@@ -184,6 +188,7 @@ internal sealed class VisualMarkup
     internal VisualDesignNode Root { get; }
     internal IReadOnlySet<string> Handlers { get; }
     internal bool HasTextBox { get; }
+    internal IReadOnlyList<string> FieldNames { get; }
     internal bool HasDocumentTabs { get; }
     internal bool HasConstraintLayout { get; }
     internal VisualStarFlight? StarFlight { get; }
@@ -240,7 +245,7 @@ internal sealed class VisualMarkup
 
     internal string Render(string? message = null, string? input = null, string? formToken = null,
         bool freestanding = false, int counter = 0, string? notice = null, Func<string, string?>? buttonImageSource = null,
-        long? inspectorVersion = null)
+        long? inspectorVersion = null, IReadOnlyDictionary<string, string>? fieldValues = null)
     {
         bool inspect = inspectorVersion.HasValue;
         bool isForm = Root.Kind == VisualWidgetKind.Form;
@@ -286,7 +291,7 @@ internal sealed class VisualMarkup
         string boundValue = freestanding && !HasTextBox
             ? counter.ToString(CultureInfo.InvariantCulture)
             : message ?? string.Empty;
-        bool hasBinding = RenderWidgets(html, Root.Children, input, marker, boundValue, buttonImageSource, inspect);
+        bool hasBinding = RenderWidgets(html, Root.Children, input, marker, boundValue, buttonImageSource, inspect, fieldValues);
         html.Append("</form>");
         string? feedback = notice ?? (hasBinding ? null : message);
         if (feedback is not null)
@@ -314,7 +319,8 @@ internal sealed class VisualMarkup
     }
 
     private static bool RenderWidgets(StringBuilder html, IReadOnlyList<VisualDesignNode> widgets, string? input,
-        string? marker, string boundValue, Func<string, string?>? buttonImageSource, bool inspect, bool constraintChildren = false)
+        string? marker, string boundValue, Func<string, string?>? buttonImageSource, bool inspect,
+        IReadOnlyDictionary<string, string>? fieldValues, bool constraintChildren = false)
     {
         bool hasBinding = false;
         foreach (VisualDesignNode widget in widgets)
@@ -333,7 +339,7 @@ internal sealed class VisualMarkup
                     html.Append("<div class=\"constraint-layout\" data-constraint-layout=\"")
                         .Append(Escape(VisualConstraintBrowser.SerializePlan(widget.ConstraintLayout!))).Append('"');
                     AppendStyle(AppendInspectorAttributes(html, widget, inspect), widget).Append('>');
-                    hasBinding |= RenderWidgets(html, widget.Children, input, marker, boundValue, buttonImageSource, inspect,
+                    hasBinding |= RenderWidgets(html, widget.Children, input, marker, boundValue, buttonImageSource, inspect, fieldValues,
                         constraintChildren: true);
                     html.Append("</div>");
                     break;
@@ -342,7 +348,7 @@ internal sealed class VisualMarkup
                         ? "<div class=\"stack stack-horizontal\""
                         : "<div class=\"stack\"";
                     AppendStyle(AppendInspectorAttributes(html.Append(element), widget, inspect), widget).Append('>');
-                    hasBinding |= RenderWidgets(html, widget.Children, input, marker, boundValue, buttonImageSource, inspect);
+                    hasBinding |= RenderWidgets(html, widget.Children, input, marker, boundValue, buttonImageSource, inspect, fieldValues);
                     html.Append("</div>");
                     break;
                 case VisualWidgetKind.TextBlock:
@@ -359,7 +365,8 @@ internal sealed class VisualMarkup
                         break;
                     }
                 case VisualWidgetKind.TextBox:
-                    RenderInput(html, widget, input, marker is not null, inspect);
+                    RenderInput(html, widget, widget.Field is { } key ? fieldValues?.GetValueOrDefault(key) : input,
+                        marker is not null, inspect);
                     break;
                 case VisualWidgetKind.InstalledApps:
                     AppendStyle(AppendInspectorAttributes(html.Append("<p"), widget, inspect), widget)
@@ -425,12 +432,13 @@ internal sealed class VisualMarkup
             .Append('>').Append(Escape(widget.Text));
 
         string value = Escape(input ?? string.Empty);
+        string name = widget.Field is { } key ? FieldPrefix + Escape(key) : "input";
         if (widget.DocumentPath)
             html.Append("<input type=\"text\" disabled");
         else if (widget.Multiline)
-            html.Append("<textarea name=\"input\" rows=\"8\"");
+            html.Append("<textarea name=\"").Append(name).Append("\" rows=\"8\"");
         else
-            html.Append("<input type=\"text\" name=\"input\" value=\"").Append(value).Append('"');
+            html.Append("<input type=\"text\" name=\"").Append(name).Append("\" value=\"").Append(value).Append('"');
 
         html.Append(" placeholder=\"").Append(Escape(widget.Placeholder ?? string.Empty)).Append('"');
         AppendStyle(html, widget.Width, widget.Height, widget.FontSize,
@@ -598,6 +606,8 @@ internal sealed class VisualMarkup
         private bool isBootLayout;
         private bool processWindow;
         private bool hasTextBox;
+        private readonly HashSet<string> fieldNames = new(StringComparer.Ordinal);
+        private readonly List<string> fieldOrder = [];
         private XAttribute? inputResultTarget;
         private XAttribute? fileDialogButton;
         private XElement? documentPathField;
@@ -688,6 +698,8 @@ internal sealed class VisualMarkup
                 throw Error(inputResultTarget, "ResultTarget='Input' requires a TextBox in the same layout.");
             if (tabStrip is not null)
             {
+                if (fieldNames.Count != 0)
+                    throw Error(tabStrip, "Named fields are only available in hosted forms without document tabs.");
                 if ((!isForm && !fillsWorkspace) || isDesktop || starFlight is not null || image is not null || hasAnimation ||
                     root.Attribute("OnShown") is not null || root.Attribute("OnReady") is not null || isBootLayout)
                     throw Error(tabStrip, "TabStrip is only supported in an application Window with Workspace='true' or a Form.");
@@ -734,7 +746,8 @@ internal sealed class VisualMarkup
                 MotionPath = motionPath,
             });
             return new VisualMarkup(window, feedbackHandlers.ToFrozenSet(StringComparer.Ordinal),
-                inputHandlers.ToFrozenSet(StringComparer.Ordinal), hasTextBox, tabStrip is not null, starFlight, layoutWarnings.AsReadOnly());
+                inputHandlers.ToFrozenSet(StringComparer.Ordinal), hasTextBox, tabStrip is not null, starFlight, layoutWarnings.AsReadOnly(),
+                fieldOrder.AsReadOnly());
         }
 
         private string? ReadBootMediaPath(XElement element, string name, bool image)
@@ -1195,13 +1208,24 @@ internal sealed class VisualMarkup
 
         private VisualDesignNode ReadTextBox(XElement element, int id)
         {
-            CheckLeaf(element, "Name", "Label", "Placeholder", "InputForeground", "Multiline", "DocumentPath");
+            CheckLeaf(element, "Name", "Label", "Placeholder", "InputForeground", "Multiline", "DocumentPath", "Field");
             if (isDesktop)
                 throw Error(element, "A Desktop layout cannot contain a TextBox.");
 
             bool isDocumentPath = ReadBoolean(element, "DocumentPath");
             bool multiline = ReadBoolean(element, "Multiline");
-            if (isDocumentPath)
+            XAttribute? field = element.Attribute("Field");
+            if (field is not null)
+            {
+                if (isBootLayout || processWindow || isDocumentPath || element.Attribute("Name") is not null)
+                    throw Error(field, "Field requires a hosted TextBox without Name or DocumentPath.");
+                if (!IsIdentifier(field.Value) || field.Value == "input")
+                    throw Error(field, "Field requires an identifier other than 'input'.");
+                if (!fieldNames.Add(field.Value))
+                    throw Error(field, $"Duplicate TextBox Field '{field.Value}' in this form.");
+                fieldOrder.Add(field.Value);
+            }
+            else if (isDocumentPath)
             {
                 if (documentPathField is not null)
                     throw Error(element, "Visual markup supports one DocumentPath TextBox per Window.");
@@ -1214,19 +1238,20 @@ internal sealed class VisualMarkup
             else
             {
                 if (hasTextBox)
-                    throw Error(element, "Visual markup supports one TextBox per Window.");
+                    throw Error(element, "Visual markup supports one TextBox per Window. Use Field for additional hosted inputs.");
                 if (element.Attribute("Name") is { Value: not "input" } name)
                     throw Error(name, "TextBox Name must be 'input' when specified.");
                 hasTextBox = true;
             }
 
-            string defaultLabel = isDocumentPath ? "Pot dokumenta" : "Vnos";
+            string defaultLabel = isDocumentPath ? "Pot dokumenta" : field?.Value ?? "Vnos";
             string? label = element.Attribute("Label")?.Value;
             string placeholder = element.Attribute("Placeholder")?.Value ?? string.Empty;
             return new VisualDesignNode(id, VisualWidgetKind.TextBox,
                 string.IsNullOrWhiteSpace(label) ? defaultLabel : label, placeholder, null, [])
             {
                 DocumentPath = isDocumentPath,
+                Field = field?.Value,
                 InputForeground = ReadColor(element, "InputForeground"),
                 Multiline = multiline,
             };

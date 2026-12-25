@@ -7,17 +7,16 @@ The CLI examples with a web interface listen on the local machine.
 
 ## Choose a CLI
 
-- **With ArcticC 1.4.0** run the examples directly from the root of the
-  extracted SDK, Windows or source archive. The CLI includes all four modules.
+- **With ArcticC 1.5.0** run the examples directly from the root of the
+  extracted SDK, Windows or source archive. The CLI includes all six modules.
 - **From this checkout** build with `dotnet build ArcticC/ArcticC.csproj -c Release`.
   Run commands below from the repository root, replacing `arcticc` with
   `dotnet ArcticC/bin/Release/net10.0/ArcticC.dll`. The build embeds
-  `std:game`, `std:ui`, `std:web` and `std:board`.
+  `std:game`, `std:ui`, `std:web`, `std:board`, `std:page` and `std:sqlite`.
 - **With older versions** the standalone SDK archive uses relative imports
   pointing at the supplied modules. Keep those paths intact. The persistent
-  HTTP host, weather API, Frost Relay and full verifier require the 1.4.0
-  interpreter. Earlier releases still support the original maze, dashboard,
-  single request HTTP demo and button simulation with those local imports.
+  HTTP host and weather API require 1.4.0 or later. For SQLite, exports and
+  the full verification suite, use the 1.5.0 CLI.
 
 ## Games
 
@@ -60,7 +59,7 @@ Collect ten crystals and avoid the meteors. Press Space to pause or resume.
 The browser runs the [ArcticC simulation](../Examples/sdk/orbit/simulation.arcticc)
 in WebAssembly. Each tab has its own flight and needs no local server.
 
-To host the game yourself with ArcticC 1.4.0, run this command from the SDK root.
+To host the game yourself with ArcticC 1.5.0, run this command from the SDK root.
 
 ~~~sh
 arcticc run Examples/sdk/orbit/main.arcticc -- 8083
@@ -70,7 +69,7 @@ Open [the local game](http://127.0.0.1:8083/) in a single tab. The controls
 are the same. Stop the local host with Ctrl+C. Each new flight resets the same course.
 
 Run the command from the SDK root, or run `arcticc run main.arcticc` from
-`Examples/sdk/orbit`. Keep the Frost Relay comments in both browser files.
+`Examples/sdk/orbit`. Keep the Frost Relay markers in index.html, player.js and sound.js.
 The host checks these markers before serving anything to avoid accidentally
 serving an unrelated page from the current folder.
 
@@ -111,10 +110,41 @@ print(len(world.sprites));
   Check after each step and use small enough steps for fast objects.
   `contain(world, sprite)` keeps a sprite that fits within the play area.
   `clamp(value, low, high)` limits any number to an inclusive interval.
+- `accelerate(child, ax, ay, seconds)` changes velocity. Call it before
+  `advance`, then use `bounce(world, child, restitution)` to contain a sprite,
+  reflect its outward velocity and detect a wall hit. Restitution runs from
+  0 (stop along that axis) to 1 (elastic). This is a fixed-step box model.
+- `frameAt(frames, elapsedMs, frameMs, loop = true)` cycles through keyframes.
+  Set loop to false to hold the last frame. Frost Relay animates the engine
+  every 64 ms and uses gravity and half-speed rebounds for impact particles.
+- `effect(startHz, endHz, durationMs, gain = 0.06)` describes a short sound.
+  The example's sound.js turns cues into Web Audio effects after the
+  user enables sound. The CLI itself produces data only. Frequencies range
+  from 20 to 12,000 Hz, duration from 10 to 500 ms and gain from 0 to 0.2.
 - `snapshot(world)` makes independent JSON-ready data with width, height
   and sprites in drawing order, each shaped as `[kind, x, y, width, height]`.
 
+## Websites and persistent data
+
+~~~sh
+arcticc export html Examples/sdk/site/main.arcticc -o weather.html
+arcticc run Examples/sdk/sqlite/main.arcticc -- weather.sqlite Bled 14
+arcticc run Examples/sdk/sqlite/main.arcticc -- weather.sqlite Bled 16
+arcticc export wasm Examples/sdk/wasm/measure.arcticc -o module.wasm
+~~~
+
+Open weather.html in a browser. The separate database example stores readings
+with bound parameters. Starting with an empty file, the second run reports two
+samples and a mean of 15. Use the hosted CLI with the system SQLite library.
+See the [SQLite guide](sqlite.md) and [browser export guide](web-export.md).
+The numerical module exposes energy and sumSquares to JavaScript.
+
 ## Graphical applications
+
+Run `arcticc serve Examples/sdk/contact --port 8081` for the
+[contact form](../Examples/sdk/contact/layout.arcticui). Fill in the three
+fields, press **Preview**, then **Clear name**. The city and notes persist.
+See [named fields in the designer](designer.md) for the event handlers.
 
 ~~~sh
 arcticc serve Examples/sdk/desktop --port 8080
@@ -287,3 +317,6 @@ host, checks JSON, HTML, GET, HEAD and POST over loopback, exercises route
 errors and game input, and checks the simulated
 trace and generated sketch. It uses Python 3's standard library. The
 Arduino compile step above is separate. No test uploads firmware.
+The verifier also checks SQLite persistence and HTML. Node.js enables
+execution checks for WebAssembly. Supply `--runtime playground/dist/browser-kit.zip`
+to verify a portable app ZIP if the kit cannot be found automatically.

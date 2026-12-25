@@ -5,7 +5,14 @@ try {
     const api = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Playground;
     self.onmessage = ({ data }) => {
         try {
-            if (data.type === 'flight') {
+            if (data.type === 'export') {
+                try {
+                    const bytes = api.Export(data.source, data.kit);
+                    postMessage({type:'download', bytes}, [bytes.buffer]);
+                } catch (problem) {
+                    postMessage({type:'export-error', message:String(problem.message).split('\n')[0]});
+                }
+            } else if (data.type === 'flight') {
                 const frame = api.StepFlight(data.ms, data.left, data.right, data.reset);
                 postMessage({type: 'frame', frame: JSON.parse(frame)});
             } else if (data.type === 'highlight') {

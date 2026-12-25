@@ -168,6 +168,43 @@ export func ticks(world, elapsedMs, stepMs = 16) {
     world.remainder = elapsed - frames * stepMs;
     return frames;
 }
+° Advance velocity first. Call advance once per tick, then resolve boundary hits. °
+export func accelerate(child, ax, ay, seconds) {
+    assert(seconds >= 0);
+    child.vx = child.vx + ax * seconds;
+    child.vy = child.vy + ay * seconds;
+}
+
+export func bounce(world, child, restitution = 1) {
+    assert(restitution >= 0 and restitution <= 1);
+    local hit = false;
+    if ((child.x <= 0 and child.vx < 0) or (child.x + child.width >= world.width and child.vx > 0)) {
+        child.vx = -child.vx * restitution;
+        hit = true;
+    }
+    if ((child.y <= 0 and child.vy < 0) or (child.y + child.height >= world.height and child.vy > 0)) {
+        child.vy = -child.vy * restitution;
+        hit = true;
+    }
+    contain(world, child);
+    return hit;
+}
+
+° Return the current value in a looping or one-shot strip of keyframes. °
+export func frameAt(frames, elapsedMs, frameMs, loop = true) {
+    assert(len(frames) > 0 and frameMs > 0 and elapsedMs >= 0);
+    local index = floor(elapsedMs / frameMs);
+    if (loop) { return frames[index % len(frames)]; }
+    return frames[clamp(index, 0, len(frames) - 1)];
+}
+
+° A single short effect for a browser audio renderer, in Hz and milliseconds. °
+export func effect(startHz, endHz, durationMs, gain = 0.06) {
+    assert(startHz >= 20 and startHz <= 12000 and endHz >= 20 and endHz <= 12000);
+    assert(durationMs >= 10 and durationMs <= 500 and gain >= 0 and gain <= 0.2);
+    return [startHz, endHz, durationMs, gain];
+}
+
 ° JSON-ready snapshot in drawing order. °
 export func snapshot(world) {
     local sprites = list();

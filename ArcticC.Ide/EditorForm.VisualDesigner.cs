@@ -50,15 +50,17 @@ internal sealed partial class EditorForm
         return null;
     }
 
-    private void AddVisualWidget(EditorDocument document, int container, int index, VisualWidgetKind kind, bool documentPath)
+    private void AddVisualWidget(EditorDocument document, int container, int index, VisualDesignerControl.ToolEntry tool)
     {
         if (!CommitVisualProperties(document) || CurrentDesign(document) is not { } design)
             return;
 
         try
         {
-            document.Editor.ApplySourceEdit(design.Insert(container, index, kind, documentPath));
-            RefreshVisualDesigner(document, kind == VisualWidgetKind.Calendar ? container : null);
+            document.Editor.ApplySourceEdit(design.Insert(container, index, tool.Kind, tool.DocumentPath, tool.NamedField));
+            RefreshVisualDesigner(document, tool.Kind == VisualWidgetKind.Calendar ? container : null);
+            if (tool.NamedField && document.VisualEditor?.CurrentLayout is { } updated)
+                document.VisualEditor.Designer.RestoreSelection([updated.GetNode(container).Children[index].Id]);
         }
         catch (VisualMarkupException exception)
         {
@@ -171,7 +173,8 @@ internal sealed partial class EditorForm
             VisualEventEdit edit = VisualEventSource.Prepare(codeSource, codePath, existingHandler, design.Handlers, freestanding,
                 systemAction, documentTabs: freestanding && !systemAction && design.HasDocumentTabs,
                 documentSave: freestanding && !documentOpen && existingHandler is not null && existingHandler == design.ManagedSaveHandler,
-                documentOpen: documentOpen, processWindow: processWindow, entry: entry);
+                documentOpen: documentOpen, processWindow: processWindow, entry: entry,
+                fieldNames: freestanding ? null : design.FieldNames);
             string updatedLayout = edit.Name == existingHandler ? layout.Editor.Text : design.BindButton(button, edit.Name);
 
             if (code is null)

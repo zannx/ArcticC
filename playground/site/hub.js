@@ -8,7 +8,7 @@ $('#lang').onchange = event => {
     url.searchParams.set('lang', event.target.value);
     location.assign(url);
 };
-for (const name of ['academy', 'community', 'projects']) {
+for (const name of ['academy', 'community', 'projects', 'cup']) {
     $('nav [href="' + name + '.html"]')?.setAttribute('href', name + '.html?lang=' + lang);
 }
 

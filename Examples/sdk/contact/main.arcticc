@@ -1,0 +1,8 @@
+func Preview(input, fields) {
+    if (input == "" or fields["city"] == "") {
+        return "Enter your name and city.";
+    }
+    return input + " from " + fields["city"] + " · " + fields["notes"];
+}
+
+func Clear(input) { return ""; }

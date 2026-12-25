@@ -197,7 +197,7 @@ internal static class VisualLayoutInspector
             const diagnostic = document.getElementById("inspector-diagnostic");
             const version = Number(document.body.dataset.layoutInspector);
             const draftKey = "arcticc.layoutInspector.draft";
-            const input = document.querySelector("main form input[name=input], main form textarea[name=input]");
+            const inputs = [...document.querySelectorAll('main form input[type=text][name], main form textarea[name]')];
             let submitting = false;
             let reloading = false;
 
@@ -205,8 +205,10 @@ internal static class VisualLayoutInspector
                 const saved = sessionStorage.getItem(draftKey);
                 if (saved !== null) {
                     sessionStorage.removeItem(draftKey);
-                    const draft = JSON.parse(saved);
-                    if (input && typeof draft.value === "string") {
+                    const drafts = new Map(JSON.parse(saved));
+                    for (const input of inputs) {
+                        const draft = drafts.get(input.name);
+                        if (typeof draft?.value !== "string") continue;
                         input.value = draft.value;
                         if (draft.focused) input.focus({ preventScroll: true });
                         input.setSelectionRange(draft.start, draft.end, draft.direction);
@@ -229,15 +231,15 @@ internal static class VisualLayoutInspector
                     diagnostic.hidden = !message;
                     if (!(Number.isSafeInteger(state.version) && state.version > version)) return;
 
-                    if (input) {
+                    if (inputs.length) {
                         try {
-                            sessionStorage.setItem(draftKey, JSON.stringify({
+                            sessionStorage.setItem(draftKey, JSON.stringify(inputs.map(input => [input.name, {
                                 value: input.value,
                                 start: input.selectionStart,
                                 end: input.selectionEnd,
                                 direction: input.selectionDirection,
                                 focused: document.activeElement === input,
-                            }));
+                            }])));
                         } catch { return; }
                     }
                     location.replace("/?inspect=1");

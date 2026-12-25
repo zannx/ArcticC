@@ -2,6 +2,7 @@
 // Drawing and input live here. The CLI owns physics, score and victory.
 'use strict';
 const byId = id => document.getElementById(id);
+const playEffects = gameAudio(byId('sound'), ['Sound off','Sound on']);
 const canvas = byId('sky'), ctx = canvas.getContext('2d');
 const sky = document.createElement('canvas');
 sky.width = canvas.width;
@@ -53,7 +54,7 @@ function drawSprite([kind,x,y,w,h], clock) {
     ctx.translate(x+w/2, y+h/2);
     ctx.scale(w/2,h/2);
     if (kind === 'ship') {
-        const trail = 1.8 + .25*Math.sin(clock/45);
+        const trail = 2.1 * (frame?.flame ?? 1);
         polygon('#4ff9d8', [-.18,.5, 0,trail, .18,.5]);
         polygon('#309db2', [-1,.6, 0,-1, 1,.6, 0,.3]);
         polygon('#e3faff', [-1,.55, 0,-1, -.32,.43]);
@@ -141,6 +142,7 @@ async function send(now) {
         const next=await response.json();
         previous=reset ? null : frame;
         frame=next;
+        if (playing) playEffects(frame.sounds);
         reset=false;
         received=performance.now();
         byId('score').textContent=String(frame.score).padStart(2,'0')+' / 10';
@@ -167,6 +169,10 @@ function draw(now) {
             }
             drawSprite(current,now);
         });
+        for (const [kind,x,y,w,h] of frame.particles) {
+            ctx.fillStyle = kind === 'rock' ? '#ffaa68' : '#67ffdb';
+            ctx.fillRect(x,y,w,h);
+        }
     } else {
         drawSprite(['ship',296,305,48,23],now);
         drawSprite(['spark',135,133+6*Math.sin(now/600),26,26],now);

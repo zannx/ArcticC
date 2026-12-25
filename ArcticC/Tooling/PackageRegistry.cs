@@ -116,7 +116,7 @@ internal sealed class PackageRegistry
             throw new InvalidDataException($"SHA-256 mismatch for {id} against --sha256.");
         if (lockedHash != null && lockedHash != hash)
             throw new InvalidDataException($"SHA-256 mismatch for {id}. Refusing modified registry content.");
-        if (_index != null && _index.TryGetValue(id.ToString(), out string? digest) && hash != digest)
+        if (_index != null && _index.GetValueOrDefault(id.ToString()) != hash)
             throw new InvalidDataException($"SHA-256 mismatch for {id} in the registry index.");
         var archive = PackageArchive.Open(id, bytes);
         if (entry != null && (archive.Packages.Count != entry.Dependencies.Count ||
@@ -144,12 +144,16 @@ internal sealed class PackageRegistry
             throw new InvalidDataException("Expected a lowercase SHA-256 digest.");
     }
 
+    internal string Digest(PackageId id) => Index.GetValueOrDefault(id.ToString())
+        ?? throw new InvalidDataException($"No entry for {id} in the registry index.");
+
     internal IEnumerable<PackageId> Search(string term)
     {
         var catalog = Community ? Catalog : null;
+        string[] words = PackageCatalogEntry.Normalize(term).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return Index.Keys.Select(PackageId.Parse)
-            .Where(id => catalog != null ? catalog[id.ToString()].Matches(term) :
-                id.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Where(id => words.Length == 0 || (catalog != null ? catalog[id.ToString()].Matches(words) :
+                words.All(word => id.ToString().Contains(word, StringComparison.OrdinalIgnoreCase))))
             .OrderBy(id => id.Name, StringComparer.Ordinal)
             .ThenByDescending(id => Version.Parse(id.Version));
     }
