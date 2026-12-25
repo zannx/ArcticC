@@ -16,7 +16,8 @@ const server = createServer(async (req, res) => {
         requests.push(req.url);
         const url = new URL(req.url, 'http://localhost');
         assert.ok(url.pathname.startsWith('/ArcticC/'));
-        const path = resolve(root, decodeURIComponent(url.pathname.slice(9)) || 'index.html');
+        const file = decodeURIComponent(url.pathname.slice(9)) || 'index.html';
+        const path = resolve(root, file === 'docs' ? 'docs.html' : file);
         assert.ok(!relative(root, path).startsWith('..'));
         const body = await readFile(path);
         res.writeHead(200, {'Content-Type': mime[extname(path)] || 'application/octet-stream'});
@@ -139,10 +140,13 @@ try {
     await page.waitForSelector('#example-projects a');
     assert.ok(await page.locator('#example-projects article').count() >= 2);
     assert.match(await page.locator('#example-projects a').first().getAttribute('href'), /^https:\/\/github\.com\//);
-    await page.goto(url + 'docs.html');
-    await page.locator('a.try').first().click();
-    await status('Ready');
-    assert.equal(await run(), '7');
+    for (const path of ['docs.html', 'docs']) {
+        await page.goto(url + path);
+        assert.equal(await page.locator('a.try').count(), 2, path);
+        await page.locator('a.try').first().click();
+        await status('Ready');
+        assert.equal(await run(), '7');
+    }
     await testCourse(page, url);
     assert.deepEqual(errors, []);
     console.log('Passed: 6 examples, four widths, input, sharing, limits, restart, diagnostics and downloads.');

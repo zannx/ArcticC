@@ -30,8 +30,10 @@ search.oninput = filter;
 search.onkeydown = event => {
     if (event.key === 'Enter' && !matches.hidden) matches.querySelector('a')?.click();
 };
+// Some hosts redirect docs.html to /docs. Use the generated chapter selection.
+const firstSteps = document.querySelector('#chapters a[href="docs.html"][aria-current="page"]');
 for (const code of document.querySelectorAll('pre > .language-arcticc')) {
-    if (!location.pathname.endsWith('/docs.html') || code.textContent.includes('"dep:')) continue;
+    if (!firstSteps || code.textContent.includes('"dep:')) continue;
     const link = document.createElement('a');
     link.href = './#code=' + encodeURIComponent(code.textContent.trimEnd());
     link.className = 'try';
