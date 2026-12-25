@@ -2,6 +2,7 @@ using System.Globalization;
 using ArcticC.Projects;
 using ArcticC.Runtime;
 using ArcticC.Syntax;
+using ArcticC.Tooling;
 
 namespace ArcticC.Compiler;
 
@@ -14,6 +15,7 @@ internal static class FreestandingModules
         IReadOnlyList<Statement> expanded = Expand(program, sourcePath, readSourceModule: readSourceModule,
             cancellationToken: cancellationToken, readManifest: readManifest, manifestExists: manifestExists);
         cancellationToken.ThrowIfCancellationRequested();
+        SemanticCheck.ValidateTypes(expanded, freestanding: true, cancellationToken);
         return expanded.Any(statement => statement is ModuleStatement) ? new Linker().Link(expanded) : expanded;
     }
 

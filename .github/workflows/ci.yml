@@ -20,6 +20,22 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
 
 jobs:
+  linux-cross:
+    name: Run ARM64 and RISC-V Linux programs in QEMU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Install Linux cross compilers and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross qemu-user
+      - run: dotnet build ArcticC/ArcticC.csproj -c Release
+      - run: bash scripts/test-linux-targets.sh
+
   build-and-test:
     name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -123,3 +139,12 @@ jobs:
           dotnet tool install --tool-path "$tool_dir" ArcticC --source artifacts --version "$version"
           test "$("$tool_dir/arcticc" --version)" = "ArcticC $version"
           test "$("$tool_dir/arcticc" run Examples/hello.arcticc)" = "Hello, world!"
+          test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"
+          test "$("$tool_dir/arcticc" run Examples/workers.arcticc)" = "338350,2686700"
+          demo=Examples/library-packages
+          export ARCTICC_REGISTRY="$RUNNER_TEMP/arcticc-example-registry"
+          "$tool_dir/arcticc" pkg publish --project "$demo/units"
+          "$tool_dir/arcticc" pkg restore --locked --project "$demo/forecast"
+          "$tool_dir/arcticc" pkg publish --project "$demo/forecast"
+          "$tool_dir/arcticc" pkg restore --locked --project "$demo/report"
+          test "$("$tool_dir/arcticc" run "$demo/report/main.arcticc")" = "20 C / 68 F"

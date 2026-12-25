@@ -138,7 +138,8 @@ internal static class TestCommand
 
                 if (entry is DirectoryInfo child)
                 {
-                    pending.Push(child.FullName);
+                    if (!PackageId.IsCacheDirectory(child.FullName))
+                        pending.Push(child.FullName);
                 }
                 else if (entry is FileInfo file &&
                          file.Name.EndsWith(TestFileSuffix, StringComparison.OrdinalIgnoreCase))

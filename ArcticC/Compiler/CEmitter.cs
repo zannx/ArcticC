@@ -323,7 +323,7 @@ internal static partial class CEmitter
 
         private void EmitWhile(WhileStatement loop)
         {
-            string? done = _debug ? null : EmitIntegerWhile(loop);
+            string? done = EmitIntegerLoop(loop.Condition, loop.Body, increment: null);
             Line("for (;;)");
             OpenBrace();
             Line("ac_gc_safepoint(&frame);");
@@ -344,6 +344,7 @@ internal static partial class CEmitter
             if (loop.Initializer is not null)
                 EmitStatement(loop.Initializer);
 
+            string? done = EmitIntegerLoop(loop.Condition, loop.Body, loop.Increment);
             Line("for (;;)");
             OpenBrace();
             Line("ac_gc_safepoint(&frame);");
@@ -362,6 +363,8 @@ internal static partial class CEmitter
             if (loop.Increment is not null)
                 EmitStatement(loop.Increment);
             CloseBrace();
+            if (done is not null)
+                Line($"{done}: ;");
         }
 
         private void EmitSwitch(SwitchStatement selection)

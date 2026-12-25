@@ -7,8 +7,8 @@
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>arcticc</ToolCommandName>
-    <Version>0.5.0-beta.2</Version>
-    <Description>An interpreter for the ArcticC programming language.</Description>
+    <Version>1.0.0</Version>
+    <Description>ArcticC interpreter, native compiler, language server, package manager and project tools.</Description>
     <PackageLicenseFile>LICENSING.md</PackageLicenseFile>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
     <RepositoryUrl>https://github.com/zannx/ArcticC</RepositoryUrl>
@@ -36,6 +36,7 @@
     <EmbeddedResource Include="Compiler/NativeFileSystem.c" LogicalName="ArcticC.Compiler.NativeFileSystem.c" />
     <EmbeddedResource Include="Compiler/NativeMemory.c" LogicalName="ArcticC.Compiler.NativeMemory.c" />
     <EmbeddedResource Include="Compiler/NativeStandard.c" LogicalName="ArcticC.Compiler.NativeStandard.c" />
+    <EmbeddedResource Include="Compiler/NativeWorkers.c" LogicalName="ArcticC.Compiler.NativeWorkers.c" />
     <EmbeddedResource Include="Compiler/NativeStandardDiff.c" LogicalName="ArcticC.Compiler.NativeStandardDiff.c" />
     <EmbeddedResource Include="Compiler/NativeStandardPath.c" LogicalName="ArcticC.Compiler.NativeStandardPath.c" />
     <EmbeddedResource Include="Compiler/NativeStandardGlob.c" LogicalName="ArcticC.Compiler.NativeStandardGlob.c" />

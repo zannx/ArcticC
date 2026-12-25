@@ -12,12 +12,14 @@ internal sealed class ProjectManifest
     private ProjectManifest(
         string directoryPath,
         IReadOnlyDictionary<string, string> dependencies,
+        IReadOnlyDictionary<string, string> packages,
         IReadOnlyDictionary<string, string> applications,
         bool isFreestanding,
         string? storageImagePath)
     {
         DirectoryPath = directoryPath;
         Dependencies = dependencies;
+        Packages = packages;
         Applications = applications;
         IsFreestanding = isFreestanding;
         StorageImagePath = storageImagePath;
@@ -26,6 +28,7 @@ internal sealed class ProjectManifest
     internal string DirectoryPath { get; }
 
     internal IReadOnlyDictionary<string, string> Dependencies { get; }
+    internal IReadOnlyDictionary<string, string> Packages { get; }
     internal IReadOnlyDictionary<string, string> Applications { get; }
     internal bool IsFreestanding { get; }
     internal string? StorageImagePath { get; }
@@ -116,13 +119,37 @@ internal sealed class ProjectManifest
             bool isFreestanding = document.RootElement.TryGetProperty("target", out JsonElement target) &&
                 target.ValueKind == JsonValueKind.String && target.ValueEquals("freestanding");
             var dependencies = new Dictionary<string, string>(StringComparer.Ordinal);
+            var packages = new Dictionary<string, string>(StringComparer.Ordinal);
             var applications = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             bool foundDependencies = false;
+            bool foundPackages = false;
             bool foundApplications = false;
             string? storageImagePath = null;
 
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
+                if (property.NameEquals("packages"))
+                {
+                    if (foundPackages || property.Value.ValueKind != JsonValueKind.Object)
+                        throw InvalidManifest(fullPath, "The 'packages' property must be a single object.");
+                    foundPackages = true;
+                    foreach (JsonProperty package in property.Value.EnumerateObject())
+                    {
+                        try
+                        {
+                            PackageId id = PackageId.Parse(package.Name, package.Value.GetString());
+                            if (!dependencies.TryAdd(id.Name, id.EntryPath(directoryPath)))
+                                throw InvalidManifest(fullPath, $"Dependency '{id.Name}' is specified more than once.");
+                            packages.Add(id.Name, id.Version);
+                        }
+                        catch (InvalidDataException exception)
+                        {
+                            throw InvalidManifest(fullPath, exception.Message, exception);
+                        }
+                    }
+                    continue;
+                }
+
                 if (string.Equals(property.Name, "applications", StringComparison.Ordinal))
                 {
                     if (foundApplications)
@@ -239,6 +266,7 @@ internal sealed class ProjectManifest
                 throw InvalidManifest(fullPath, "The 'storage' property requires a freestanding project.");
 
             return new ProjectManifest(directoryPath, new ReadOnlyDictionary<string, string>(dependencies),
+                new ReadOnlyDictionary<string, string>(packages),
                 new ReadOnlyDictionary<string, string>(applications), isFreestanding, storageImagePath);
         }
         catch (ProjectManifestException)

@@ -23,10 +23,20 @@ namespace ArcticC.Syntax
 
     public abstract record Expression(SourceSpan Span);
 
+    public sealed record TypeAnnotation(string Name, SourceSpan Span)
+    {
+        public string? Module { get; init; }
+        public string DisplayName => Module is null ? Name : $"{Module}.{Name}";
+        internal string? Builtin { get; init; }
+    }
+
     public sealed record AssignmentStatement(
         string Name,
         Expression Value,
-        SourceSpan Span) : Statement(Span);
+        SourceSpan Span) : Statement(Span)
+    {
+        public TypeAnnotation? DeclaredType { get; init; }
+    }
 
     public sealed record ImportStatement(
         string Path,
@@ -99,6 +109,9 @@ namespace ArcticC.Syntax
         public bool IsExported { get; init; }
         // Empty for required-only functions. A literal containing null is a real default.
         public IReadOnlyList<LiteralExpression?> Defaults { get; init; } = [];
+        // Empty when no parameters are annotated, otherwise indexed like Parameters.
+        public IReadOnlyList<TypeAnnotation?> ParameterTypes { get; init; } = [];
+        public TypeAnnotation? ReturnType { get; init; }
         internal SourceSpan NameSpan { get; init; }
     }
 
@@ -108,6 +121,7 @@ namespace ArcticC.Syntax
         SourceSpan Span) : Statement(Span)
     {
         public bool IsExported { get; init; }
+        public IReadOnlyList<TypeAnnotation?> FieldTypes { get; init; } = [];
         internal SourceSpan NameSpan { get; init; }
     }
 

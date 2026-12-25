@@ -5,7 +5,7 @@ using ArcticC.Syntax;
 namespace ArcticC.Tooling;
 
 // This checks names and statically identifiable calls, not definite assignment or runtime values.
-internal sealed class SemanticCheck(bool freestanding, CancellationToken cancellationToken)
+internal sealed partial class SemanticCheck(bool freestanding, CancellationToken cancellationToken)
 {
     private readonly Dictionary<string, Scope> modules = new(StringComparer.Ordinal);
     private readonly List<(Statement Statement, Scope Scope)> checks = [];
@@ -48,6 +48,8 @@ internal sealed class SemanticCheck(bool freestanding, CancellationToken cancell
                     // unambiguous binding can tell us the type of a later field access.
                     Scope owner = scope.VariableOwner(assignment.Name) ?? scope;
                     owner.Bind(assignment.Name, assignment);
+                    if (assignment.DeclaredType is { } annotation)
+                        owner.DeclaredTypes[assignment.Name] = annotation;
                     break;
                 case FunctionStatement function:
                     Declare(function.Name, function);
@@ -71,9 +73,13 @@ internal sealed class SemanticCheck(bool freestanding, CancellationToken cancell
             {
                 case FunctionStatement function:
                     checks.Add((function, scope));
-                    var local = new Scope(scope);
-                    foreach (string parameter in function.Parameters)
-                        local.Bind(parameter, null);
+                    var local = new Scope(scope, function);
+                    for (int i = 0; i < function.Parameters.Count; i++)
+                    {
+                        local.Bind(function.Parameters[i], null);
+                        if (function.ParameterTypes.Count != 0 && function.ParameterTypes[i] is { } annotation)
+                            local.DeclaredTypes[function.Parameters[i]] = annotation;
+                    }
                     Collect(function.Body.Statements, local);
                     break;
                 case ModuleStatement module:
@@ -173,13 +179,20 @@ internal sealed class SemanticCheck(bool freestanding, CancellationToken cancell
             throw new LanguageException(span, $"Type '{type.Name}' has no field '{field}'.");
     }
 
-    private sealed class Scope(Scope? parent = null)
+    private sealed class Scope(Scope? parent = null, FunctionStatement? function = null)
     {
         private readonly Dictionary<string, Statement?> callables = new(StringComparer.Ordinal);
         internal Dictionary<string, Statement?> Variables { get; } = new(StringComparer.Ordinal);
+        internal FunctionStatement? Function { get; } = function;
+        internal Dictionary<string, TypeAnnotation> DeclaredTypes { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, StaticType> InferredTypes { get; } = new(StringComparer.Ordinal);
 
         internal void Bind(string name, Statement? declaration)
         {
+            // Repeating the same aliased import returns the same module instance.
+            if (declaration is ModuleStatement next && Variables.GetValueOrDefault(name) is ModuleStatement current &&
+                current.Key == next.Key)
+                return;
             if (!Variables.TryAdd(name, declaration))
                 Variables[name] = null;
         }

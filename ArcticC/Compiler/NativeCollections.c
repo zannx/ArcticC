@@ -15,6 +15,34 @@ struct AcList {
     size_t capacity;
 };
 
+/* Borrowed only for a read-only loop with no calls, allocations or resizes.
+ * The owning variable remains a GC root throughout the loop. */
+typedef struct {
+    const AcValue *values;
+    int32_t count;
+} AcIntegerSequence;
+
+static inline int ac_integer_sequence(const AcVariable *variable, AcIntegerSequence *sequence)
+{
+    if (variable->name == NULL)
+        return 0;
+    const AcValue *value = &variable->value;
+    size_t count;
+    if (value->kind == AC_VALUE_ARRAY && value->as.array != NULL) {
+        sequence->values = value->as.array->values;
+        count = value->as.array->count;
+    } else if (value->kind == AC_VALUE_LIST && value->as.list != NULL) {
+        sequence->values = value->as.list->values;
+        count = value->as.list->count;
+    } else {
+        return 0;
+    }
+    if (count > INT32_MAX)
+        return 0;
+    sequence->count = (int32_t)count;
+    return 1;
+}
+
 typedef struct {
     uint64_t hash;
     AcValue key;

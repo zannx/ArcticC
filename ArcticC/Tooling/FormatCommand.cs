@@ -1,6 +1,7 @@
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
+using ArcticC.Projects;
 using ArcticC.Syntax;
 
 namespace ArcticC.Tooling;
@@ -92,12 +93,24 @@ internal static class FormatCommand
 
         var options = new EnumerationOptions
         {
-            RecurseSubdirectories = true,
             IgnoreInaccessible = false,
             AttributesToSkip = FileAttributes.ReparsePoint,
             MatchCasing = MatchCasing.CaseInsensitive,
         };
-        return Directory.EnumerateFiles(path, "*.arcticc", options).Order(StringComparer.Ordinal);
+        return Enumerate(path).Order(StringComparer.Ordinal);
+
+        IEnumerable<string> Enumerate(string directory)
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, "*.arcticc", options))
+                yield return file;
+            foreach (string child in Directory.EnumerateDirectories(directory, "*", options))
+            {
+                if (PackageId.IsCacheDirectory(child))
+                    continue;
+                foreach (string file in Enumerate(child))
+                    yield return file;
+            }
+        }
     }
 
     private static Encoding DetectEncoding(ReadOnlySpan<byte> bytes)

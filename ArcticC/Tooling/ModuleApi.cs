@@ -8,9 +8,11 @@ internal sealed record ModuleApiDeclaration(
     IReadOnlyList<string> Parameters,
     bool IsType,
     bool IsExported,
-    IReadOnlyList<LiteralExpression?>? Defaults = null)
+    IReadOnlyList<LiteralExpression?>? Defaults = null,
+    IReadOnlyList<TypeAnnotation?>? ParameterTypes = null,
+    TypeAnnotation? ReturnType = null)
 {
-    internal string CallSignature => ModuleApi.FormatSignature(Name, Parameters, Defaults);
+    internal string CallSignature => ModuleApi.FormatSignature(Name, Parameters, Defaults, ParameterTypes, ReturnType);
 
     internal string DeclarationText
     {
@@ -20,7 +22,8 @@ internal sealed record ModuleApiDeclaration(
             if (!IsType)
                 return $"{modifier}func {CallSignature}";
 
-            string fields = Parameters.Count == 0 ? "{}" : $"{{ {string.Join("; ", Parameters)}; }}";
+            var labels = ModuleApi.FormatParameters(Parameters, Defaults, ParameterTypes);
+            string fields = Parameters.Count == 0 ? "{}" : $"{{ {string.Join("; ", labels)}; }}";
             return $"{modifier}type {Name} {fields}";
         }
     }
@@ -30,15 +33,25 @@ internal static class ModuleApi
 {
     // Keep insertion names separate from the human-readable parameter defaults.
     internal static string FormatSignature(string name, IReadOnlyList<string> parameters,
-        IReadOnlyList<LiteralExpression?>? defaults)
+        IReadOnlyList<LiteralExpression?>? defaults, IReadOnlyList<TypeAnnotation?>? types = null,
+        TypeAnnotation? returnType = null)
     {
-        if (defaults is not { Count: > 0 })
-            return $"{name}({string.Join(", ", parameters)})";
+        string suffix = returnType is null ? string.Empty : $": {returnType.DisplayName}";
+        return $"{name}({string.Join(", ", FormatParameters(parameters, defaults, types))}){suffix}";
+    }
 
-        var labels = parameters.Select((parameter, index) => defaults[index] is { } literal
-            ? $"{parameter} = {Program.FormatLiteral(literal.Value)}"
-            : parameter);
-        return $"{name}({string.Join(", ", labels)})";
+    internal static IEnumerable<string> FormatParameters(IReadOnlyList<string> parameters,
+        IReadOnlyList<LiteralExpression?>? defaults, IReadOnlyList<TypeAnnotation?>? types)
+    {
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            string label = parameters[i];
+            if (types is { Count: > 0 } && types[i] is { } type)
+                label += $": {type.DisplayName}";
+            if (defaults is { Count: > 0 } && defaults[i] is { } literal)
+                label += $" = {Program.FormatLiteral(literal.Value)}";
+            yield return label;
+        }
     }
 
     internal static IReadOnlyList<ModuleApiDeclaration> GetDeclarations(IReadOnlyList<Statement> statements)
@@ -50,10 +63,11 @@ internal static class ModuleApi
             switch (statement)
             {
                 case FunctionStatement function when !explicitExports || function.IsExported:
-                    declarations.Add(new(function.Name, function.Parameters, IsType: false, function.IsExported, function.Defaults));
+                    declarations.Add(new(function.Name, function.Parameters, IsType: false, function.IsExported,
+                        function.Defaults, function.ParameterTypes, function.ReturnType));
                     break;
                 case TypeStatement type when !explicitExports || type.IsExported:
-                    declarations.Add(new(type.Name, type.Fields, IsType: true, type.IsExported));
+                    declarations.Add(new(type.Name, type.Fields, IsType: true, type.IsExported, ParameterTypes: type.FieldTypes));
                     break;
             }
         }

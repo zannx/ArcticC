@@ -14,7 +14,7 @@ The modules below run in the interpreter and in hosted executables.
 | `std:http` | `get(url, timeoutMs = 5000)`, `post(url, contentType, body, timeoutMs)`, `serveOnce(port, contentType, body, timeoutMs)` |
 | `std:json` | `parse(text)`, `tryParse(text)`, `stringify(value)` |
 | `std:csv`, `std:xml`, `std:yaml` | `parse(text)`, `stringify(value)` |
-| `std:async` | `after(milliseconds)`, `ready(timer)`, `wait(timer)`, `waitAny(timers)` |
+| [`std:async`](concurrency.md) | `after(milliseconds)`, `ready(timer)`, `wait(timer)`, `waitAny(timers)`, `spawn(functionName, argument)`, `isDone(job)`, `join(job)`, `waitAnyJob(jobs)`, `joinAll(jobs)` |
 | `std:time` | `now()`, `formatIso(milliseconds)`, `parseIso(text)`, `formatOffset(milliseconds, offsetMinutes)`, `formatLocal(milliseconds)` |
 | `std:crypto` | `sha256(text)`, `randomHex(byteCount)`, `encrypt(keyHex, plaintext)`, `decrypt(keyHex, sealedHex)` |
 | `std:test` | `require(condition, message)`, `equal(actual, expected)` |
@@ -156,7 +156,8 @@ if (result.ok) {
 60,000 milliseconds. Multiple timers can be pending together. `ready`
 polls one timer. `wait` pauses until it expires. `waitAny` waits for the
 earliest timer, returning its zero-based index or `-1` for an empty list.
-This module provides timers and polling in a single ArcticC execution.
+Use [worker jobs](concurrency.md) to start functions concurrently. A timer
+alone does not create a thread.
 
 `now` returns Unix milliseconds. `formatIso` emits UTC with millisecond
 precision. `parseIso` takes an ISO timestamp with seconds and a UTC designator

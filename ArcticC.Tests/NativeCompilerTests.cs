@@ -12,23 +12,45 @@ namespace ArcticC.Tests;
 public sealed partial class NativeCompilerTests
 {
     [Theory]
-    [InlineData("arm64")]
+    [InlineData("arm32")]
+    [InlineData("riscv32")]
     [InlineData("--debug")]
     public void CompileRejectsInvalidArchitecture(string argument)
     {
         var result = Compile("example.arcticc", "--arch", argument);
 
         Assert.Equal(2, result.ExitCode);
-        Assert.Contains("anycpu, x86 or x64", result.Error, StringComparison.Ordinal);
+        Assert.Contains("anycpu, x86, x64, arm64 or riscv64", result.Error, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void FreestandingCompileRejectsAnExplicitArchitecture()
+    [Theory]
+    [InlineData("x86")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public void FreestandingCompileRejectsAnExplicitArchitecture(string architecture)
     {
-        var result = Compile("example.arcticc", "--target", "freestanding", "--arch", "x86");
+        var result = Compile("example.arcticc", "--target", "freestanding", "--arch", architecture);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("--arch is only supported for the native target", result.Error, StringComparison.Ordinal);
+    }
+
+    [WithTestGcc]
+    public void LinuxCrossTargetsRejectAnExplicitX86ToolchainBeforePublication()
+    {
+        if (RuntimeInformation.OSArchitecture is not (Architecture.X86 or Architecture.X64))
+            return;
+        using var scratch = new ScratchDirectory();
+        string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
+        string source = scratch.Write("example.arcticc", "print(42);");
+        foreach (string target in new[] { "arm64", "riscv64" })
+        {
+            string path = Path.Combine(scratch.Path, target);
+            var result = Compile(source, "--arch", target, "--gcc", gcc, "-o", path);
+            Assert.NotEqual(0, result.ExitCode);
+            Assert.Contains($"No {target} Linux GCC", result.Error);
+            Assert.False(File.Exists(path));
+        }
     }
 
     [WithTestGcc]

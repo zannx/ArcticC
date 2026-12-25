@@ -259,6 +259,14 @@ scores[names[0]] = 3;
 izpisi(names[0] + ": " + scores["Ana"]);
 ~~~
 
+### Optional static types
+
+Use `local count: number = 2;` or `func double(x: number): number { return x * 2; }`
+to check known values before the program runs. Fields can also have annotations,
+as in `type Point { x: number; y: number; }`. Unannotated values remain dynamic.
+See [Optional static types](types.md) for type names, Slovenian aliases,
+module types, control flow and the limits of static checking.
+
 ### User-defined types
 
 Declare a type with `type` and a list of unique field names. Call the type by
@@ -784,20 +792,21 @@ statement            = assignment
                      | empty-statement ;
 
 assignment           = assignment-expression, ";" ;
-local-declaration    = "local", identifier, "=", expression ;
+local-declaration    = "local", identifier, [ annotation ], "=", expression ;
+annotation           = ":", identifier, [ ".", identifier ] ;
 assignment-expression = assignment-target, "=", expression ;
 assignment-target     = identifier | index-access | member-access ;
 
 function-declaration = "func", identifier, "(",
-                       [ parameter-list ], ")", block ;
+                       [ parameter-list ], ")", [ annotation ], block ;
 parameter-list       = parameter, { ",", parameter } ;
-parameter            = identifier, [ "=", default-value ] ;
+parameter            = identifier, [ annotation ], [ "=", default-value ] ;
 default-value        = literal | ("+" | "-"), decimal | identifier, ".", identifier ;
 enum-declaration     = "enum", identifier, "{", enum-member,
                        { ("," | ";"), enum-member }, [ "," | ";" ], "}" ;
 enum-member          = identifier, [ "=", [ "+" | "-" ], decimal ] ;
 
-type-declaration     = "type", identifier, "{", { identifier, ";" }, "}" ;
+type-declaration     = "type", identifier, "{", { identifier, [ annotation ], ";" }, "}" ;
 
 if-statement         = "if", "(", expression, ")", block,
                        [ "else", ( if-statement | block ) ] ;
@@ -938,8 +947,10 @@ the `arcticc` .NET tool.
 | `tokens <source>` | Print tokens without execution. |
 | `ast <source>` | Print the parsed representation without execution. |
 | `api <source>` | Print public function signatures and type fields declared in the source. |
-| `check [--strict] <source>` | Check syntax and imports. Add `--strict` to check names, arguments and fields. |
-| `compile <file> [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
+| `check [--strict] <source>` | Check syntax, imports and type annotations. Add `--strict` to check names, arguments and fields. |
+| `pkg <command>` | [Manage versioned libraries](packages.md) and lock files. |
+| `lsp` | Run the [language server](lsp.md) on standard input and output. |
+| `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding project using the operating-system template. |
 | `disk init <image>` | Create a blank, 1 MiB ArcticC storage image. |
@@ -976,8 +987,9 @@ positions. Standard input is named `<stdin>` and buffered REPL source is named
 ### Syntax and import checks
 
 `arcticc check <file|->` parses source from a file or standard input and resolves
-imports using the same rules as `run`. It checks the syntax and imports of each
-dependency. A successful check prints `Syntax and imports OK.`. On failure it
+imports using the same rules as `run`. It checks syntax, imports and type
+annotations throughout the program, including dependencies.
+A successful check prints `Syntax and imports OK.`. On failure it
 reports the first diagnostic at its source location, including locations in
 imported files.
 
@@ -1023,10 +1035,15 @@ without writing them.
 
 ### Native compilation
 
+Use [Linux cross compilation](linux-targets.md) for ARM64 and RV64.
+See [native optimizations](optimizations.md) for the conditions under which
+short function calls and collection loops can be specialized. Hosted programs
+can also use [worker threads](concurrency.md) through `std:async`.
+
 #### Hosted native target (default)
 
 ~~~text
-arcticc compile <file.arcticc> [-o <output>] [--gcc <path-to-gcc>]
+arcticc compile <file.arcticc> [--arch anycpu|x86|x64|arm64|riscv64] [--debug] [-o <output>] [--gcc <path-to-gcc>]
 ~~~
 
 Omitting `--target` is equivalent to `--target native`.
@@ -1037,8 +1054,8 @@ creates the executable; it never invokes `run` or launches the result. Native
 compilation is supported on Windows and Linux.
 
 Without `-o`, the output is placed beside the input with the same base name and
-the platform's executable suffix (`.exe` on Windows and no suffix on Linux). A
-Windows `-o` path must also end in `.exe`, and its parent directory must already
+the target's executable suffix (`.exe` for Windows and no suffix for Linux). A
+Windows executable path must also end in `.exe`, and its parent directory must already
 exist. ArcticC refuses to replace an existing output file. Compiler scratch
 data is kept in an isolated temporary directory; cleanup removes only known
 scratch files and removes the directory only when it is empty. Unexpected GCC
@@ -1049,7 +1066,7 @@ ArcticC looks for GCC on `PATH`. On Windows it also checks common MSYS2 GCC
 locations without changing the user's `PATH`; the confirmed UCRT64 compiler is
 `C:\msys64\ucrt64\bin\gcc.exe`, targeting `x86_64-w64-mingw32`. Use
 `--gcc <path-to-gcc>` to select another GCC executable. GCC is a trusted
-toolchain component, must target the current platform, and runs with the current
+toolchain component, must match the requested target, and runs with the current
 user's permissions, so provide only a compiler you trust. Linux compilation
 uses the selected GCC toolchain's static C development libraries for regular
 programs. Programs using `std:http` or `std:crypto` link against the

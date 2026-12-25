@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security;
 using System.Text;
 using ArcticC.Syntax;
+using ArcticC.Tooling;
 
 namespace ArcticC.Runtime;
 
@@ -45,9 +46,9 @@ public sealed partial class Interpreter
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(programArguments);
-        this.output = output;
+        this.output = TextWriter.Synchronized(output);
         this.input = input;
-        this.error = error;
+        this.error = ReferenceEquals(error, output) ? this.output : TextWriter.Synchronized(error);
         this.programArguments = programArguments.ToArray();
         this.executionCancellation = executionCancellation;
     }
@@ -57,9 +58,14 @@ public sealed partial class Interpreter
     public void Execute(IReadOnlyList<Statement> program, string? entryPath)
     {
         IReadOnlyList<Statement> expanded = ModuleLoader.Expand(program, entryPath);
+        SemanticCheck.ValidateTypes(expanded, freestanding: false, executionCancellation);
         var state = new ExecutionState();
-        ControlFlow result = ExecuteStatements(expanded, new Scope(state), callDepth: 0, depth: 0);
+        var global = new Scope(state);
+        using var workers = new WorkerGroup(global, this);
+        state.Workers = workers;
+        ControlFlow result = ExecuteStatements(expanded, global, callDepth: 0, depth: 0);
         CheckUnconsumedJump(result);
+        workers.Drain();
     }
 
     private ControlFlow ExecuteStatements(
@@ -652,6 +658,12 @@ public sealed partial class Interpreter
             string operation = EvaluateStringArgument(call, 0, scope, callDepth, depth);
             if (Evaluate(call.Arguments[1], scope, callDepth, depth) is not ArrayValue arguments)
                 throw new LanguageException(call.Span, "Standard library arguments must be an array.");
+            if (operation is "async.spawn" or "async.isDone" or "async.join")
+            {
+                var workers = scope.State.Workers ??
+                    throw new LanguageException(call.Span, "Workers require the main hosted program.");
+                return workers.Invoke(operation, arguments.Values, call.Span);
+            }
             return CallStandardLibrary(operation, arguments.Values, call.Span);
         }
 
@@ -1247,6 +1259,7 @@ public sealed partial class Interpreter
 
     private sealed class ExecutionState
     {
+        public WorkerGroup? Workers { get; set; }
         public Dictionary<string, ModuleValue> Modules { get; } = new(StringComparer.Ordinal);
     }
 
@@ -1314,6 +1327,19 @@ public sealed partial class Interpreter
 
         public bool DefineType(TypeStatement declaration) =>
             _callables.TryAdd(declaration.Name, new UserType(declaration));
+
+        public Scope CopyDeclarations()
+        {
+            var copy = new Scope(new ExecutionState());
+            foreach (Callable item in _callables.Values)
+            {
+                if (item is Function function)
+                    copy.DefineFunction(function.Declaration);
+                else if (item is UserType type)
+                    copy.DefineType(type.Declaration);
+            }
+            return copy;
+        }
 
         public Callable? FindCallable(string name)
         {

@@ -26,6 +26,10 @@ namespace ArcticC
 
         public static int Main(string[] args)
         {
+            // LSP frames count UTF-8 bytes. Bypass console text encodings and
+            // newline translation even when the editor launches us on Windows.
+            if (args.Length == 1 && EqualsCommand(args[0], "lsp"))
+                return LanguageServer.Run(Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error);
             return Run(
                 args,
                 Console.In,
@@ -57,6 +61,13 @@ namespace ArcticC
 
             if (commandArguments.Length == 0)
                 return UsageError(error, "Missing command.");
+
+            if (EqualsCommand(commandArguments[0], "pkg"))
+            {
+                if (hasProgramArgumentSeparator)
+                    return UsageError(error, "Program arguments are only valid with the run command.");
+                return PackageCommand.Run(commandArguments[1..], output, error);
+            }
 
             if (commandArguments.Any(IsHelpOption))
             {
@@ -221,7 +232,7 @@ namespace ArcticC
 
         private static int RunCompile(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
         {
-            const string usage = "Usage: arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64] [-o <output>] [--gcc <path>]";
+            const string usage = "Usage: arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]";
             string? source = null;
             string? destination = null;
             string? gcc = null;
@@ -257,8 +268,8 @@ namespace ArcticC
 
                     case "--arch":
                         if (architectureName is not null || !TryReadCompileArgument(args, ref i, out architectureName) ||
-                            architectureName is not ("anycpu" or "x86" or "x64"))
-                            return UsageError(error, "Specify one native architecture: anycpu, x86 or x64.");
+                            architectureName is not ("anycpu" or "x86" or "x64" or "arm64" or "riscv64"))
+                            return UsageError(error, "Specify one native architecture: anycpu, x86, x64, arm64 or riscv64.");
                         break;
 
                     case "--layout":
@@ -312,6 +323,8 @@ namespace ArcticC
                 {
                     "x86" => NativeArchitecture.X86,
                     "x64" => NativeArchitecture.X64,
+                    "arm64" => NativeArchitecture.Arm64,
+                    "riscv64" => NativeArchitecture.RiscV64,
                     _ => NativeArchitecture.AnyCpu,
                 };
                 string binary = NativeCompiler.Compile(source, destination, gcc, target, debug,
@@ -803,7 +816,8 @@ namespace ArcticC
                     break;
 
                 case AssignmentStatement assignment:
-                    WriteNode(output, indent, $"Assignment {DisplayBinding(assignment.Name)}", assignment.Span);
+                    string annotation = assignment.DeclaredType is { } declared ? $": {declared.DisplayName}" : "";
+                    WriteNode(output, indent, $"Assignment {DisplayBinding(assignment.Name)}{annotation}", assignment.Span);
                     WriteExpression(assignment.Value, output, indent + 1, depth + 1);
                     break;
 
@@ -912,14 +926,15 @@ namespace ArcticC
                     WriteNode(
                         output,
                         indent,
-                        $"{declaration} {ModuleApi.FormatSignature(function.Name, function.Parameters, function.Defaults)}",
+                        $"{declaration} {ModuleApi.FormatSignature(function.Name, function.Parameters, function.Defaults, function.ParameterTypes, function.ReturnType)}",
                         function.Span);
                     WriteStatement(function.Body, output, indent + 1, depth + 1);
                     break;
 
                 case TypeStatement type:
                     string typeDeclaration = type.IsExported ? "Exported type" : "Type";
-                    WriteNode(output, indent, $"{typeDeclaration} {type.Name} ({string.Join(", ", type.Fields)})", type.Span);
+                    var fields = ModuleApi.FormatParameters(type.Fields, [], type.FieldTypes);
+                    WriteNode(output, indent, $"{typeDeclaration} {type.Name} ({string.Join(", ", fields)})", type.Span);
                     break;
 
                 case ReturnStatement returnStatement:
@@ -1191,7 +1206,7 @@ namespace ArcticC
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
-            output.WriteLine("  arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64] [-o <output>] [--gcc <path>]");
+            output.WriteLine("  arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
             output.WriteLine("  arcticc new-system <destination>  Create a freestanding system project");
             output.WriteLine("  arcticc image <project> [--format bin|elf] [--hardware-preview] [-o <output>] [--gcc <path>] [--keyboard us|sl]");
             output.WriteLine("                                   Build a Multiboot image. Hardware preview uses bin and disables guest ATA.");
@@ -1202,6 +1217,8 @@ namespace ArcticC
             output.WriteLine("  arcticc app script <package.acapp> <C:\\guest\\path.acapp>");
             output.WriteLine("                                   Print guest package transfer commands");
             output.WriteLine("  arcticc serve <project> [--pixels] [--host <IPv4 address>] [--port <port>]");
+            output.WriteLine("  arcticc pkg --help               Publish, install and lock library packages");
+            output.WriteLine("  arcticc lsp                      Start the language server on standard I/O");
             output.WriteLine("  arcticc test [<file|directory>]  Run ArcticC test files");
             output.WriteLine("  arcticc fmt [--check] <file|directory>  Format ArcticC source");
             output.WriteLine("  arcticc tokens <file|->          Print lexer tokens");

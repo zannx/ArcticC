@@ -1,0 +1,4 @@
+node_modules/**/*.d.ts
+node_modules/**/*.map
+node_modules/**/CHANGELOG*
+node_modules/**/README*

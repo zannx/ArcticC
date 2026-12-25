@@ -1,0 +1,4 @@
+import "dep:units" as units;
+export func summary(celsius) {
+    return celsius + " C / " + units.fahrenheit(celsius) + " F";
+}

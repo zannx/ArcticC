@@ -39,6 +39,12 @@ internal static partial class SourceNavigation
                 if (GetBinding(statement, selected.Lexeme) is { } binding && binding.Name == selected.Span)
                     return sources.Definition(binding);
 
+                foreach (TypeAnnotation type in Annotations(statement))
+                    if (type.Builtin is null && type.Span == selected.Span)
+                        return type.Module is { } module
+                            ? ResolveMemberCall(program, scope, module, type.Name, freestanding, sources, cancellationToken, typeOnly: true)
+                            : ResolveCall(program, scope, type.Name, freestanding, sources, cancellationToken, typeOnly: true);
+
                 foreach (Expression expression in WalkExpressions(StatementExpressions(statement), cancellationToken))
                 {
                     if (expression.Span != selected.Span)
@@ -79,7 +85,7 @@ internal static partial class SourceNavigation
     }
 
     private static SourceDefinition? ResolveCall(IReadOnlyList<Statement> program, FunctionScope? scope, string name,
-        bool freestanding, NavigationSources sources, CancellationToken cancellationToken)
+        bool freestanding, NavigationSources sources, CancellationToken cancellationToken, bool typeOnly = false)
     {
         // Aliased imports do not introduce unqualified callables. Freestanding
         // standard libraries are intrinsic, including those in user packages.
@@ -88,7 +94,7 @@ internal static partial class SourceNavigation
         Binding? binding = ResolveCallBinding(scope, name,
             () => needsInlineImports ? sources.Expand(program, freestanding) : program,
             statements => FindScopeBinding(statements, name, cancellationToken));
-        return DefinitionIfCallable(binding, freestanding, sources);
+        return typeOnly && binding?.Declaration is not TypeStatement ? null : DefinitionIfCallable(binding, freestanding, sources);
     }
 
     private static Binding? ResolveCallBinding(FunctionScope? scope, string name,
@@ -107,7 +113,8 @@ internal static partial class SourceNavigation
     }
 
     private static SourceDefinition? ResolveMemberCall(IReadOnlyList<Statement> program, FunctionScope? scope,
-        string alias, string name, bool freestanding, NavigationSources sources, CancellationToken cancellationToken)
+        string alias, string name, bool freestanding, NavigationSources sources, CancellationToken cancellationToken,
+        bool typeOnly = false)
     {
         if (IsShadowedAlias(scope, alias))
             return null;
@@ -115,7 +122,7 @@ internal static partial class SourceNavigation
             statements => FindScopeBinding(statements, name, cancellationToken).Binding,
             (statements, alias) => WalkStatements(statements, cancellationToken)
                 .Any(item => item.Statement is AssignmentStatement assignment && assignment.Name == alias && !IsShadowedAlias(item.Scope, alias)));
-        return DefinitionIfCallable(binding, freestanding, sources);
+        return typeOnly && binding?.Declaration is not TypeStatement ? null : DefinitionIfCallable(binding, freestanding, sources);
     }
 
     private static bool IsShadowedAlias(FunctionScope? scope, string alias)
@@ -217,6 +224,33 @@ internal static partial class SourceNavigation
 
     internal static IEnumerable<Statement> WalkScope(IEnumerable<Statement> statements, CancellationToken cancellationToken) =>
         WalkStatements(statements, cancellationToken, includeFunctionBodies: false).Select(item => item.Statement);
+
+    internal static IEnumerable<TypeAnnotation> Annotations(Statement statement) => statement switch
+    {
+        AssignmentStatement { DeclaredType: { } type } => [type],
+        FunctionStatement function => function.ParameterTypes.Append(function.ReturnType).OfType<TypeAnnotation>(),
+        TypeStatement type => type.FieldTypes.OfType<TypeAnnotation>(),
+        _ => [],
+    };
+
+    internal static bool HasAnnotations(IReadOnlyList<Statement> program, CancellationToken cancellationToken)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        return Search(program);
+
+        bool Search(IReadOnlyList<Statement> body)
+        {
+            foreach (var (statement, _) in WalkStatements(body, cancellationToken))
+            {
+                if (statement is AssignmentStatement { DeclaredType: not null } or TypeStatement { FieldTypes.Count: > 0 }
+                    or FunctionStatement { ParameterTypes.Count: > 0 } or FunctionStatement { ReturnType: not null })
+                    return true;
+                if (statement is ModuleStatement module && visited.Add(module.Key) && Search(module.Statements))
+                    return true;
+            }
+            return false;
+        }
+    }
 
     internal static IEnumerable<Expression> WalkExpressions(Statement statement, CancellationToken cancellationToken) =>
         WalkExpressions(StatementExpressions(statement), cancellationToken);

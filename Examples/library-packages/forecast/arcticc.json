@@ -1,0 +1,9 @@
+{
+  "package": {
+    "name": "forecast",
+    "version": "1.0.0"
+  },
+  "packages": {
+    "units": "1.0.0"
+  }
+}

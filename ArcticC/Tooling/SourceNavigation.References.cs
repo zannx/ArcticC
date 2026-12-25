@@ -147,6 +147,8 @@ internal static partial class SourceNavigation
                 if (GetBinding(statement, selected.Lexeme) is { } binding && binding.Name == selected.Span &&
                     IsUserCallable(binding, freestanding))
                     return true;
+                if (Annotations(statement).Any(type => type.Builtin is null && type.Span == selected.Span))
+                    return true;
 
                 foreach (Expression expression in WalkExpressions(StatementExpressions(statement), cancellationToken))
                     if (expression.Span == selected.Span && expression is
@@ -206,6 +208,19 @@ internal static partial class SourceNavigation
                             uncertain: unknown || binding is null);
                     }
 
+                    foreach (TypeAnnotation type in Annotations(statement))
+                    {
+                        Visit();
+                        if (type.Builtin is not null || type.Name != selected.Lexeme ||
+                            type.Span.FilePath is { } location && !candidatePaths.Contains(location))
+                            continue;
+                        Binding? binding = type.Module is not { } alias
+                            ? ResolveCallBinding(scope, type.Name, () => unknownInlineImports ? [] : context, Lookup)
+                            : incomplete || IsShadowedAlias(scope, alias) ? null
+                            : ResolveMemberBinding(context, alias, freestanding, body => Lookup(body).Binding, AssignsAlias);
+                        RecordReference(type.Span, binding?.Declaration is TypeStatement ? binding : null);
+                    }
+
                     foreach (Expression expression in WalkExpressions(StatementExpressions(statement), cancellationToken))
                     {
                         Visit();
@@ -228,9 +243,13 @@ internal static partial class SourceNavigation
                                 continue;
                         }
 
+                        RecordReference(span, binding);
+                    }
+
+                    void RecordReference(SourceSpan span, Binding? binding)
+                    {
                         if (!IsUserCallable(binding, freestanding))
                             binding = null;
-
                         if (!calls.TryGetValue(span, out ReferenceMatch? match))
                         {
                             if (calls.Count == MaximumUsages)

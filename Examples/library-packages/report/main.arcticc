@@ -1,0 +1,2 @@
+import "dep:forecast" as forecast;
+izpisi(forecast.summary(20) + "\n");

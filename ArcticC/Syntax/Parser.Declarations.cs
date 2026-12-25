@@ -50,11 +50,44 @@ public static partial class Parser
         {
             _index++; // contextual 'local'
             Token name = Expect(TokenKind.Identifier, "Expected a local variable name.");
+            TypeAnnotation? type = ParseAnnotation();
             Expect(TokenKind.Equal, "A local declaration requires an initializer.");
             Expression value = ParseExpression();
             if (requireSemicolon)
                 Expect(TokenKind.Semicolon, "Expected ';' after a local declaration.");
-            return new AssignmentStatement(BindLocal(name), value, name.Span);
+            return new AssignmentStatement(BindLocal(name), value, name.Span) { DeclaredType = type };
+        }
+
+        private TypeAnnotation? ParseAnnotation()
+        {
+            if (!Match(TokenKind.Colon))
+                return null;
+            Token name = Expect(TokenKind.Identifier, "Expected a type name after ':'.");
+            if (Match(TokenKind.Dot))
+            {
+                Token member = Expect(TokenKind.Identifier, "Expected a type name after '.'.");
+                return new TypeAnnotation(member.Lexeme, member.Span) { Module = name.Lexeme };
+            }
+
+            // These names remain ordinary identifiers outside a type annotation.
+            string? builtin = name.Lexeme switch
+            {
+                "number" or "string" or "bool" or "char" or "array" or "list" or "dict" or "any" or "void" => name.Lexeme,
+                "boolean" => "bool",
+                "character" => "char",
+                "dictionary" => "dict",
+                "število" when _slovenian => "number",
+                "niz" when _slovenian => "string",
+                "logično" when _slovenian => "bool",
+                "znak" when _slovenian => "char",
+                "polje" when _slovenian => "array",
+                "seznam" when _slovenian => "list",
+                "slovar" when _slovenian => "dict",
+                "karkoli" when _slovenian => "any",
+                "brez" when _slovenian => "void",
+                _ => null
+            };
+            return new TypeAnnotation(name.Lexeme, name.Span) { Builtin = builtin };
         }
 
         private Statement ParseElementLoop(Token keyword)

@@ -6,10 +6,11 @@ namespace ArcticC.Tooling;
 internal enum LocalCompletionKind { Function, Type, Parameter, Variable }
 
 internal sealed record LocalCompletionItem(string Name, LocalCompletionKind Kind, IReadOnlyList<string> Parameters,
-    IReadOnlyList<LiteralExpression?>? Defaults = null)
+    IReadOnlyList<LiteralExpression?>? Defaults = null, IReadOnlyList<TypeAnnotation?>? ParameterTypes = null,
+    TypeAnnotation? ReturnType = null)
 {
     internal string DisplayText => Kind is LocalCompletionKind.Function or LocalCompletionKind.Type
-        ? ModuleApi.FormatSignature(Name, Parameters, Defaults) : Name;
+        ? ModuleApi.FormatSignature(Name, Parameters, Defaults, ParameterTypes, ReturnType) : Name;
 }
 
 internal sealed record LocalCompletionResult(int ReplacementStart, int ReplacementLength, string Prefix,
@@ -105,7 +106,7 @@ internal static class LocalCompletion
                     break;
                 case TokenKind.LanguageDirective:
                 case TokenKind.Semicolon:
-                case TokenKind.Colon:
+                case TokenKind.Colon when input[boundary + 1].Kind is TokenKind.Case or TokenKind.Default:
                     SetBoundary(index);
                     break;
             }
@@ -211,10 +212,11 @@ internal static class LocalCompletion
         }
 
         internal void AddCallable(string name, LocalCompletionKind kind, IReadOnlyList<string> parameters,
-            IReadOnlyList<LiteralExpression?>? defaults = null)
+            IReadOnlyList<LiteralExpression?>? defaults = null, IReadOnlyList<TypeAnnotation?>? types = null,
+            TypeAnnotation? returnType = null)
         {
             var callables = FunctionScope.Callables;
-            if (name == "izpisi" || !callables.TryAdd(name, new(name, kind, parameters, defaults)))
+            if (name == "izpisi" || !callables.TryAdd(name, new(name, kind, parameters, defaults, types, returnType)))
                 callables[name] = null;
         }
     }
@@ -241,7 +243,8 @@ internal static class LocalCompletion
                         break;
                     case FunctionStatement function:
                         if (!freestanding || topLevel)
-                            scope.AddCallable(function.Name, LocalCompletionKind.Function, function.Parameters, function.Defaults);
+                            scope.AddCallable(function.Name, LocalCompletionKind.Function, function.Parameters,
+                                function.Defaults, function.ParameterTypes, function.ReturnType);
                         if (canContainCursor && ContainsCursor(function.Body))
                         {
                             if (freestanding && !topLevel)
@@ -253,7 +256,7 @@ internal static class LocalCompletion
                         }
                         break;
                     case TypeStatement type when !freestanding:
-                        scope.AddCallable(type.Name, LocalCompletionKind.Type, type.Fields);
+                        scope.AddCallable(type.Name, LocalCompletionKind.Type, type.Fields, types: type.FieldTypes);
                         break;
                     case BlockStatement block:
                         if (FindCursor(block.Statements, new CompletionScope(scope, isBlock: true)))

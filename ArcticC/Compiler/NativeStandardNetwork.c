@@ -588,12 +588,9 @@ static AcValue ac_network_http_client(const char *operation, const char *url, co
     long status = 0;
     char content_type_header[AC_NETWORK_CONTENT_TYPE_LENGTH + 16];
 
-    outcome = curl_global_init(CURL_GLOBAL_DEFAULT);
-    if (outcome != CURLE_OK)
-        ac_fail(span, "Could not initialize libcurl: %s.", curl_easy_strerror(outcome));
+    outcome = CURLE_OK;
     request = curl_easy_init();
     if (request == NULL) {
-        curl_global_cleanup();
         ac_fail(span, "Could not initialize HTTP request.");
     }
     if (content_type != NULL) {
@@ -635,7 +632,6 @@ static AcValue ac_network_http_client(const char *operation, const char *url, co
     curl_easy_cleanup(request);
     if (outcome != CURLE_OK && body.error == NULL)
         body.error = curl_easy_strerror(outcome);
-    curl_global_cleanup();
     return ac_network_http_response((int)status, &body, operation, span);
 }
 #endif

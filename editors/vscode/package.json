@@ -1,0 +1,37 @@
+{
+  "name": "arcticc-language",
+  "displayName": "ArcticC",
+  "description": "Use the ArcticC language server for .arcticc files.",
+  "version": "1.0.0",
+  "publisher": "arcticc",
+  "license": "GPL-2.0-only",
+  "repository": { "type": "git", "url": "https://github.com/zannx/ArcticC.git", "directory": "editors/vscode" },
+  "engines": { "vscode": "^1.82.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "scripts": { "package": "node package.js" },
+  "activationEvents": ["onLanguage:arcticc"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "languages": [
+      { "id": "arcticc", "aliases": ["ArcticC"], "extensions": [".arcticc"], "configuration": "./language-configuration.json" }
+    ],
+    "configuration": {
+      "title": "ArcticC",
+      "properties": {
+        "arcticc.executable": {
+          "type": "string",
+          "scope": "machine",
+          "default": "arcticc",
+          "description": "ArcticC executable on PATH or an absolute path. Reload the window after changing this setting."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  }
+}

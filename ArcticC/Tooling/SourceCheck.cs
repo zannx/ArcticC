@@ -31,6 +31,8 @@ internal static class SourceCheck
                 : ModuleLoader.Expand(statements, sourcePath, readSourceModule: readSourceModule,
                     cancellationToken: cancellationToken, readManifest: readManifest, manifestExists: manifestExists);
             cancellationToken.ThrowIfCancellationRequested();
+            if (!system)
+                SemanticCheck.ValidateTypes(expanded, freestanding: false, cancellationToken);
             if (strict)
                 SemanticCheck.Validate(expanded, system, cancellationToken);
             return null;

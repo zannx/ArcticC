@@ -1,0 +1,14 @@
+type Reading {
+    value: number;
+    unit: string;
+}
+func adjust(reading: Reading, offset: number = 0): Reading {
+    return Reading(value: reading.value + offset, unit: reading.unit);
+}
+func describe(reading: Reading): string {
+    return $"{reading.value} {reading.unit}";
+}
+local measured: Reading = Reading(20, "C");
+local corrected: Reading = adjust(offset: 2, reading: measured);
+assert(corrected.value == 22);
+print(describe(corrected));

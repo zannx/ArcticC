@@ -390,6 +390,10 @@ static AcValue ac_stdlib(AcValue operation, AcValue arguments, AcSpan span)
     name[text.length] = '\0';
     AcArray *args = arguments.as.array;
 
+#ifdef ARCTICC_ENABLE_WORKERS
+    if (strcmp(name, "async.spawn") == 0 || strcmp(name, "async.isDone") == 0 || strcmp(name, "async.join") == 0)
+        return ac_worker_operation(name, args, span);
+#endif
 #ifdef ARCTICC_ENABLE_FORMATS
     if (strncmp(name, "json.", 5) == 0 || strncmp(name, "csv.", 4) == 0 ||
         strncmp(name, "xml.", 4) == 0 || strncmp(name, "yaml.", 5) == 0)

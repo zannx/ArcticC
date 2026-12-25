@@ -214,14 +214,38 @@ struct AcModule {
     int has_explicit_exports;
 };
 
-static AcModule **ac_modules;
-static size_t ac_module_count;
-static size_t ac_module_capacity;
-static AcArray *ac_command_arguments;
-static int ac_input_skip_lf;
-static int ac_byte_input_at_start;
+#ifdef ARCTICC_ENABLE_WORKERS
+#include <stdatomic.h>
+#ifndef _WIN32
+#include <sched.h>
+#endif
+static void ac_wait_turn(atomic_flag *flag)
+{
+    while (atomic_flag_test_and_set_explicit(flag, memory_order_acquire)) {
 #ifdef _WIN32
-static int ac_stdin_binary;
+        SwitchToThread();
+#else
+        sched_yield();
+#endif
+    }
+}
+static atomic_flag ac_printing = ATOMIC_FLAG_INIT;
+static atomic_flag ac_fatal = ATOMIC_FLAG_INIT;
+#define AC_TLS _Thread_local
+static AC_TLS AcScope *ac_entry_scope;
+static void ac_workers_finish(void);
+static AcValue ac_worker_operation(const char *name, AcArray *args, AcSpan span);
+#else
+#define AC_TLS
+#endif
+static AC_TLS AcModule **ac_modules;
+static AC_TLS size_t ac_module_count;
+static AC_TLS size_t ac_module_capacity;
+static AC_TLS AcArray *ac_command_arguments;
+static AC_TLS int ac_input_skip_lf;
+static AC_TLS int ac_byte_input_at_start;
+#ifdef _WIN32
+static AC_TLS int ac_stdin_binary;
 #endif
 
 static _Noreturn void ac_fail(AcSpan span, const char *format, ...);
@@ -380,6 +404,11 @@ static _Noreturn void ac_fail(AcSpan span, const char *format, ...)
     int column = span.column > 0 ? span.column : 1;
     va_list arguments;
 
+#ifdef ARCTICC_ENABLE_WORKERS
+    // Native errors are fatal. Only the first failing thread reports and
+    // terminates the process, even if several jobs fail together.
+    ac_wait_turn(&ac_fatal);
+#endif
     (void)fflush(stdout);
     fprintf(stderr, "%s:%d:%d: error: ", file, line, column);
     va_start(arguments, format);
@@ -387,8 +416,12 @@ static _Noreturn void ac_fail(AcSpan span, const char *format, ...)
     va_end(arguments);
     fputc('\n', stderr);
     (void)fflush(stderr);
+#ifdef ARCTICC_ENABLE_WORKERS
+    _Exit(EXIT_FAILURE);
+#else
     ac_runtime_cleanup();
     exit(EXIT_FAILURE);
+#endif
 }
 
 static void ac_write_stream(FILE *stream, const char *bytes, size_t length)
@@ -1911,6 +1944,31 @@ static AcCallable ac_validate_call(AcCallable callable, size_t count, AcSpan spa
     return callable;
 }
 
+/* Functions and constructors share one namespace. Both ordinary dispatch and
+ * speculative loop guards must stop at the nearest declaration of either. */
+static AcFunction *ac_lookup_callable(AcScope *scope, const char *name, AcType **type)
+{
+    for (AcScope *current = scope; current != NULL; current = current->parent) {
+        AcFunction *function = ac_find_local_function(current, name);
+        *type = ac_find_local_type(current, name);
+        if (function != NULL || *type != NULL)
+            return function;
+    }
+    *type = NULL;
+    return NULL;
+}
+
+/* A failed guard must not diagnose a call that a zero-trip loop never makes.
+ * A NULL expected body denotes the built-in len or internal $count. */
+static inline int ac_matches_call(AcScope *scope, const char *name, AcBlock expected)
+{
+    AcType *type;
+    AcFunction *function = ac_lookup_callable(scope, name, &type);
+    if (expected == NULL)
+        return function == NULL && type == NULL;
+    return function != NULL && function->body == expected;
+}
+
 static AcCallable ac_prepare_call_in_scope(
     AcScope *scope,
     const char *name,
@@ -1922,9 +1980,8 @@ static AcCallable ac_prepare_call_in_scope(
     int require_export)
 {
     AcCallable callable;
-    AcScope *current;
-    AcFunction *function = NULL;
-    AcType *type = NULL;
+    AcFunction *function;
+    AcType *type;
     AcCallableKind builtin_kind;
     size_t arity;
 
@@ -1941,12 +1998,7 @@ static AcCallable ac_prepare_call_in_scope(
         return ac_validate_call(callable, count, span);
     }
 
-    for (current = scope; current != NULL; current = current->parent) {
-        function = ac_find_local_function(current, name);
-        type = ac_find_local_type(current, name);
-        if (function != NULL || type != NULL)
-            break;
-    }
+    function = ac_lookup_callable(scope, name, &type);
     if (function != NULL || type != NULL) {
         if (require_export && (function != NULL ? !function->is_exported : !type->is_exported))
             ac_fail(span, "Module callable '%s' is private.", name);
@@ -2126,11 +2178,17 @@ static AcValue ac_invoke(
             return ac_object_value(object);
         }
     case AC_CALL_PRINT:
+#ifdef ARCTICC_ENABLE_WORKERS
+        ac_wait_turn(&ac_printing);
+#endif
         for (size_t index = 0; index < callable.arity; index++) {
             if (index != 0)
                 ac_write_stdout(",", 1);
             ac_print_value(arguments[index]);
         }
+#ifdef ARCTICC_ENABLE_WORKERS
+        atomic_flag_clear_explicit(&ac_printing, memory_order_release);
+#endif
         return ac_null();
     case AC_CALL_ABS:
         first = ac_number_argument(callable, arguments, 0, span);
@@ -2199,6 +2257,10 @@ static AcValue ac_invoke(
             ac_fail(span, "Assertion failed.");
         return ac_null();
     case AC_CALL_READ:
+#ifdef ARCTICC_ENABLE_WORKERS
+        if (ac_entry_scope == NULL)
+            return ac_null();
+#endif
         return ac_read_line(span);
     case AC_CALL_ARGS:
         if (ac_command_arguments == NULL)
@@ -2224,6 +2286,10 @@ static AcValue ac_invoke(
     }
 }
 
+#if defined(ARCTICC_ENABLE_HTTP) && !defined(_WIN32)
+#include <curl/curl.h>
+#endif
+
 static int ac_run(AcBlock entry, size_t variable_count, int argc, AcArgumentChar **argv)
 {
     AcScope global;
@@ -2240,7 +2306,22 @@ static int ac_run(AcBlock entry, size_t variable_count, int argc, AcArgumentChar
     ac_byte_input_at_start = 1;
     ac_initialize_arguments(argc, argv);
     ac_scope_init(&global, NULL, variable_count, ac_runtime_span());
+#if defined(ARCTICC_ENABLE_HTTP) && !defined(_WIN32)
+    CURLcode outcome = curl_global_init(CURL_GLOBAL_DEFAULT);
+    if (outcome != CURLE_OK)
+        ac_fail(ac_runtime_span(), "Could not initialize libcurl: %s.", curl_easy_strerror(outcome));
+#endif
+#ifdef ARCTICC_ENABLE_WORKERS
+    ac_entry_scope = &global;
+#endif
     flow = entry(&global, 0);
+#ifdef ARCTICC_ENABLE_WORKERS
+    ac_workers_finish();
+    ac_entry_scope = NULL;
+#endif
+#if defined(ARCTICC_ENABLE_HTTP) && !defined(_WIN32)
+    curl_global_cleanup();
+#endif
     ac_scope_dispose(&global);
 
     if (flow.kind == AC_BREAK)

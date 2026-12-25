@@ -1,13 +1,12 @@
-type Timer { deadline; }
-
+type Timer {
+    deadline;
+}
 export func after(milliseconds) {
     return Timer(__stdlib("async.after", [milliseconds]));
 }
-
 export func ready(timer) {
     return __stdlib("async.remaining", [timer.deadline]) == 0;
 }
-
 export func wait(timer) {
     remaining = __stdlib("async.remaining", [timer.deadline]);
     while (remaining > 0) {
@@ -15,7 +14,6 @@ export func wait(timer) {
         remaining = __stdlib("async.remaining", [timer.deadline]);
     }
 }
-
 export func waitAny(timers) {
     if (len(timers) == 0) {
         return -1;
@@ -28,4 +26,33 @@ export func waitAny(timers) {
     }
     wait(timers[first]);
     return first;
+}
+export func spawn(functionName, argument) {
+    return __stdlib("async.spawn", [functionName, argument]);
+}
+export func isDone(job) {
+    return __stdlib("async.isDone", [job]);
+}
+export func join(job) {
+    return __stdlib("async.join", [job]);
+}
+export func waitAnyJob(jobs) {
+    if (len(jobs) == 0) {
+        return -1;
+    }
+    while (true) {
+        for (i = 0; i < len(jobs); i = i + 1) {
+            if (isDone(jobs[i])) {
+                return i;
+            }
+        }
+        sleep(1);
+    }
+}
+export func joinAll(jobs) {
+    results = list();
+    for (i = 0; i < len(jobs); i = i + 1) {
+        push(results, join(jobs[i]));
+    }
+    return results;
 }

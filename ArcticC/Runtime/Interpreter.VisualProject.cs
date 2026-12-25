@@ -1,4 +1,5 @@
 using ArcticC.Syntax;
+using ArcticC.Tooling;
 
 namespace ArcticC.Runtime;
 
@@ -18,6 +19,7 @@ public sealed partial class Interpreter
             token.ThrowIfCancellationRequested();
             var interpreter = CreateInterpreter(token);
             IReadOnlyList<Statement> expanded = ModuleLoader.Expand(program, entryPath);
+            SemanticCheck.ValidateTypes(expanded, freestanding: false, token);
             ControlFlow initialized = interpreter.ExecuteStatements(expanded, _scope, callDepth: 0, depth: 0);
             CheckUnconsumedJump(initialized);
         }

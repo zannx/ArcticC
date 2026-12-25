@@ -20,7 +20,11 @@ typedef struct {
     size_t capacity;
 } AcFsBuffer;
 
+#ifdef ARCTICC_ENABLE_WORKERS
+static atomic_ulong ac_fs_temp_serial;
+#else
 static unsigned long ac_fs_temp_serial;
+#endif
 
 static int ac_fs_utf8_valid(const unsigned char *bytes, size_t length)
 {

@@ -13,7 +13,8 @@ internal static class ModuleCompletion
 {
     private static readonly ModuleCompletionResult Empty = new(0, 0, [], null);
 
-    internal static ModuleCompletionResult Query(string source, int caret, string? sourcePath, bool includeMembers)
+    internal static ModuleCompletionResult Query(string source, int caret, string? sourcePath, bool includeMembers,
+        Func<ImportStatement, IReadOnlyList<ModuleApiDeclaration>>? readImport = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (caret < 0 || caret > source.Length)
@@ -40,7 +41,7 @@ internal static class ModuleCompletion
             {
                 try
                 {
-                    declarations = ModuleApi.ReadImport(import, sourcePath);
+                    declarations = readImport?.Invoke(import) ?? ModuleApi.ReadImport(import, sourcePath);
                 }
                 catch (Exception exception) when (exception is LanguageException or IOException or UnauthorizedAccessException)
                 {

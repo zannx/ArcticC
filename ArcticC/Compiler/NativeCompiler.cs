@@ -7,6 +7,7 @@ using System.Text;
 using ArcticC.Projects;
 using ArcticC.Runtime;
 using ArcticC.Syntax;
+using ArcticC.Tooling;
 
 namespace ArcticC.Compiler;
 
@@ -23,6 +24,8 @@ internal enum NativeArchitecture
     AnyCpu,
     X86,
     X64,
+    Arm64,
+    RiscV64,
 }
 
 internal static class NativeCompiler
@@ -100,7 +103,7 @@ internal static class NativeCompiler
     private static readonly TimeSpan CompilerTimeout = TimeSpan.FromSeconds(60);
 
     [Flags]
-    private enum StandardFeatures { None = 0, Data = 1, Network = 2, Http = 4, Time = 8, Crypto = 16 }
+    private enum StandardFeatures { None = 0, Data = 1, Network = 2, Http = 4, Time = 8, Crypto = 16, Workers = 32 }
 
     internal static string Compile(
         string sourcePath,
@@ -148,13 +151,14 @@ internal static class NativeCompiler
             throw new NativeCompilationException("--keyboard requires a freestanding visual layout.");
         string? machineOption = architecture switch
         {
-            NativeArchitecture.AnyCpu => null,
+            NativeArchitecture.AnyCpu or NativeArchitecture.Arm64 or NativeArchitecture.RiscV64 => null,
             NativeArchitecture.X86 => "-m32",
             NativeArchitecture.X64 => "-m64",
             _ => throw new ArgumentOutOfRangeException(nameof(architecture)),
         };
 
-        string? extension = freestanding ? (elfBootImage ? ".elf" : ".bin") : (OperatingSystem.IsWindows() ? ".exe" : null);
+        bool windowsTarget = OperatingSystem.IsWindows() && !IsLinuxTarget(architecture);
+        string? extension = freestanding ? (elfBootImage ? ".elf" : ".bin") : (windowsTarget ? ".exe" : null);
         string output = ResolveOutput(source, outputPath, extension);
         if (OutputBlocksPublication(output, overwriteExistingFile))
             throw ExistingOutput(output);
@@ -174,6 +178,8 @@ internal static class NativeCompiler
             ? FreestandingModules.Link(program, source,
                 readSourceModule: debugBuild is null ? null : debugBuild.ReadSource, cancellationToken)
             : ModuleLoader.Expand(program, source);
+        if (!freestanding)
+            SemanticCheck.ValidateTypes(program, freestanding: false, cancellationToken);
         StandardFeatures features = freestanding ? StandardFeatures.None : GetStandardFeatures(program);
         FreestandingVisualLayout? layout = layoutPath is null ? null : FreestandingVisualLayout.Load(Path.GetFullPath(layoutPath));
         FreestandingVisualLayout? bootLayout = bootLayoutPath is null ? null : FreestandingVisualLayout.LoadBootScreen(bootLayoutPath);
@@ -195,7 +201,7 @@ internal static class NativeCompiler
         string workspace = Directory.CreateTempSubdirectory("arcticc-native-").FullName;
         string inputName = freestanding ? "kernel.s" : "program.c";
         string inputPath = Path.Combine(workspace, inputName);
-        string binaryName = freestanding ? "kernel.bin" : (OperatingSystem.IsWindows() ? "program.exe" : "program");
+        string binaryName = freestanding ? "kernel.bin" : (windowsTarget ? "program.exe" : "program");
         string binaryPath = Path.Combine(workspace, binaryName);
         string? elfPath = elfBootImage ? Path.Combine(workspace, "multiboot.elf") : null;
         const string linkedName = "kernel.elf";
@@ -211,7 +217,7 @@ internal static class NativeCompiler
         var applicationIntermediates = new List<string>();
         try
         {
-            string gcc = machineOption is null
+            string gcc = architecture == NativeArchitecture.AnyCpu
                 ? ResolveDefaultGcc(gccPath, workspace, freestanding, cancellationToken)
                 : ResolveArchitectureGcc(gccPath, workspace, architecture, machineOption, cancellationToken);
 
@@ -243,10 +249,12 @@ internal static class NativeCompiler
             }
             else
             {
-                bool windows = OperatingSystem.IsWindows();
+                bool windows = windowsTarget;
                 bool useHttp = features.HasFlag(StandardFeatures.Http);
                 bool useCrypto = features.HasFlag(StandardFeatures.Crypto);
                 List<string> arguments = ["-std=c11"];
+                if (!windows && features.HasFlag(StandardFeatures.Workers))
+                    arguments.Add("-pthread");
                 if (machineOption is not null)
                     arguments.Add(machineOption);
                 if (windows || (!useHttp && !useCrypto))
@@ -320,6 +328,7 @@ internal static class NativeCompiler
                 "library:std:net" => StandardFeatures.Network,
                 "library:std:http" => StandardFeatures.Network | StandardFeatures.Http,
                 "library:std:time" => StandardFeatures.Time,
+                "library:std:async" => StandardFeatures.Workers,
                 "library:std:crypto" => StandardFeatures.Time | StandardFeatures.Crypto,
                 _ => StandardFeatures.None,
             };
@@ -495,11 +504,15 @@ internal static class NativeCompiler
                 output.WriteLine("#define ARCTICC_ENABLE_TIME 1");
             if (features.HasFlag(StandardFeatures.Crypto))
                 output.WriteLine("#define ARCTICC_ENABLE_CRYPTO 1");
+            if (features.HasFlag(StandardFeatures.Workers))
+                output.WriteLine("#define ARCTICC_ENABLE_WORKERS 1");
             WriteBundledSource(output, RuntimeResource, "native runtime");
             WriteBundledSource(output, CollectionsResource, "native collections runtime");
             WriteBundledSource(output, FileSystemResource, "native filesystem runtime");
             WriteBundledSource(output, MemoryResource, "native memory runtime");
             WriteBundledSource(output, StandardResource, "native standard library");
+            if (features.HasFlag(StandardFeatures.Workers))
+                WriteBundledSource(output, "ArcticC.Compiler.NativeWorkers.c", "native worker threads");
             WriteBundledSource(output, StandardDiffResource, "native line comparison");
             WriteBundledSource(output, StandardPathResource, "native path operations");
             WriteBundledSource(output, StandardGlobResource, "native file globbing");
@@ -683,9 +696,14 @@ internal static class NativeCompiler
     private static NativeArchitecture GetGccArchitecture(string gccTarget) => gccTarget.Split('-', 2)[0].ToLowerInvariant() switch
     {
         "x86_64" => NativeArchitecture.X64,
+        "aarch64" => NativeArchitecture.Arm64,
+        "riscv64" => NativeArchitecture.RiscV64,
         "i386" or "i486" or "i586" or "i686" => NativeArchitecture.X86,
         _ => NativeArchitecture.AnyCpu,
     };
+
+    private static bool IsLinuxTarget(NativeArchitecture architecture) =>
+        architecture is NativeArchitecture.Arm64 or NativeArchitecture.RiscV64;
 
     private static bool IsPlatformGcc(string target) =>
         target.Contains(OperatingSystem.IsWindows() ? "mingw" : "linux", StringComparison.OrdinalIgnoreCase);
@@ -727,13 +745,13 @@ internal static class NativeCompiler
         string target = RunTool(gcc, workspace, "GCC", cancellationToken, "-dumpmachine").Trim();
         if (!IsPlatformGcc(target))
             throw new NativeCompilationException($"GCC target '{target}' cannot produce an executable on this platform.");
-        if (freestanding && GetGccArchitecture(target) == NativeArchitecture.AnyCpu)
+        if (freestanding && GetGccArchitecture(target) is not (NativeArchitecture.X86 or NativeArchitecture.X64))
             throw new NativeCompilationException($"Freestanding compilation requires x86 GCC, but the selected target is '{target}'.");
         return gcc;
     }
 
     private static string ResolveArchitectureGcc(string? gccPath, string workspace, NativeArchitecture architecture,
-        string machineOption, CancellationToken cancellationToken)
+        string? machineOption, CancellationToken cancellationToken)
     {
         IEnumerable<string> candidates = gccPath is not null ? [ResolveGccPath(gccPath)] : DiscoverArchitectureGcc(architecture);
         string? multilib = null;
@@ -743,11 +761,18 @@ internal static class NativeCompiler
             {
                 string target = RunTool(gcc, workspace, "GCC", cancellationToken, "-dumpmachine").Trim();
                 NativeArchitecture defaultArchitecture = GetGccArchitecture(target);
-                if (!IsPlatformGcc(target) || defaultArchitecture == NativeArchitecture.AnyCpu)
+                // ARM64 and RV64 are Linux targets, even when using a Windows-hosted cross GCC.
+                if (IsLinuxTarget(architecture))
+                {
+                    if (defaultArchitecture == architecture && target.Split('-').Contains("linux"))
+                        return gcc;
+                    continue;
+                }
+                if (!IsPlatformGcc(target) || defaultArchitecture is not (NativeArchitecture.X86 or NativeArchitecture.X64))
                     continue;
                 if (defaultArchitecture == architecture)
                     return gcc;
-                if (multilib is null)
+                if (multilib is null && machineOption is not null)
                 {
                     string modes = RunTool(gcc, workspace, "GCC", cancellationToken, "-print-multi-lib");
                     if (modes.Split('\n').Any(line => line.Trim().Split('@').Skip(1).Contains(machineOption[1..], StringComparer.Ordinal)))
@@ -763,16 +788,24 @@ internal static class NativeCompiler
         if (multilib is not null)
             return multilib;
 
-        string name = architecture == NativeArchitecture.X86 ? "x86" : "x64";
+        string name = architecture.ToString().ToLowerInvariant();
+        if (IsLinuxTarget(architecture))
+            throw new NativeCompilationException($"No {name} Linux GCC toolchain is available. Install {LinuxCompiler(architecture)} on PATH or specify its path with --gcc.");
         string toolchain = OperatingSystem.IsWindows() ? "MinGW-w64 GCC" : "GCC";
         string hint = gccPath is null ? $"Install {toolchain} with {name} libraries or specify it with --gcc."
             : $"The compiler specified with --gcc does not provide {name} support on this platform.";
         throw new NativeCompilationException($"No {name} GCC toolchain is available. {hint}");
     }
 
+    private static string LinuxCompiler(NativeArchitecture architecture) =>
+        architecture == NativeArchitecture.Arm64 ? "aarch64-linux-gnu-gcc" : "riscv64-linux-gnu-gcc";
+
     private static IEnumerable<string> DiscoverArchitectureGcc(NativeArchitecture architecture)
     {
         bool windows = OperatingSystem.IsWindows();
+        if (IsLinuxTarget(architecture))
+            return FindAllOnPath(LinuxCompiler(architecture) + (windows ? ".exe" : ""))
+                .Concat(FindAllOnPath(windows ? "gcc.exe" : "gcc"));
         string prefix = architecture == NativeArchitecture.X86 ? "i686" : "x86_64";
         string gccName = windows ? "gcc.exe" : "gcc";
         string targetName = windows ? $"{prefix}-w64-mingw32-gcc.exe" : $"{prefix}-linux-gnu-gcc";
@@ -884,7 +917,8 @@ internal static class NativeCompiler
     private static void VerifyExecutable(string binary, NativeArchitecture architecture)
     {
         using var file = File.OpenRead(binary);
-        byte[] expected = OperatingSystem.IsWindows() ? "MZ"u8.ToArray() : [0x7f, (byte)'E', (byte)'L', (byte)'F'];
+        byte[] expected = OperatingSystem.IsWindows() && !IsLinuxTarget(architecture)
+            ? "MZ"u8.ToArray() : [0x7f, (byte)'E', (byte)'L', (byte)'F'];
         Span<byte> actual = stackalloc byte[expected.Length];
         if (file.ReadAtLeast(actual, actual.Length, throwOnEndOfStream: false) != expected.Length ||
             !actual.SequenceEqual(expected))
@@ -898,7 +932,7 @@ internal static class NativeCompiler
     {
         file.Position = 0;
         bool x64 = architecture == NativeArchitecture.X64;
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() && !IsLinuxTarget(architecture))
         {
             try
             {
@@ -912,10 +946,18 @@ internal static class NativeCompiler
             }
         }
 
+        int machine = architecture switch
+        {
+            NativeArchitecture.X86 => 3,
+            NativeArchitecture.X64 => 62,
+            NativeArchitecture.Arm64 => 183,
+            NativeArchitecture.RiscV64 => 243,
+            _ => throw new ArgumentOutOfRangeException(nameof(architecture))
+        };
         Span<byte> header = stackalloc byte[20];
         return file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length &&
-            header[4] == (x64 ? 2 : 1) && header[5] == 1 &&
-            BinaryPrimitives.ReadUInt16LittleEndian(header[18..]) == (x64 ? 62 : 3);
+            header[4] == (architecture == NativeArchitecture.X86 ? 1 : 2) && header[5] == 1 &&
+            BinaryPrimitives.ReadUInt16LittleEndian(header[18..]) == machine;
     }
 
     private static (uint LoadAddress, uint EntryAddress) VerifyBootImage(string image, bool hardwarePreview)

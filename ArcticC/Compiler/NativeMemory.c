@@ -15,12 +15,12 @@ struct AcAllocation {
     _Alignas(max_align_t) unsigned char storage[];
 };
 
-static AcAllocation *ac_heap_allocations;
-static AcAllocation *ac_gc_pending;
-static AcRootFrame *ac_gc_roots;
-static size_t ac_heap_bytes;
-static size_t ac_heap_threshold = AC_HEAP_MIN_THRESHOLD;
-static int ac_gc_collection_due;
+static AC_TLS AcAllocation *ac_heap_allocations;
+static AC_TLS AcAllocation *ac_gc_pending;
+static AC_TLS AcRootFrame *ac_gc_roots;
+static AC_TLS size_t ac_heap_bytes;
+static AC_TLS size_t ac_heap_threshold = AC_HEAP_MIN_THRESHOLD;
+static AC_TLS int ac_gc_collection_due;
 
 static void *ac_heap_allocate(size_t size, AcHeapKind kind, AcSpan span)
 {

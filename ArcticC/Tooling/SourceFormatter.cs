@@ -141,6 +141,8 @@ internal static class SourceFormatter
         private int _parenthesisDepth;
         private bool _lineStart = true;
         private bool _pendingSwitchBrace;
+        private bool _pendingSwitchArm;
+        private Token? _beforePreviousToken;
         private Token? _previousToken;
 
         internal Writer(IReadOnlyList<FormatItem> items, string newLine)
@@ -162,6 +164,7 @@ internal static class SourceFormatter
 
                 Token token = item.Token!;
                 WriteToken(token, NextToken(index + 1));
+                _beforePreviousToken = _previousToken;
                 _previousToken = token;
             }
 
@@ -213,13 +216,17 @@ internal static class SourceFormatter
                     return;
                 case TokenKind.Colon:
                     TrimHorizontalSpace();
-                    if (_forParenthesisDepths.TryPeek(out int forDepth) && forDepth == _parenthesisDepth)
+                    if (_forParenthesisDepths.TryPeek(out int forDepth) && forDepth == _parenthesisDepth &&
+                        _beforePreviousToken?.Kind == TokenKind.LeftParenthesis)
                         Space();
                     Write(token.Lexeme);
-                    if (_parenthesisDepth != 0)
-                        Space();
-                    else
+                    if (_pendingSwitchArm && _parenthesisDepth == 0)
+                    {
+                        _pendingSwitchArm = false;
                         BeginSwitchArm();
+                    }
+                    else
+                        Space();
                     return;
                 case TokenKind.Dot:
                     TrimHorizontalSpace();
@@ -252,6 +259,7 @@ internal static class SourceFormatter
                     return;
                 case TokenKind.Case:
                 case TokenKind.Default:
+                    _pendingSwitchArm = true;
                     StartSwitchArm();
                     WriteWord(token);
                     return;

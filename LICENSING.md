@@ -19,6 +19,7 @@ The rights holders provide these components under the MIT license
   - `NativeCollections.c`
   - `NativeFileSystem.c`
   - `NativeMemory.c`
+  - `NativeWorkers.c`
   - `NativeStandard.c`
   - `NativeStandardDiff.c`
   - `NativeStandardPath.c`

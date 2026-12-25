@@ -265,6 +265,7 @@ namespace ArcticC.Syntax
                 try
                 {
                     var fields = new List<string>();
+                    var fieldTypes = new List<TypeAnnotation?>();
                     var fieldNames = new HashSet<string>(StringComparer.Ordinal);
                     while (!Check(TokenKind.RightBrace) && !Check(TokenKind.EndOfFile))
                     {
@@ -277,6 +278,7 @@ namespace ArcticC.Syntax
                         }
 
                         fields.Add(field.Lexeme);
+                        fieldTypes.Add(ParseAnnotation());
                         Expect(TokenKind.Semicolon, "Expected ';' after the field name.");
                     }
 
@@ -287,6 +289,7 @@ namespace ArcticC.Syntax
                         declarationToken.Span)
                     {
                         IsExported = isExported,
+                        FieldTypes = fieldTypes.Any(type => type is not null) ? fieldTypes.AsReadOnly() : [],
                         NameSpan = name.Span,
                     };
                 }
@@ -564,6 +567,7 @@ namespace ArcticC.Syntax
                 Expect(TokenKind.LeftParenthesis, "Expected '(' after the function name.");
 
                 var parameters = new List<string>();
+                var parameterTypes = new List<TypeAnnotation?>();
                 var defaults = new List<LiteralExpression?>();
                 var parameterNames = new HashSet<string>(StringComparer.Ordinal);
                 if (!Check(TokenKind.RightParenthesis))
@@ -581,6 +585,7 @@ namespace ArcticC.Syntax
                         }
 
                         parameters.Add(parameter.Lexeme);
+                        parameterTypes.Add(ParseAnnotation());
                         if (Match(TokenKind.Equal))
                             defaults.Add(ParseDefault());
                         else if (defaults.Count != 0 && defaults[^1] != null)
@@ -592,6 +597,7 @@ namespace ArcticC.Syntax
                 }
 
                 Expect(TokenKind.RightParenthesis, "Expected ')' after function parameters.");
+                TypeAnnotation? returnType = ParseAnnotation();
 
                 var enclosingLoopDepth = _loopDepth;
                 var enclosingSwitchDepth = _switchDepth;
@@ -619,6 +625,8 @@ namespace ArcticC.Syntax
                 {
                     IsExported = isExported,
                     Defaults = defaults.Count == 0 || defaults[^1] is null ? [] : defaults.AsReadOnly(),
+                    ParameterTypes = parameterTypes.Any(type => type is not null) ? parameterTypes.AsReadOnly() : [],
+                    ReturnType = returnType,
                     NameSpan = name.Span,
                 };
             }

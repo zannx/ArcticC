@@ -1,0 +1,120 @@
+# ArcticC library packages
+
+Use `arcticc pkg` to publish ArcticC source libraries, share a registry and
+restore a project from its lock file. The interpreter, checker and compiler
+resolve installed libraries through ordinary `dep:` imports. With a checkout,
+replace `arcticc` in the commands below with `dotnet run --project ArcticC --`.
+
+## Run the example
+
+From the repository root, choose a fresh writable directory for the registry.
+The [report](../Examples/library-packages/report/main.arcticc) uses
+[forecast](../Examples/library-packages/forecast/src/lib.arcticc), which imports
+[units](../Examples/library-packages/units/src/lib.arcticc). The example includes
+both lock files. These commands use PowerShell.
+
+```powershell
+$registry = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$demo = 'Examples/library-packages'
+arcticc pkg publish --project "$demo/units" --registry $registry
+arcticc pkg restore --locked --project "$demo/forecast" --registry $registry
+arcticc pkg publish --project "$demo/forecast" --registry $registry
+arcticc pkg search --registry $registry
+arcticc pkg restore --locked --project "$demo/report" --registry $registry
+arcticc pkg list --project "$demo/report"
+arcticc check --strict "$demo/report/main.arcticc"
+arcticc run "$demo/report/main.arcticc"
+```
+
+The list shows `forecast@1.0.0` as direct and `units@1.0.0` as transitive.
+Running the program prints `20 C / 68 F`.
+
+## Create and use a library
+
+The default registry is `~/.arcticc/registry`. The following commands create a
+starter library with an exported `add` function and install it in a second project.
+
+```sh
+arcticc pkg init sums --project sums --version 1.0.0
+arcticc pkg publish --project sums
+arcticc pkg add sums@1.0.0 --project app
+```
+
+Save the following as `app/main.arcticc` and run `arcticc run app/main.arcticc`.
+
+```arcticc
+import "dep:sums" as sums;
+izpisi(sums.add(40, 2));
+```
+
+`init` adds `package.name` and `package.version` to `arcticc.json`. It keeps
+existing `src/lib.arcticc` content. Edit this file to define your API. Publish
+a new version by changing `package.version` and running `publish` again. Each
+name and version pair is immutable in the registry.
+
+Use lowercase ASCII package names starting with a letter, followed by letters,
+digits, hyphens or underscores, up to 64 characters. Use three decimal version
+components such as `1.2.3`, without leading zeros, ranges or prerelease suffixes.
+
+| Command | Effect |
+| --- | --- |
+| `pkg init <name> [--version <x.y.z>]` | Create package metadata. The default version is `0.1.0`. |
+| `pkg publish` | Publish the current package to a directory. |
+| `pkg search [term]` | List matching versions, newest first within each name. |
+| `pkg add <name>[@<version>]` | Install the specified version or select the highest numeric version and pin it. Use again to upgrade or downgrade. |
+| `pkg restore [--locked]` | Fetch and verify all direct and transitive dependencies. Locked mode requires an existing matching lock file. |
+| `pkg install [<name>[@<version>]]` | Alias for `add` with a name, or `restore` without one. |
+| `pkg list` | Show direct dependencies from the manifest and transitive versions from the lock file. |
+| `pkg remove <name>` | Remove a direct dependency and prune unreachable lock entries. Leave cached sources intact. |
+
+Use `--project <directory>` to target a specific directory. By default `init`
+uses the current directory and project commands look for the nearest
+`arcticc.json` in the current directory or its parents. `add` can create a
+manifest for a new application.
+
+## Imports and reproducibility
+
+A project can mix local paths and registry packages. Each import name must
+appear only once.
+
+```json
+{
+  "dependencies": { "scores": "lib/scores.arcticc" },
+  "packages": { "sums": "1.0.0" }
+}
+```
+
+Use `import "dep:scores" as scores;` and `import "dep:sums" as sums;`.
+Each installed package has its own dependency mappings, so two libraries
+can use different versions of the same dependency. Circular dependencies
+are rejected.
+
+Publication starts at `src/lib.arcticc` and includes only reachable
+`.arcticc` modules under `src/`. Use relative imports with forward slashes and
+portable names made of ASCII letters, digits, dots, hyphens and underscores.
+Use `std:` for bundled modules and declare every `dep:` import of a published
+library under `packages`. A local file dependency can be moved into `src/` and
+imported by relative path. The archive is limited to 4 MiB and 256 sources.
+A dependency graph may contain up to 256 packages, 64 levels and 64 MiB in total.
+
+Commit `arcticc.json` and `arcticc.lock.json`. Ignore `.arcticc/packages/`,
+where restored modules and their generated manifests live. Run
+`arcticc pkg restore --locked` in CI before checking, compiling or running.
+Restore verifies each archive against its recorded SHA-256 digest and checks
+installed files before writing missing ones. On a modified installed file,
+move your edits aside before restoring. Investigate changed registry content
+before trusting it. A first installation relies on the selected registry.
+Package commands never run installation scripts. When you run an application,
+imported modules execute with the application's permissions.
+
+## Share a registry
+
+Set `ARCTICC_REGISTRY` or pass `--registry` (which takes precedence).
+Use a writable directory or a mounted network share for publication.
+A static HTTPS server can serve that directory read-only. Clients read
+`index.json` for searches and latest-version selection, and
+`<name>/<version>.json` for exact versions. Preserve the archive bytes,
+including line endings. URLs with credentials, query strings, fragments
+or redirects are rejected. Plain HTTP is supported only on loopback.
+Restore needs access to a registry, even when the installed sources are present.
+A copy of the registry directory works offline.

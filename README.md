@@ -4,9 +4,26 @@
 [![CodeQL](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml)
 [![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 
-ArcticC is a general-purpose programming language. Its current development
-version is a beta prerelease. The interpreter and native compiler are written
-in C#. Source files use the `.arcticc` extension.
+ArcticC is a general-purpose programming language with English and Slovenian
+keywords. The interpreter and native compiler are written in C#. Source files
+use the `.arcticc` extension.
+
+## ArcticC 1.0.0
+
+The [1.x compatibility policy](docs/compatibility.md) describes the supported
+language, tooling and migration from 0.5.0-beta.2. Existing unannotated programs
+can keep using dynamic values.
+
+| What you can do | Start here |
+| --- | --- |
+| Speed up tight arithmetic loops, small functions and collection reads | [Compiler optimizations and measurements](docs/optimizations.md) |
+| Check selected parameters, return values, fields and locals before running | [Optional types](docs/types.md) and [example](Examples/typed.arcticc) |
+| Publish, install and lock source libraries | [Package manager](docs/packages.md) |
+| Compile Linux applications for ARM64 and RISC-V 64 | [Cross compilation and QEMU](docs/linux-targets.md) |
+| Use live diagnostics, completion and navigation in an editor | [Language server and VS Code client](docs/lsp.md) |
+| Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
+
+See the [release notes](docs/release-1.0.md) for platform limits and verification steps.
 
 ## Features
 
@@ -737,8 +754,10 @@ During development, prefix each command with `dotnet run --project ArcticC --`:
 | `tokens <source>` | Print the token stream without running the program. |
 | `ast <source>` | Print the parsed representation without running the program. |
 | `api <source>` | Print public function signatures and type fields declared in the source. |
-| `check [--strict] <source>` | Check syntax and imports. Add `--strict` to check names, arguments and fields. |
-| `compile <file> [--debug] [--arch anycpu\|x86\|x64] [-o <output>] [--gcc <path>]` | Build a hosted native executable with optional debug symbols and a target architecture. |
+| `check [--strict] <source>` | Check syntax, imports and type annotations. Add `--strict` to check names, arguments and fields. |
+| `pkg <command>` | Manage versioned libraries. Use `pkg --help` for commands and registry options. |
+| `lsp` | Start the language server on standard input and output. |
+| `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable with optional debug symbols and a target architecture. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding operating-system project from the IDE's template. |
 | `disk init <image>` | Create a blank, 1 MiB ArcticC storage image. |

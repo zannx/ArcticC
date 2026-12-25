@@ -1,0 +1,13 @@
+import "std:async" as tasks;
+func sumSquares(limit: number): number {
+    total = 0;
+    for (i = 1; i <= limit; i = i + 1) {
+        total = total + i * i;
+    }
+    return total;
+}
+jobs = [tasks.spawn("sumSquares", 100), tasks.spawn("sumSquares", 200)];
+first = tasks.waitAnyJob(jobs);
+assert(tasks.isDone(jobs[first]));
+values = tasks.joinAll(jobs);
+print(values[0], values[1]);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using ArcticC.Syntax;
+using ArcticC.Tooling;
 
 namespace ArcticC.Compiler;
 
@@ -136,6 +137,7 @@ internal static class FreestandingEmitter
     internal static string EmitUserProgram(IReadOnlyList<Statement> program, string? windowClickHandler = null)
     {
         ArgumentNullException.ThrowIfNull(program);
+        SemanticCheck.ValidateTypes(program, freestanding: true, default);
         return new Emitter(program, layout: null, bootLayout: null, desktop: null, isUserProgram: true,
             windowClickHandler: windowClickHandler).Emit();
     }

@@ -1,0 +1,12 @@
+{
+  "format": "arcticc-lock-v1",
+  "roots": {
+    "units": "1.0.0"
+  },
+  "packages": {
+    "units@1.0.0": {
+      "sha256": "b6c43130ea50f262bbce9e3dac48b24f2163e2b890ee782dba004d877a3a7673",
+      "packages": {}
+    }
+  }
+}
