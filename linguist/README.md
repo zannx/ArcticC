@@ -3,7 +3,8 @@
 These files support a future contribution to
 [GitHub Linguist](https://github.com/github-linguist/linguist). They do not
 register ArcticC on GitHub. The [PR draft](PR-draft.md) is deliberately open
-until public usage, a standalone grammar URL and upstream tests are verified.
+until public usage and upstream tests are verified. The
+[standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) has its own tokenization tests.
 
 ## Check public usage first
 
@@ -152,6 +153,7 @@ Verify that the standalone repository contains the intended revision of
 requires Docker. Apply the preview, then in the Linguist checkout run
 
 ```sh
+GRAMMAR_REPOSITORY_URL=https://github.com/zannx/ArcticC-Grammar
 script/add-grammar "$GRAMMAR_REPOSITORY_URL"
 script/update-ids
 script/update-ids --check

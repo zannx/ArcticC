@@ -25,7 +25,10 @@ uses the TextMate scope `source.arcticc` and Ace's plain text fallback.
   - These two original fixtures were written for this contribution under MIT.
     They can be included under Linguist's MIT license. Insert permanent links
     to the files and license at the exact source revision.
-- [ ] Link the public MIT grammar repository and record its tested revision.
+- [x] [Public MIT grammar](https://github.com/zannx/ArcticC-Grammar) at
+  [a371d7a](https://github.com/zannx/ArcticC-Grammar/tree/a371d7a19694bba839d876e532dd5d267defd005)
+  passed its [tokenization tests](https://github.com/zannx/ArcticC-Grammar/actions/runs/51758359486).
+- [ ] Confirm the exact submodule revision and repeat the upstream checks before submission.
 - [ ] Include color `#14554E`. This teal is used by the
   [ArcticC counter interface](https://github.com/zannx/ArcticC/blob/9227e7d7a35fbbb01a9b3d9cb4f5d25d64cfe082/Examples/freestanding-visual-counter/layout.arcticui#L4).
 - [ ] Review extension collisions and disambiguation rules. If the extension
