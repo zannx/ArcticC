@@ -163,6 +163,22 @@ class Compatibility(unittest.TestCase):
     def test_runtime_diagnostic(self):
         self.compare("print(1 / 0);", "", "hosted", exit_code=1)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows diagnostic paths")
+    def test_windows_absolute_entry_path(self):
+        import ctypes
+        source = self.source("print(6 * );")
+        # Always exercise an absolute path requiring normalization. Also
+        # cover the short TEMP spelling on volumes that generate 8.3 names.
+        paths = [str(self.work) + "\\.\\" + source.name]
+        buf = ctypes.create_unicode_buffer(32768)
+        length = ctypes.windll.kernel32.GetShortPathNameW(str(self.work), buf, len(buf))
+        if 0 < length < len(buf) and buf.value != str(self.work):
+            paths.append(str(Path(buf.value) / source.name))
+        reference = self.invoke(*self.cli, "compile", source.resolve(), exit_code=1)
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertEqual(self.invoke(*self.cli, "run", path, exit_code=1), reference)
+
     def test_syntax_error(self):
         source = self.source("print(6 * );")
         reference = self.invoke(*self.cli, "run", source, exit_code=1)
