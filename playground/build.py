@@ -19,6 +19,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "community"))
 from challenges import build_challenges
 from metrics import read_snapshot
+from people import directory as people_directory
 from showcase import build_starter, catalog, starter_files
 
 REGISTRY = ROOT / "artifacts/community-registry"
@@ -94,7 +95,7 @@ def sources(site):
 
 
 def sdk_sources():
-    yield from select(ROOT / "Examples/sdk", {".arcticc", ".arcticui", ".md"}, {"arcticc.json", "verify.py"})
+    yield from select(ROOT / "Examples/sdk", {".arcticc", ".arcticui", ".md", ".html", ".js"}, {"arcticc.json", "verify.py"})
 
 
 def portable_sdk(stage, destination):
@@ -188,7 +189,11 @@ def build(stage):
     subprocess.run(["dotnet", "build", "playground/manual/Manual.csproj", "-c", "Release",
                     "--artifacts-path", intermediate], cwd=ROOT, check=True)
     subprocess.run(["dotnet", intermediate / "bin/Manual/release/Manual.dll", result], cwd=ROOT, check=True)
-    (result / "projects.json").write_text(json.dumps(catalog(), ensure_ascii=False), encoding="utf-8")
+    projects = catalog()
+    packages = json.loads(regular(registry / "catalog.json").read_text(encoding="utf-8"))
+    people = people_directory(projects, packages)
+    for name, rows in (("projects", projects), ("people", people)):
+        (result / f"{name}.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
     build_starter(result / "arcticc-starter.zip")
     build_challenges(result)
     portable_sdk(stage, result / "sdk.zip")
@@ -217,7 +222,7 @@ def build(stage):
         ROOT / "community", {".arcticc"}, {"arcticc.json", "arcticc.lock.json", "build_registry.py",
                                           "timings.csv", "readings.csv", "README.md", "LICENSE"})}
     community["community/.gitattributes"] = ROOT / "community/.gitattributes"
-    for name in ("SHOWCASE.md", "showcase.py", "test_showcase.py", "projects.json"):
+    for name in ("SHOWCASE.md", "showcase.py", "test_showcase.py", "projects.json", "people.json", "people.py", "test_people.py"):
         community["community/" + name] = ROOT / "community" / name
     for name in ("challenges.py", "test_contest.py", "metrics.py", "test_metrics.py", "ecosystem.json", "registry.py", "test_registry.py"):
         community["community/" + name] = ROOT / "community" / name

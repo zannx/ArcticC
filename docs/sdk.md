@@ -1,21 +1,23 @@
 # ArcticC application SDK
 
-Build a maze, plot battery readings, serve a weather report or simulate a push
-button. Each example uses a reusable ArcticC module and runs on a computer.
+Build a maze, fly through an aurora, plot battery readings, serve a JSON API or
+simulate a push button. Each example uses a reusable ArcticC module and runs on a computer.
 The browser examples listen on the local machine. They need no external API,
 package downloads or cloud account.
 
 ## Choose a CLI
 
-- **With [ArcticC 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0)** run the examples directly from the extracted Windows or source archive. The CLI includes all four modules.
+- **With ArcticC 1.4.0** run the examples directly from the root of the
+  extracted SDK, Windows or source archive. The CLI includes all four modules.
 - **From this checkout** build with `dotnet build ArcticC/ArcticC.csproj -c Release`.
   Run commands below from the repository root, replacing `arcticc` with
   `dotnet ArcticC/bin/Release/net10.0/ArcticC.dll`. The build embeds
   `std:game`, `std:ui`, `std:web` and `std:board`.
-- **With ArcticC 1.1.0** use the standalone SDK archive. Extract the entire
-  archive and run from its root. The examples there use relative imports
-  pointing at the supplied modules. Keep those paths intact. Version 1.1.0
-  predates the four new `std:` imports in this guide.
+- **With older versions** the standalone SDK archive uses relative imports
+  pointing at the supplied modules. Keep those paths intact. The persistent
+  HTTP host, weather API, Frost Relay and full verifier require the 1.4.0
+  interpreter. Earlier releases still support the original maze, dashboard,
+  single request HTTP demo and button simulation with those local imports.
 
 ## Games
 
@@ -49,6 +51,62 @@ coordinate pair for a valid step, or `null` for a blocked or unknown move.
 list at the goal and `null` for invalid or disconnected endpoints.
 `render(world, player, marker)` draws the player over the tiles, using `@`
 by default.
+
+## Real-time 2D games
+
+~~~sh
+arcticc run Examples/sdk/orbit/main.arcticc -- 8083
+~~~
+
+Open [Frost Relay](http://127.0.0.1:8083/) in a single tab. Select **Launch**,
+steer with A and D, the arrow keys or the touch controls, and collect ten
+crystals before losing three shield points. Space pauses or resumes. Stop the
+local host with Ctrl+C. Each new flight resets the same course.
+
+Run the command from the SDK root, or run `arcticc run main.arcticc` from
+`Examples/sdk/orbit`. Keep the Frost Relay comments in both browser files.
+The host checks these markers before serving anything to avoid accidentally
+serving an unrelated page from the current folder.
+
+The [simulation](../Examples/sdk/orbit/simulation.arcticc) runs in ArcticC.
+The [browser client](../Examples/sdk/orbit/player.js) draws the scene and sends
+elapsed time and button states over a local JSON connection. The host owns the
+score and movement. All tabs share one flight. Change the initial velocity of
+the falling objects in `scatter` to tune difficulty, or replace the drawing
+function to change the artwork without editing the game rules.
+
+~~~arcticc
+import "std:game" as game;
+world = game.scene(320, 180);
+runner = game.spawn(world, "runner", 8, 24, 16, 16);
+star = game.spawn(world, "star", 25, 24, 8, 8);
+runner.vx = 100 * game.axis(false, true);
+steps = game.ticks(world, 32);
+for (i = 0; i < steps; i = i + 1) {
+    game.advance(world, 0.016);
+    game.contain(world, runner);
+    if (game.overlaps(runner, star)) {
+        game.despawn(world, star);
+        break;
+    }
+}
+print(len(world.sprites));
+~~~
+
+- `scene(width, height)` creates a world with a top-left origin and downward
+  positive y. `spawn(world, kind, x, y, width, height, vx = 0, vy = 0)` returns
+  the new mutable sprite. Speeds are pixels per second. `despawn(world, sprite)`
+  removes by identity and returns whether the sprite was present.
+- `axis(negative, positive)` combines two buttons into -1, 0 or 1.
+  `ticks(world, elapsedMs, stepMs = 16)` accumulates time between frames,
+  caps one contribution at 100 ms and returns the number of whole steps.
+  Call `advance(world, stepMs / 1000)` once per step.
+- `overlaps(a, b)` tests axis-aligned boxes. Touching edges alone do not count.
+  Check after each step and use small enough steps for fast objects.
+  `contain(world, sprite)` keeps a sprite that fits within the play area.
+  `clamp(value, low, high)` limits any number to an inclusive interval.
+- `snapshot(world)` makes independent JSON-ready data with width, height
+  and sprites in drawing order, each shaped as `[kind, x, y, width, height]`.
 
 ## Graphical applications
 
@@ -106,8 +164,66 @@ Both return a request with `method` and `target`. They bind to
 GET or HEAD. HEAD omits the body. The timeout defaults to 10,000 ms and
 must be 1–60,000 ms. Timing out raises an error. For offline rendering,
 `report(title, fields)` escapes the title, keys and values via
-`escapeHtml`. Use that helper for HTML text only. Production hosting,
-request routing and authentication are outside this module's scope.
+`escapeHtml`. Use that helper for HTML text only.
+
+## Routed applications and JSON APIs
+
+Start the [weather API](../Examples/sdk/api/main.arcticc) with the interpreter.
+In another terminal, write a station reading and fetch it in Fahrenheit.
+
+~~~sh
+arcticc run Examples/sdk/api/main.arcticc -- 8082
+~~~
+
+~~~sh
+curl -H 'Content-Type: application/json' -d '{"temperatureC":20}' http://127.0.0.1:8082/stations/Bled
+curl 'http://127.0.0.1:8082/stations/Bled?unit=F'
+~~~
+
+Expect 68 °F. The [dashboard](http://127.0.0.1:8082/) lists the current
+stations. Ctrl+C stops the process and discards the in-memory readings.
+
+~~~arcticc
+import "std:web" as web;
+func Hello(request) {
+    return web.plain("Hello " + request["params"]["name"]);
+}
+web.serve(8082, [web.route("GET", "/hello/:name", "Hello")]);
+~~~
+
+`serve(port, routes)` binds to IPv4 loopback and blocks. Declare each handler
+as a top-level function with one argument before starting the host. A route
+is a method, a case-sensitive path and the handler's name. Matching follows
+declaration order, so put fixed paths before variable ones. A `:name` matches
+one nonempty path segment. HEAD uses the GET handler and omits the body.
+GET handlers should be read-only. Missing routes return 404, unsupported
+methods return 405 and malformed JSON returns 400.
+
+The request dictionary contains `method`, the raw `path` without the query,
+decoded `params` and `query` dictionaries, and `body` (parsed JSON for POST,
+otherwise null). Repeated query names are rejected. POST requires a content
+length and `application/json` encoded as UTF-8. Use `web.kind(value)` to check
+for `object`, `array`, `number`, `string`, `boolean` or `null` before using fields.
+Other ArcticC values yield `other`.
+
+Return `web.data(value)` for JSON, `web.plain(text)`, `web.html(page)` or
+`web.problem(message)` for a JSON error. The optional second argument is
+the HTTP status (200, 201, 400, 403, 404, 409 or 500). Defaults are 200
+for success and 400 for problems. Use `web.script(source)` to serve a
+trusted JavaScript file with status 200. Handler failures produce a generic
+500 and log details locally. Handlers run serially against shared program state.
+They cannot launch another persistent host or spawn, inspect or join
+`std:async` workers. Join any required workers before starting the server.
+
+This local development host has no authentication or TLS. It checks the Host
+header and rejects mismatched browser origins. Local programs can still call
+your handlers. Avoid sensitive data, long computations and untrusted code.
+The host limits requests to 16 KiB of headers and 16 KiB of body. Each
+connection has a 15-second cooperative deadline, including queue time.
+Interpreter loops, sleep and standard network calls observe cancellation.
+Blocking operations without cancellation support can delay other requests
+and server shutdown. Responses are limited to 4 MiB. The persistent server
+requires `arcticc run` on a computer. The scene math also works in the Playground.
 
 ## Arduino Uno
 
@@ -161,6 +277,7 @@ python -B Examples/sdk/verify.py --arcticc arcticc
 The [verifier](../Examples/sdk/verify.py) accepts a CLI executable or DLL.
 It checks names and imports, runs [module tests](../Examples/sdk/tests),
 plays the maze with a hint, exercises both form handlers in a live local
-host, checks JSON, HTML and HEAD over loopback, and checks the simulated
+host, checks JSON, HTML, GET, HEAD and POST over loopback, exercises route
+errors and game input, and checks the simulated
 trace and generated sketch. It uses Python 3's standard library. The
 Arduino compile step above is separate. No test uploads firmware.

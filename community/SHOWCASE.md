@@ -7,6 +7,10 @@ GitHub username. The [directory](projects.json) distinguishes examples
 maintained by ArcticC from independently submitted work. Every source,
 guide and license link points at a reviewed commit.
 
+Select an owner's name to see their [profile](../docs/community.md),
+libraries and current collaboration tasks. The profile uses the GitHub
+account that owns the reviewed repository.
+
 - **Open demo** loads the bundled maze or button simulator into the Playground.
   Review the code, then choose **Run**. For the maze, put one movement per
   line in **Input**, or type `?` for a hint.

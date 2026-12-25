@@ -3,7 +3,7 @@
 These files support a future contribution to
 [GitHub Linguist](https://github.com/github-linguist/linguist). They do not
 register ArcticC on GitHub. The [PR draft](PR-draft.md) is deliberately open
-until public usage and upstream tests are verified. The
+until the public usage threshold is verified and the tests are repeated on current upstream. The
 [standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) has its own tokenization tests.
 
 ## Check public usage first
@@ -53,12 +53,12 @@ The job fails when the reviewed inventory or both methods for either search
 are unavailable. Local runs without the flag still require code search.
 Raw responses, credentials and contributor identities are excluded.
 
-On 2026-12-25 a local run against the public 1.2.0 release found 144 paths
-with 134 distinct contents in [two reviewed repositories](../community/ecosystem.json).
-REST returned 120 public files in [ArcticC](https://github.com/zannx/ArcticC/tree/9319a8214d6af095c07cdffc3ea59265676c69ad)
-and zero results in the separate search excluding `zannx`. This illustrates
-the difference between a tree inventory and a search index. Independent
-adoption still needs evidence.
+The 2026-12-25 review of the public 1.3.0 release found 146 paths with
+136 distinct contents in [two reviewed repositories](../community/ecosystem.json).
+A partial REST sample showed 122 files in one repository. A separate
+query excluding `zannx` returned no matches. Neither observation establishes
+the number of files indexed in the last year. Independent adoption still
+needs evidence.
 
 ### Repeat the review
 
@@ -131,7 +131,7 @@ git -C ../linguist-review status --short
 
 The first invocation prints a unified diff without writing files. The
 second edits `lib/linguist/languages.yml` and `test/test_blob.rb` and creates
-two files in `samples/ArcticC/`. Run that step only in an unmodified
+six files in `samples/ArcticC/`. Run that step only in an unmodified
 Linguist checkout. It stops if it encounters a conflict or unfamiliar
 insertion points. Neither mode creates a commit, pushes, registers a
 submodule or opens a PR. The [YAML fragment](languages.yml) deliberately
@@ -140,72 +140,55 @@ leaves ID generation to Linguist. The color comes from the
 
 ## Verify with upstream tools
 
-Follow [Linguist's setup guide](https://github.com/github-linguist/linguist/blob/main/CONTRIBUTING.md#setting-up-a-working-environment)
-in the disposable checkout. A focused detection check can run before
-a public grammar exists. After applying the patch, run these commands
-from the Linguist root in its configured Ruby environment.
+Use a **new disposable full clone** on Linux with Git, Python 3.10+,
+Docker, Ruby and the [Linguist build prerequisites](https://github.com/github-linguist/linguist/blob/ebda35ed17a8c60935e25f0a9845507b1417e479/CONTRIBUTING.md).
+Keep the bundle outside the checkout. The following commands start in the
+ArcticC root. Run the compiler checks above first.
 
-```sh
-script/update-ids
-script/update-ids --check
-bundle exec rake samples
-bundle exec ruby -Ilib -rlinguist -e '
-  Dir["samples/ArcticC/*.arcticc"].each do |path|
-    language = Linguist.detect(Linguist::FileBlob.new(path))
-    abort path unless language&.name == "ArcticC" && language.tm_scope == "source.arcticc"
-    puts [path, language.name, language.type, language.tm_scope].join(" ")
-  end'
-bundle exec script/cross-validation --all --extensions=.arcticc
-```
+~~~sh
+git clone https://github.com/github-linguist/linguist.git ../linguist-full
+(
+  cd ../linguist-full
+  git switch --detach ebda35ed17a8c60935e25f0a9845507b1417e479
+  bundle config set --local path "$HOME/.cache/arcticc-linguist-bundle"
+  bundle config set --local without debug
+  bundle install
+)
+bash linguist/verify-upstream.sh ../linguist-full ../ArcticC.patch
+~~~
 
-Check that both ArcticC samples have a result and inspect each prediction.
-The [classifier](https://github.com/github-linguist/linguist/blob/ebda35ed17a8c60935e25f0a9845507b1417e479/script/cross-validation#L74-L105)
-normally skips unique extensions. The `--all` option includes those files
-and lets every language compete on content alone. Without `--test` the
-output includes both successes and errors. An exit code alone is insufficient.
+The [runner](verify-upstream.sh) refuses an unexpected revision or dirty
+checkout. It fetches the two historical Git fixtures used by the repository
+tests, applies the samples and runs the official grammar installer. Docker
+pulls the upstream grammar compiler. The public grammar revision must match
+the pin before and after import. A license check covers the initialized
+grammar. The script restores the untouched license records for uninitialized
+upstream grammars after the installer's cache refresh. It does not audit
+those unrelated grammars. The CodeMirror submodule is needed by upstream
+tests.
 
-Local verification used upstream
-[`ebda35e`](https://github.com/github-linguist/linguist/tree/ebda35ed17a8c60935e25f0a9845507b1417e479)
-in an isolated Ubuntu checkout. Ruby 3.2 and dependencies were extracted
-into a temporary directory. The native tokenizer was compiled from
-`ext/linguist/*.c`, and the sample cache was rebuilt with the
-[`Linguist::Samples.data` operation used by Rake](https://github.com/github-linguist/linguist/blob/ebda35ed17a8c60935e25f0a9845507b1417e479/Rakefile#L44-L47).
-Upstream's ID generator and its check succeeded. Both files were detected
-as ArcticC, programming, `source.arcticc`. The earlier classifier run
-omitted `--all`, so its zero errors give no evidence about the content of
-these two samples. Grammar registration, syntax highlighting on GitHub
-and the full upstream suite were outside this focused check.
+The runner checks generated IDs, builds sample data, checks actual file
+detection and compares each content-only classifier result against the set
+of samples. The [default classifier test](https://github.com/github-linguist/linguist/blob/ebda35ed17a8c60935e25f0a9845507b1417e479/script/cross-validation#L74-L105)
+skips unique extensions. The extra `--all --extensions=.arcticc` run lets
+all languages compete and fails here on a missing or incorrect prediction.
+Finally it runs the upstream Ruby tests and default classifier check. The
+optional patch path must be new. No commit, push or PR is created.
 
-## Complete the upstream contribution when eligible
+### Local 1.4.0 results
 
-Prepare a fresh checkout and follow the current
-[language addition instructions](https://github.com/github-linguist/linguist/blob/main/CONTRIBUTING.md#adding-a-language).
-Use the **public HTTPS repository root** of the standalone MIT grammar.
-Linguist's grammar installer adds a Git submodule and checks its license.
-A URL pointing at an ArcticC subdirectory cannot serve as that submodule.
-The [grammar directory](../editors/grammar) contains a self-contained
-repository tree. Maintain a standalone copy with that directory at the
-repository root. Before publishing a revision, run `npm ci --ignore-scripts`
-and `npm test` in the standalone checkout. Check that the output of
-`git rev-parse HEAD^{tree}` there matches `git rev-parse HEAD:editors/grammar`
-in ArcticC for an exact copy. Keep the VSIX in the main project.
-Verify that the standalone repository contains the intended revision of
-`syntaxes/arcticc.tmLanguage.json` and its own MIT license. The installer
-requires Docker. Apply the preview, then in the Linguist checkout run
+With [Linguist ebda35e](https://github.com/github-linguist/linguist/tree/ebda35ed17a8c60935e25f0a9845507b1417e479)
+and [grammar be953d9](https://github.com/zannx/ArcticC-Grammar/tree/be953d9183b2bf49d582792acc7c0404438a9935)
+the generated language ID was `101358246`. All six files were detected as
+ArcticC with scope `source.arcticc`. All six also passed content-only
+classification. The Ruby suite passed 2,140 tests with 43,045 assertions.
+The general classifier reported 14 errors in other languages, exactly the
+upstream limit. This is a local integration result. GitHub recognition
+requires a separate upstream review.
 
-```sh
-GRAMMAR_REPOSITORY_URL=https://github.com/zannx/ArcticC-Grammar
-script/add-grammar "$GRAMMAR_REPOSITORY_URL"
-script/update-ids
-script/update-ids --check
-bundle exec rake samples
-bundle exec rake test
-bundle exec script/cross-validation --test
-git diff --check
-git status --short
-```
-
-Inspect all generated changes, including the submodule, license cache and
-scope registration. Revisit heuristics if another language has claimed
-`.arcticc`. Populate the current upstream PR template with verified usage,
-sample and license links, grammar revision and actual test results.
+Before submission, check the latest upstream requirements and public
+usage again. Review the current upstream tree for collisions, update
+the pins deliberately and verify the imported grammar against
+[editors/grammar](../editors/grammar). Run `npm ci --ignore-scripts` and
+`npm test` in the grammar checkout. Regenerate the patch against a clean
+checkout and complete the [draft](PR-draft.md) with permanent source links.

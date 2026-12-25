@@ -61,6 +61,7 @@ internal sealed class EditorDocument
     internal bool IsVisualLayout => VisualEditor is not null;
     internal VisualLayoutEditor? VisualEditor { get; private set; }
     internal event Action<int, int, VisualWidgetKind, bool>? WidgetDropped;
+    internal event Action<int[], VisualSelectionCommand>? SelectionEditRequested;
     internal event Action<int>? ButtonActivated;
     internal event Action<int, VisualWidgetProperty, string?>? WidgetPropertyChanged;
     internal event Func<int, VisualWallpaperLayer?, bool>? WallpaperLayerChanged;
@@ -95,6 +96,7 @@ internal sealed class EditorDocument
             var visual = new VisualLayoutEditor(sourcePane, Editor);
             visual.Designer.WidgetDropped += (container, index, kind, documentPath) =>
                 WidgetDropped?.Invoke(container, index, kind, documentPath);
+            visual.Designer.SelectionEditRequested += (ids, command) => SelectionEditRequested?.Invoke(ids, command);
             visual.Designer.ButtonActivated += button => ButtonActivated?.Invoke(button);
             visual.Designer.PropertyChanged += (id, property, value) => WidgetPropertyChanged?.Invoke(id, property, value);
             visual.Designer.WallpaperLayerChanged += (index, layer) => WallpaperLayerChanged?.Invoke(index, layer) == true;

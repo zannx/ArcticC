@@ -17,9 +17,18 @@ internal sealed class PackageRegistry
     private readonly Uri? _url;
     private readonly bool _bundled;
     private SortedDictionary<string, string>? _index;
+    private Dictionary<string, PackageCatalogEntry>? _catalog;
+    private (PackageId Id, string Hash)? _required;
+    private SortedDictionary<string, string> Index => _index ??= ReadIndex(Fetch(IndexFile));
+    internal bool Community { get; }
+    internal IReadOnlyDictionary<string, PackageCatalogEntry> Catalog =>
+        _catalog ??= PackageCatalogEntry.Load(Fetch("catalog.json"), Index);
 
-    internal PackageRegistry(string? location, bool bundled = false)
+    internal PackageRegistry(string? location, bool bundled = false, bool community = false)
     {
+        Community = community;
+        if (community)
+            location ??= PackageCatalogEntry.RegistryUrl;
         if (bundled)
         {
             _bundled = true;
@@ -90,12 +99,30 @@ internal sealed class PackageRegistry
         return files;
     });
 
-    internal byte[] Fetch(PackageId id)
+    internal void Require(PackageId id, string hash)
     {
+        ValidateHash(hash);
+        _required = (id, hash);
+    }
+
+    internal (PackageArchive Archive, string Hash, int Bytes) Inspect(PackageId id, string? lockedHash = null)
+    {
+        PackageCatalogEntry? entry = Community
+            ? Catalog.GetValueOrDefault(id.ToString()) ?? throw new InvalidDataException($"No reviewed release for {id}.")
+            : null;
         byte[] bytes = Fetch(ArchivePath(id));
-        if (_index != null && _index.TryGetValue(id.ToString(), out string? digest) && Hash(bytes) != digest)
+        string hash = Hash(bytes);
+        if (_required is { } pin && pin.Id == id && hash != pin.Hash)
+            throw new InvalidDataException($"SHA-256 mismatch for {id} against --sha256.");
+        if (lockedHash != null && lockedHash != hash)
+            throw new InvalidDataException($"SHA-256 mismatch for {id}. Refusing modified registry content.");
+        if (_index != null && _index.TryGetValue(id.ToString(), out string? digest) && hash != digest)
             throw new InvalidDataException($"SHA-256 mismatch for {id} in the registry index.");
-        return bytes;
+        var archive = PackageArchive.Open(id, bytes);
+        if (entry != null && (archive.Packages.Count != entry.Dependencies.Count ||
+            archive.Packages.Any(p => entry.Dependencies.GetValueOrDefault(p.Key) != p.Value)))
+            throw new InvalidDataException($"Catalog dependencies differ from {id}.");
+        return (archive, hash, bytes.Length);
     }
 
     internal static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
@@ -117,11 +144,35 @@ internal sealed class PackageRegistry
             throw new InvalidDataException("Expected a lowercase SHA-256 digest.");
     }
 
-    internal IEnumerable<PackageId> Search(string term) =>
-        (_index ??= ReadIndex(Fetch(IndexFile))).Keys.Select(PackageId.Parse)
-            .Where(id => id.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+    internal IEnumerable<PackageId> Search(string term)
+    {
+        var catalog = Community ? Catalog : null;
+        return Index.Keys.Select(PackageId.Parse)
+            .Where(id => catalog != null ? catalog[id.ToString()].Matches(term) :
+                id.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
             .OrderBy(id => id.Name, StringComparer.Ordinal)
             .ThenByDescending(id => Version.Parse(id.Version));
+    }
+
+    internal void Describe(PackageId id, TextWriter output)
+    {
+        var (archive, hash, bytes) = Inspect(id);
+        output.WriteLine($"{id} ({bytes} bytes)");
+        if (Community)
+        {
+            var entry = Catalog[id.ToString()];
+            output.WriteLine(entry.Summary);
+            if (entry.SummarySl != "")
+                output.WriteLine(entry.SummarySl);
+            output.WriteLine($"Author: {entry.Author} | License: {entry.License}");
+            output.WriteLine($"Source: {entry.Source}");
+        }
+        output.WriteLine($"SHA-256: {hash}");
+        foreach (var (name, version) in archive.Packages.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            output.WriteLine($"Dependency: {name}@{version}");
+        foreach (string file in archive.Files.Keys.Order(StringComparer.Ordinal))
+            output.WriteLine($"Module: {file}");
+    }
 
     internal PackageId Latest(string name)
     {

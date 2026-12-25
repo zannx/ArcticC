@@ -1,11 +1,37 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using ArcticC.Runtime;
+using ArcticC.Syntax;
 
 namespace ArcticC.Tests;
 
 public sealed class StandardNetworkTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProgramCancellationInterruptsPendingNetworkRead(bool http)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var stop = new CancellationTokenSource();
+        string source = http
+            ? $$"""import "std:http" as client; client.get("http://127.0.0.1:{{port}}/", 60000);"""
+            : $$"""import "std:net" as client; client.exchange("127.0.0.1", {{port}}, "hello", 60000);""";
+        var interpreter = new Interpreter(TextWriter.Null, TextReader.Null, TextWriter.Null, [], stop.Token);
+        var program = Parser.Parse(Lexer.Tokenize(source));
+        Task running = Task.Run(() => interpreter.Execute(program));
+
+        using var peer = await listener.AcceptTcpClientAsync(deadline.Token);
+        using var stream = peer.GetStream();
+        Assert.True(await stream.ReadAsync(new byte[128], deadline.Token) > 0);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(3)));
+    }
+
     [Fact]
     public async Task TcpExchangeSendsEofAndReceivesUtf8()
     {

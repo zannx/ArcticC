@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contributors · ArcticC</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="learn.css">
+  <link rel="stylesheet" href="hub.css">
+  <link rel="stylesheet" href="people.css">
+  <script type="module" src="people.js"></script>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
+      <a href="./" data-sl="Igrišče">Playground</a>
+      <a href="academy.html" data-sl="Akademija">Academy</a>
+      <a href="docs.html" data-sl="Navodila">Docs</a>
+      <a href="projects.html" data-sl="Projekti">Projects</a>
+      <a class="active" href="community.html" data-sl="Skupnost">Community</a>
+      <a class="github" href="https://github.com/zannx/ArcticC">GitHub ↗</a>
+    </nav>
+  </header>
+  <main class="wrap hub people">
+    <div class="hero">
+      <select id="lang" aria-label="Language / Jezik"><option value="en">English</option><option value="sl">Slovenščina</option></select>
+      <h1 data-sl="Avtorji in sodelovanje">Authors and collaboration</h1>
+      <p data-sl="Poišči avtorje pregledanih projektov in knjižnic ali izberi nalogo, pri kateri želiš pomagati.">Find the people behind reviewed projects and libraries, or pick a contribution to work on.</p>
+      <div class="actions">
+        <a id="share" class="primary" data-sl="Predlagaj projekt ↗" href="https://github.com/zannx/ArcticC/issues/new?template=project-showcase.yml">Submit a project ↗</a>
+        <a href="docs-community.html" data-sl="Kako do profila">How to get listed</a>
+      </div>
+    </div>
+    <noscript>Enable JavaScript or read the <a href="docs-community.html">community guide</a>.</noscript>
+    <div class="heading" id="directory" hidden>
+      <div class="switch">
+        <button id="tasks" type="button" aria-controls="results" data-sl="Naloge">Tasks</button>
+        <button id="authors" type="button" aria-controls="results" data-sl="Avtorji">Authors</button>
+      </div>
+      <div class="filters">
+        <select id="area"></select>
+        <input id="filter" type="search" maxlength="80">
+      </div>
+    </div>
+    <p id="status-line" role="status"></p>
+    <section id="results"></section>
+  </main>
+</body>
+</html>

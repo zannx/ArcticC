@@ -1,0 +1,63 @@
+import "../orbit/simulation.arcticc" as flight;
+import "std:game" as game;
+import "std:test" as test;
+
+stage = game.scene(30, 20);
+hero = game.spawn(stage, "hero", 0, 0, 6, 8, 10, 5);
+gate = game.spawn(stage, "gate", 6, 0, 4, 9);
+test.equal(game.overlaps(hero, gate), false);
+game.advance(stage, 0.1);
+test.equal(hero.x, 1);
+test.equal(hero.y, 0.5);
+test.equal(game.overlaps(hero, gate), true);
+test.equal(game.overlaps(gate, hero), true);
+game.advance(stage, 10);
+game.contain(stage, hero);
+test.equal(hero.x, 24);
+test.equal(hero.y, 12);
+test.equal(game.ticks(stage, 9), 0);
+test.equal(game.ticks(stage, 7), 1);
+test.equal(game.ticks(stage, 3000), 6);
+test.equal(game.axis(true, true), 0);
+test.equal(game.axis(true, false), -1);
+test.equal(game.axis(false, true), 1);
+frame = game.snapshot(stage);
+test.equal(frame["sprites"][0][1], 24);
+test.equal(game.despawn(stage, hero), true);
+test.equal(game.despawn(stage, hero), false);
+test.equal(stage.sprites[0].kind, "gate");
+test.equal(len(frame["sprites"]), 2);
+
+run = flight.start();
+initial = flight.update(run, false, false, 0);
+test.equal(initial["fuel"], 3);
+test.equal(initial["score"], 0);
+test.equal(initial["state"], "flying");
+flight.update(run, true, false, 16);
+test.require(run.ship.x < initial["sprites"][0][1], "Moving left decreases x");
+flight.update(run, false, true, 16);
+test.equal(run.ship.x, initial["sprites"][0][1]);
+
+func hit(session, kind) {
+    local item = session.world.sprites[1];
+    item.kind = kind;
+    item.x = session.ship.x;
+    item.y = session.ship.y;
+    return flight.update(session, false, false, 16);
+}
+for (i = 0; i < 10; i = i + 1) {
+    hit(run, "spark");
+}
+test.equal(run.state, "won");
+test.equal(run.score, 10);
+hit(run, "rock");
+test.equal(run.fuel, 3);
+
+lost = flight.start();
+for (i = 0; i < 3; i = i + 1) {
+    hit(lost, "rock");
+}
+test.equal(lost.state, "lost");
+test.equal(lost.fuel, 0);
+hit(lost, "spark");
+test.equal(lost.score, 0);

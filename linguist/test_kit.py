@@ -27,7 +27,7 @@ class PreparationTests(unittest.TestCase):
         edits = stage.plan(self.root)
         self.assertEqual(self.languages.read_bytes(), before)
         self.assertFalse((self.root / stage.SAMPLES).exists())
-        self.assertEqual(len(edits), 4)
+        self.assertEqual(len(edits), 2 + len(stage.EXPECTED))
         with patch("stage.subprocess.run") as git:
             git.return_value.stdout = b""
             stage.apply(self.root, edits)

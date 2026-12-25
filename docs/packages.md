@@ -7,6 +7,24 @@ replace `arcticc` in the commands below with `dotnet run --project ArcticC --`.
 
 ## Install a library
 
+With ArcticC 1.4, look up a reviewed community release and inspect its GitHub
+source, license, archive digest, dependencies and module list before installing.
+These commands use the same public registry.
+
+~~~sh
+arcticc pkg search temperature --community
+arcticc pkg info sensor-units@1.0.0 --community
+arcticc install sensor-units@1.0.0 --community --project station --sha256 51da93f855f24cf5a941b7ad0877fef7a5ead66c2a0e9e2e9e0e8d4a1efbb48f
+arcticc install --locked --community --project station
+~~~
+
+The optional `--sha256` binds an exact `name@version` to an expected
+lowercase digest, such as the one recorded in the reviewed
+[Sensor Units release](../community/registry/sensor-units/1.0.0/metadata.json).
+Obtain it from a trusted source. Pinning the first download protects against
+changes since review. The lock file stores hashes for the whole graph for
+future restores. Neither installing nor inspecting a package executes its code.
+
 Use `arcticc install <name>` to install and pin the latest numeric version.
 Use `name@x.y.z` to select an exact version. With no name, the command
 restores the project's dependencies. It uses the same package resolver,
@@ -30,7 +48,10 @@ restoring an existing lock file without changing it.
 
 The [community registry guide](registry.md) covers the additional
 `sensor-units` package and the review process for independent maintainers.
-Build a static registry locally or use its deployed URL with `--registry`.
+Use `--community` for the [public catalog](https://arcticc-playground.clean-gecko-7746.chatgpt.site/registry/catalog.json).
+Combine it with `--registry <path-or-url>` to choose a community mirror.
+Community mode ignores `ARCTICC_REGISTRY` and requires both the catalog
+and index, including matching hashes, on the selected source.
 
 Select one source for the entire dependency graph. An explicit `--registry`
 or `--bundled` takes precedence over `ARCTICC_REGISTRY`. Without any of
@@ -95,9 +116,11 @@ components such as `1.2.3`, without leading zeros, ranges or prerelease suffixes
 
 | Command | Effect |
 | --- | --- |
-| `pkg init <name> [--version <x.y.z>]` | Create package metadata. The default version is `0.1.0`. |
+| `pkg init <name> [--version <x.y.z>] [--mit-holder <name>]` | Create package metadata. The default version is `0.1.0`. Optionally create a new MIT license. |
 | `pkg publish` | Publish the current package to a directory. |
-| `pkg search [term]` | List matching versions, newest first within each name. |
+| `pkg submit --help` | Show how to prepare a local folder for community review. |
+| `pkg search [term]` | List matching versions, newest first within each name. With `--community`, also search authors and English and Slovenian summaries. |
+| `pkg info <name>[@<version>]` | Inspect an archive without creating a project. With `--community`, also show the reviewed metadata. |
 | `pkg add <name>[@<version>]` | Install the specified version or select the highest numeric version and pin it. Use again to upgrade or downgrade. |
 | `pkg restore [--locked]` | Fetch and verify all direct and transitive dependencies. Locked mode requires an existing matching lock file. |
 | `pkg install [<name>[@<version>]]` | Alias for `add` with a name, or `restore` without one. |

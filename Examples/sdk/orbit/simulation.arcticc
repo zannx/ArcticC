@@ -1,0 +1,65 @@
+import "std:game" as game;
+
+type Flight {
+    world;
+    ship;
+    fuel;
+    score;
+    seed;
+    state;
+}
+
+° Repeatable patterns make a route possible to practise and replay. °
+func scatter(run, item) {
+    run.seed = (run.seed * 48271) % 2147483647;
+    item.x = 16 + run.seed % (run.world.width - 32 - item.width);
+    item.y = -item.height;
+    item.vy = 120 + run.score * 9 + run.seed % 60;
+}
+
+export func start() {
+    local world = game.scene(640, 380);
+    local ship = game.spawn(world, "ship", 296, 318, 48, 23);
+    local run = Flight(world, ship, 3, 0, 29, "flying");
+    for (local i = 0; i < 9; i = i + 1) {
+        local kind = "spark";
+        if (i % 3 == 2) { kind = "rock"; }
+        local size = 23;
+        if (kind == "rock") { size = 34; }
+        local item = game.spawn(world, kind, 0, 0, size, size);
+        scatter(run, item);
+        item.y = 105 - 88 * i;
+    }
+    world.sprites[1].x = 309;
+    return run;
+}
+
+export func update(run, left, right, elapsedMs) {
+    local frames = game.ticks(run.world, elapsedMs);
+    for (local step = 0; step < frames and run.state == "flying"; step = step + 1) {
+        run.ship.vx = 435 * game.axis(left, right);
+        game.advance(run.world, 0.016);
+        game.contain(run.world, run.ship);
+        for (item : run.world.sprites) {
+            if (item.kind == "ship") { continue; }
+            if (game.overlaps(run.ship, item)) {
+                if (item.kind == "spark") {
+                    run.score = run.score + 1;
+                    if (run.score == 10) { run.state = "won"; }
+                } else {
+                    run.fuel = run.fuel - 1;
+                    if (run.fuel == 0) { run.state = "lost"; }
+                }
+                scatter(run, item);
+                if (run.state != "flying") { break; }
+            } else if (item.y > run.world.height) {
+                scatter(run, item);
+            }
+        }
+    }
+    local frame = game.snapshot(run.world);
+    frame["fuel"] = run.fuel;
+    frame["score"] = run.score;
+    frame["state"] = run.state;
+    return frame;
+}

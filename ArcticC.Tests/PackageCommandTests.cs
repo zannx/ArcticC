@@ -317,5 +317,117 @@ public sealed class PackageCommandTests : IDisposable
         Assert.Equal("5", Run("run", entry));
     }
 
+    private JsonObject CatalogFixture()
+    {
+        Publish("gauge", "1.0.0", "assert(false); export func reading() { return 73; }");
+        var index = JsonNode.Parse(File.ReadAllText(At("registry/index.json")))!;
+        const string repository = "https://github.com/example/gauge";
+        string revision = new('a', 40);
+        var item = new JsonObject
+        {
+            ["name"] = "gauge", ["version"] = "1.0.0", ["license"] = "MIT",
+            ["repository"] = repository, ["author"] = "example", ["revision"] = revision,
+            ["source"] = repository + "/tree/" + revision, ["bundled"] = false,
+            ["summary"] = "Process pressure measurements.", ["summary_sl"] = "Obdelaj meritve tlaka.",
+            ["dependencies"] = new JsonObject(), ["sha256"] = index["gauge@1.0.0"]!.DeepClone()
+        };
+        Write("registry/catalog.json", new JsonArray(item).ToJsonString());
+        return item;
+    }
+
+    [Fact]
+    public void CommunityLicenseTemplateIsOptInAndNeverOverwritesAnExistingNotice()
+    {
+        Ok("plain", "init", "plain");
+        Assert.False(File.Exists(At("plain/LICENSE")));
+        Write("mine/LICENSE", "Keep this notice.");
+        Fails("mine", "init", "mine", "--mit-holder", "Test Team");
+        Assert.Equal("Keep this notice.", File.ReadAllText(At("mine/LICENSE")));
+        Assert.False(File.Exists(At("mine/arcticc.json")));
+        Fails("invalid", "init", "bad", "--mit-holder", "B°B");
+        Assert.False(Directory.Exists(At("invalid")));
+        Directory.CreateDirectory(At("bad/src/lib.arcticc"));
+        Fails("bad", "init", "bad", "--mit-holder", "Test Team");
+        Assert.False(File.Exists(At("bad/LICENSE")));
+        Ok("issued", "init", "issued", "--mit-holder", "Maja Čop");
+        Assert.Contains("Maja Čop\n\nPermission is hereby granted", File.ReadAllText(At("issued/LICENSE")));
+    }
+
+    [Fact]
+    public void CommunitySearchAndInfoResolveMetadataWithoutInstallingOrRunningCode()
+    {
+        var item = CatalogFixture();
+        foreach (var query in new[] { "meritve", "PRESSURE", "Example", "gau" })
+            Assert.StartsWith("gauge@1.0.0  Process pressure", Ok("app", "search", query, "--community"));
+        Assert.Empty(Ok("app", "search", "absent", "--community"));
+        string result = Ok("app", "info", "gauge", "--community");
+        Assert.Contains("License: MIT", result);
+        Assert.Contains(item["source"]!.ToString(), result);
+        Assert.Contains("SHA-256: " + item["sha256"], result);
+        Assert.Contains("Module: lib.arcticc", result);
+        Assert.Equal(result, Ok("app", "info", "gauge@1.0.0", "--community"));
+        Assert.Contains("Dependency: series@1.0.0", Run("pkg", "info", "telemetry", "--bundled"));
+        Assert.False(Directory.Exists(At("app")));
+
+        string hash = item["sha256"]!.ToString();
+        Assert.Contains("SHA-256", Fails("app", "install", "gauge@1.0.0", "--community", "--sha256", new string('0', 64)));
+        Assert.False(Directory.Exists(At("app")));
+        Ok("app", "install", "gauge@1.0.0", "--community", "--sha256", hash);
+        Ok("app", "restore", "--locked", "--community");
+        Assert.Contains(hash, File.ReadAllText(At("app/arcticc.lock.json")));
+        File.AppendAllText(At("registry/gauge/1.0.0.json"), " ");
+        Assert.Contains("SHA-256", Fails("other", "install", "gauge@1.0.0", "--community"));
+        Assert.False(Directory.Exists(At("other")));
+    }
+
+    [Theory]
+    [InlineData("summary", "Unsafe\u001b[0m")]
+    [InlineData("source", "https://example.invalid/")]
+    [InlineData("author", "unknown")]
+    [InlineData("sha256", "invalid")]
+    [InlineData("license", "unknown")]
+    [InlineData("revision", "main")]
+    [InlineData("repository", "https://github.com/example/..")]
+    [InlineData("name", null)]
+    public void CommunityRejectsInconsistentOrUnsafeCatalogs(string field, string? value)
+    {
+        var item = CatalogFixture();
+        item[field] = value;
+        Write("registry/catalog.json", item.Parent!.ToJsonString());
+        Fails("app", "search", "--community");
+        Fails("app", "install", "gauge@1.0.0", "--community");
+        Assert.False(Directory.Exists(At("app")));
+    }
+
+    [Fact]
+    public void CommunityRequiresAOneToOneCatalogWithMatchingDependencyPins()
+    {
+        var item = CatalogFixture();
+        Write("registry/catalog.json", "[]");
+        Fails("app", "search", "--community");
+        Write("registry/catalog.json", new JsonArray(item.DeepClone(), item.DeepClone()).ToJsonString());
+        Fails("app", "search", "--community");
+        item["dependencies"]!["gauge"] = "1.0.0";
+        Write("registry/catalog.json", item.Parent!.ToJsonString());
+        Assert.Contains("dependencies differ", Fails("app", "install", "gauge@1.0.0", "--community"));
+        Assert.False(Directory.Exists(At("app")));
+    }
+
+    [Theory]
+    [InlineData("pkg", "info")]
+    [InlineData("pkg", "publish", "--community")]
+    [InlineData("pkg", "submit", "--dry-run")]
+    [InlineData("pkg", "info", "series", "--community", "--bundled")]
+    [InlineData("install", "--locked", "--sha256", "abc")]
+    [InlineData("install", "series", "--sha256", "abc")]
+    [InlineData("install", "series@1.0.0", "--sha256", "abc")]
+    public void InvalidRegistryOptionsAreRejectedEarly(params string[] args)
+    {
+        using var errors = new StringWriter();
+        Assert.Equal(2, Program.Run([.. args, "--project", At("nowhere")], TextReader.Null, TextWriter.Null, errors));
+        Assert.NotEmpty(errors.ToString());
+        Assert.False(Directory.Exists(At("nowhere")));
+    }
+
     public void Dispose() => _root.Delete(recursive: true);
 }

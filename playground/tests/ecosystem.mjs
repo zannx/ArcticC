@@ -96,9 +96,15 @@ export async function testEcosystem(page, url) {
     await page.fill('#filter', 'sensor-units');
     const command = 'arcticc install sensor-units@1.0.0 --registry ' + url + 'registry/';
     const entry = page.locator('#catalog article').filter({has: page.getByText('sensor-units', {exact:true})}).first();
-    assert.equal(await entry.locator('code').textContent(), command);
-    await entry.locator('button').click();
+    assert.equal(await entry.locator(':scope > code').textContent(), command);
+    await entry.locator(':scope > .actions button').click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command);
+    const items = await (await page.request.get(url + 'registry/catalog.json')).json();
+    const item = items.find(row => row.name === 'sensor-units' && row.version === '1.0.0');
+    assert.match(item.sha256, /^[0-9a-f]{64}$/);
+    await entry.locator('summary').click();
+    await entry.locator('details button').click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command + ' --sha256 ' + item.sha256);
     await page.locator('#start a').first().click();
     await page.waitForSelector('#submit-a-library');
     await page.setViewportSize(viewport);

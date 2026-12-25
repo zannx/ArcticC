@@ -1,0 +1,27 @@
+name: Project collaboration
+description: Discuss a contribution with the ArcticC community
+title: "[Collaboration] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check existing discussions first. Use public information only.
+        Najprej preveri odprte pogovore. Uporabi samo javne podatke.
+  - type: input
+    id: project
+    attributes:
+      label: Project source / Izvorna koda projekta
+    validations:
+      required: true
+  - type: input
+    id: task
+    attributes:
+      label: Contribution / Prispevek
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: What will you try and how will you test it? / Kaj želiš narediti in kako boš to preveril?
+    validations:
+      required: true

@@ -236,6 +236,7 @@ internal static class VisualHttp
         string reason = response.Status switch
         {
             HttpStatusCode.OK => "OK",
+            HttpStatusCode.Created => "Created",
             HttpStatusCode.NoContent => "No Content",
             HttpStatusCode.BadRequest => "Bad Request",
             HttpStatusCode.Forbidden => "Forbidden",

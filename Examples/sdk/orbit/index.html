@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- ArcticC Frost Relay v1 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frost Relay · ArcticC</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;
+background:radial-gradient(ellipse at 42% 34%,#12384b,#071929 60%,#040c18);color:#eafaff;
+font:16px/1.5 system-ui,sans-serif}
+main{width:min(92vw,840px);padding:24px 0}
+header,footer,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,4vw,36px);letter-spacing:-.05em}
+header p,.label{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#7bf3d6}
+#score,#fuel{font:600 18px/1.4 ui-monospace,monospace}
+#fuel{color:#ffb287;letter-spacing:.1em}
+section{position:relative;overflow:hidden;border:1px solid #49839a;border-radius:20px;margin:18px 0;
+box-shadow:0 24px 50px #01081775}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+#screen{position:absolute;inset:0;display:grid;justify-items:center;align-content:center;
+background:radial-gradient(ellipse,#061328bf,#05152e2b);text-align:center;gap:10px}
+#screen[hidden]{display:none}
+h2{font-size:clamp(22px,5vw,44px);line-height:1.04;letter-spacing:-.04em}
+button{color:#eefaff;border-radius:14px;padding:13px 22px;cursor:pointer;background:#163449;
+border:1px solid #325369;font:600 16px system-ui;touch-action:none;user-select:none;-webkit-user-select:none}
+button:active,button.active{background:#236e7c}
+button:focus-visible{outline:3px solid white;outline-offset:3px}
+#start{background:#7bf3d6;color:#10273a;padding:12px 30px;border:0}
+#start:hover{background:#c9fff3}
+#left,#right{font-size:22px;line-height:1.1;min-width:80px}
+footer{gap:20px;color:#c3d6e5;flex-wrap:wrap}
+footer p,#message{font-size:clamp(13px,2.4vw,15px)}
+.controls{position:relative;flex:auto;max-width:320px}
+@media(max-width:670px){.controls{width:100%;max-width:none}.controls button{flex:1}
+header{gap:8px}#score,#fuel{font-size:14px}#screen{gap:7px}footer{gap:14px}}
+</style>
+<main>
+<header>
+<div><p>ArcticC · Orbit 01</p><h1>Frost Relay</h1></div>
+<div><p>Crystals</p><span id="score">00 / 10</span></div>
+<div><p>Shield</p><span id="fuel">◆◆◆</span></div>
+</header>
+<section>
+<canvas id="sky" width="1280" height="760" aria-label="Crescent spacecraft over a mountain range"></canvas>
+<div id="screen" aria-live="polite">
+<h2 id="title">Ride the aurora</h2>
+<p id="message">Catch 10 crystals. Dodge the hot rocks.</p>
+<button id="start" type="button">Launch</button>
+</div>
+</section>
+<footer>
+<p>Steer with ← → or A and D. Space pauses the flight.</p>
+<div class="controls">
+<button id="left" aria-label="Fly left">←</button>
+<button id="pause">Pause</button>
+<button id="right" aria-label="Fly right">→</button>
+</div>
+</footer>
+</main>
+<script src="/player.js"></script>
+</html>

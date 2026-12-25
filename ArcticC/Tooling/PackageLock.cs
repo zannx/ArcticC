@@ -84,14 +84,10 @@ internal sealed record PackageLock(string Format, Dictionary<string, string> Roo
 
         LockedPackage Download(PackageId id, LockedPackage? pinned)
         {
-            byte[] bytes = registry.Fetch(id);
-            if ((total += bytes.Length) > 64 * 1024 * 1024)
+            var (archive, hash, bytes) = registry.Inspect(id, pinned?.Sha256);
+            if ((total += bytes) > 64 * 1024 * 1024)
                 throw new InvalidDataException("Package graph exceeds 64 MiB.");
 
-            string hash = PackageRegistry.Hash(bytes);
-            if (pinned != null && pinned.Sha256 != hash)
-                throw new InvalidDataException($"SHA-256 mismatch for {id}. Refusing modified registry content.");
-            var archive = PackageArchive.Open(id, bytes);
             foreach (var (file, contents) in archive.Installation())
             {
                 string path = Resolve(root, $"{PackageId.Cache}/{id.Name}/{id.Version}/{file}");

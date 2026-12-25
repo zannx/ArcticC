@@ -45,6 +45,7 @@ internal sealed partial class EditorForm
         AttachEditorModuleHints(document.Editor);
         document.DesignerSelected += () => RefreshVisualDesigner(document);
         document.WidgetDropped += (container, index, kind, documentPath) => AddVisualWidget(document, container, index, kind, documentPath);
+        document.SelectionEditRequested += (ids, command) => EditVisualSelection(document, ids, command);
         document.ButtonActivated += button => EditVisualButtonEvent(document, button);
         document.WidgetPropertyChanged += (id, property, value) => EditVisualWidgetProperty(document, id, property, value);
         document.WallpaperLayerChanged += (index, layer) => EditVisualWallpaperLayer(document, index, layer);

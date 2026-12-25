@@ -33,3 +33,30 @@ export func serveReport(port, title, fields, timeoutMs = 10000) {
 export func serveJson(port, value, timeoutMs = 10000) {
     return http.serveOnce(port, "application/json; charset=utf-8", json.stringify(value), timeoutMs);
 }
+° A persistent interpreter host. Names bind to top-level functions at startup. °
+export func route(method, pattern, handler) {
+    return [method, pattern, handler];
+}
+export func serve(port, routes) {
+    return __stdlib("http.serve", [port, routes]);
+}
+export func kind(value) {
+    return __stdlib("http.valueType", [value]);
+}
+export func data(value, status = 200) {
+    return [status, "application/json", json.stringify(value)];
+}
+export func html(page, status = 200) {
+    return [status, "text/html", page];
+}
+export func script(source) {
+    return [200, "text/javascript", source];
+}
+export func plain(message, status = 200) {
+    return [status, "text/plain", message];
+}
+export func problem(message, status = 400) {
+    local detail = dict();
+    detail["error"] = message;
+    return data(detail, status);
+}

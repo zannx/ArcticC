@@ -239,6 +239,7 @@ internal sealed partial class VisualDesignerControl : UserControl
             VisibleChanged -= ConstraintVisibilityChanged;
             clockTimer.Dispose();
             buttonImageTooltip.Dispose();
+            selectionMenu.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -290,9 +291,9 @@ internal sealed partial class VisualDesignerControl : UserControl
         }
     }
 
-    private void SelectWidget(VisualDesignNode? widget)
+    private void SelectWidget(VisualDesignNode? widget, bool extend = false, int[]? restore = null)
     {
-        int? previous = selectedWidget?.Id;
+        widget = UpdateSelection(widget, extend, restore);
         selectedWidget = widget;
         SynchronizeHierarchySelection(widget);
         if (calendarPreview is { } calendar)
@@ -306,10 +307,6 @@ internal sealed partial class VisualDesignerControl : UserControl
             supportsTerminal: terminalAvailable,
             inheritedLetterSpacing: widget is null ? null : displayedLayout?.GetInheritedLetterSpacing(widget.Id),
             constraintParent: widget is null ? null : displayedLayout?.GetParent(widget.Id));
-        if (previous is int oldId && selectionSurfaces.TryGetValue(oldId, out Control? old))
-            old.Invalidate();
-        if (widget is not null && selectionSurfaces.TryGetValue(widget.Id, out Control? current))
-            current.Invalidate();
         RefreshConstraintLinks();
         RefreshConstraintInspector();
     }
@@ -319,9 +316,11 @@ internal sealed partial class VisualDesignerControl : UserControl
         selectionSurfaces.Add(node.Id, surface);
         PaintEventHandler outline = (_, args) =>
         {
-            if (selectedWidget?.Id != node.Id || surface.Width < 2 || surface.Height < 2)
+            if (!selectionIds.Contains(node.Id) || surface.Width < 2 || surface.Height < 2)
                 return;
             using var pen = new Pen(SelectionOutline, Scale(2));
+            if (selectedWidget?.Id != node.Id)
+                pen.DashStyle = DashStyle.Dash;
             args.Graphics.DrawRectangle(pen, 1, 1, surface.Width - 2, surface.Height - 2);
         };
         if (surface is SpacedPreviewLabel label)
@@ -336,9 +335,20 @@ internal sealed partial class VisualDesignerControl : UserControl
     private void RegisterSelectionClick(Control control, Func<VisualDesignNode?> resolve) =>
         control.MouseDown += (_, args) =>
         {
-            if (args.Button == MouseButtons.Left && resolve() is { } node && selectedWidget?.Id != node.Id &&
-                CommitPendingProperties() && displayedLayout is { } current)
-                SelectWidget(current.GetNode(node.Id));
+            if (args.Button is not (MouseButtons.Left or MouseButtons.Right) || resolve() is not { } node)
+                return;
+            bool right = args.Button == MouseButtons.Right;
+            bool extend = !right && ModifierKeys.HasFlag(Keys.Control);
+            Point location = control.PointToScreen(args.Location);
+            if (!CommitPendingProperties() || displayedLayout is not { } current)
+                return;
+            bool keep = right ? selectionIds.Contains(node.Id) : selectedWidget?.Id == node.Id && selectionIds.Count == 1;
+            if (!keep)
+                SelectWidget(current.GetNode(node.Id), extend);
+            if (!viewport.ContainsFocus && !hierarchy.ContainsFocus)
+                hierarchy.Focus();
+            if (right && selectionActions.Enabled)
+                selectionMenu.Show(location);
         };
 
     private Control CreateToolbox()

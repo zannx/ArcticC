@@ -12,21 +12,28 @@ internal static class PackageCommand
     internal const string Usage = """
         Usage: arcticc pkg <command> [--project <directory>] [--registry <directory|https-url> | --bundled]
           init <name> [--version <x.y.z>]  Create package metadata and src/lib.arcticc
+            [--mit-holder <name>]          Also create a new MIT LICENSE for this holder
           publish                          Publish an immutable version to a directory
           search [term]                    Find published package versions
+          info <name>[@<version>]          Inspect files, dependencies and SHA-256 without installing
+          submit                           Prepare a community release for review (see 'pkg submit --help')
           add <name>[@<version>]           Install a package and record its exact version
           restore [--locked]               Verify and install the full dependency graph
           install [<name>[@<version>]]     Alias for add, or restore without an argument
           list                             Show direct and transitive dependencies
           remove <name>                    Remove a direct dependency and prune its lock
         Set ARCTICC_REGISTRY or use ~/.arcticc/registry. Without either, reads use the bundled libraries.
-        Use --bundled with search, add, install or restore for offline access to series and telemetry.
+        Use --bundled with search, info, add, install or restore for offline access to series and telemetry.
+        Use --community to read the public library catalog. Add --registry to select a community mirror.
+        Use --sha256 <digest> with an exact name@version on add or install to require specific bytes.
         """;
 
     private const string InstallUsage = """
         Usage: arcticc install [<name>[@<version>]] [--project <directory>] [--registry <directory|https-url> | --bundled]
                arcticc install --locked [--project <directory>] [--registry <directory|https-url> | --bundled]
         With a name, pin a package. Without a name, restore the project's dependencies.
+        Use --community for reviewed libraries, optionally with --registry to select a community mirror.
+        With an exact name@version use --sha256 <digest> to verify the selected archive.
         Use --locked to require an unchanged lock file. Try 'arcticc install telemetry --bundled' offline.
         """;
 
@@ -39,8 +46,9 @@ internal static class PackageCommand
         }
 
         bool install = args[0] == "install";
-        string usage = install ? InstallUsage : Usage;
-        if (install && args.Count == 2 && args[1] is "--help" or "-h")
+        bool submit = args[0] == "submit";
+        string usage = install ? InstallUsage : submit ? PackageSubmission.Usage : Usage;
+        if (args.Count == 2 && args[1] is "--help" or "-h")
         {
             output.WriteLine(usage);
             return 0;
@@ -49,8 +57,9 @@ internal static class PackageCommand
         try
         {
             string action = args[0];
-            string? argument = null, project = null, location = null, version = null;
-            bool locked = false, bundled = false;
+            string? argument = null, project = null, location = null, version = null, holder = null;
+            string? digest = null, repository = null, revision = null, summary = null, summarySl = null, destination = null;
+            bool locked = false, bundled = false, community = false, dryRun = false;
             for (int i = 1; i < args.Count; i++)
             {
                 string option = args[i];
@@ -66,7 +75,16 @@ internal static class PackageCommand
                     case "--project" when project == null: project = Value(); break;
                     case "--registry" when location == null && !bundled: location = Value(); break;
                     case "--bundled" when !bundled && location == null: bundled = true; break;
+                    case "--community" when !community: community = true; break;
+                    case "--sha256" when digest == null: digest = Value(); break;
+                    case "--repository" when submit && repository == null: repository = Value(); break;
+                    case "--revision" when submit && revision == null: revision = Value(); break;
+                    case "--summary" when submit && summary == null: summary = Value(); break;
+                    case "--summary-sl" when submit && summarySl == null: summarySl = Value(); break;
+                    case "--output" when submit && destination == null: destination = Value(); break;
+                    case "--dry-run" when submit && !dryRun: dryRun = true; break;
                     case "--version" when action == "init" && version == null: version = Value(); break;
+                    case "--mit-holder" when action == "init" && holder == null: holder = Value(); break;
                     case "--locked" when !locked: locked = true; break;
                     default:
                         if (argument != null || option.StartsWith('-') || string.IsNullOrWhiteSpace(option))
@@ -78,20 +96,30 @@ internal static class PackageCommand
 
             if (action == "install")
                 action = argument == null ? "restore" : "add";
-            if ((locked && action != "restore") || (bundled && action is not ("add" or "restore" or "search")) || action switch
+            if ((locked && action != "restore") || (bundled && community) ||
+                ((bundled || community) && action is not ("add" or "restore" or "search" or "info")) ||
+                (digest != null && (action != "add" || argument?.Contains('@') != true)) || action switch
                 {
-                    "add" or "remove" or "init" => argument == null,
+                    "add" or "remove" or "init" or "info" => argument == null,
+                    "submit" => argument != null || repository == null || revision == null || summary == null ||
+                        (dryRun == (destination != null)),
                     "publish" or "list" or "restore" => argument != null,
                     "search" => false,
                     _ => true
                 })
                 throw new ArgumentException(usage);
 
-            var registry = new PackageRegistry(location, bundled);
+            var registry = new PackageRegistry(location, bundled, community || submit);
+            PackageId Requested() => argument!.Contains('@') ? PackageId.Parse(argument) : registry.Latest(argument);
             if (action == "search")
             {
                 foreach (var id in registry.Search(argument ?? ""))
-                    output.WriteLine(id);
+                    output.WriteLine(community ? $"{id}  {registry.Catalog[id.ToString()].Summary}" : id.ToString());
+                return 0;
+            }
+            if (action == "info")
+            {
+                registry.Describe(Requested(), output);
                 return 0;
             }
 
@@ -114,18 +142,47 @@ internal static class PackageCommand
                 data["package"] = new JsonObject { ["name"] = id.Name, ["version"] = id.Version };
                 byte[] initialized = Encode(data);
                 string source = Resolve(root, "src/" + PackageId.Entry);
-                if (!File.Exists(source))
-                    Save(source, Utf8.GetBytes("export func add(a, b) {\n    return a + b;\n}\n"));
-                Save(manifestPath, initialized, original);
+                var created = new List<(string Path, byte[] Bytes)>();
+                void Create(string path, byte[] bytes)
+                {
+                    Save(path, bytes);
+                    created.Add((path, bytes));
+                }
+                try
+                {
+                    if (holder != null)
+                    {
+                        string license = Resolve(root, "LICENSE");
+                        if (Path.Exists(license))
+                            throw new InvalidDataException("An existing LICENSE cannot be replaced. Omit --mit-holder.");
+                        Create(license, PackageSubmission.NewNotice(holder));
+                    }
+                    if (!File.Exists(source))
+                        Create(source, Utf8.GetBytes("export func add(a, b) {\n    return a + b;\n}\n"));
+                    Save(manifestPath, initialized, original);
+                }
+                catch
+                {
+                    foreach (var (path, bytes) in created)
+                        if (File.Exists(path) && Read(path).AsSpan().SequenceEqual(bytes))
+                            File.Delete(path);
+                    throw;
+                }
                 output.WriteLine($"Initialized {id} in {root}");
                 return 0;
             }
 
-            if (action == "publish")
+            if (action == "publish" || submit)
             {
                 if (data["package"] is not JsonObject metadata || metadata["name"] == null)
                     throw new InvalidDataException("Missing package metadata. Run 'arcticc pkg init <name>' first.");
                 PackageId id = PackageId.Parse(metadata["name"]!.GetValue<string>(), metadata["version"]?.GetValue<string>());
+                if (submit)
+                {
+                    PackageSubmission.Prepare(id, manifest, data, registry, repository!, revision!, summary!,
+                        summarySl ?? "", destination, output);
+                    return 0;
+                }
                 byte[] archive = Encode(PackageArchive.Build(id, manifest));
                 registry.Publish(id, archive);
                 output.WriteLine($"Published {id} (SHA-256 {PackageRegistry.Hash(archive)})");
@@ -158,7 +215,9 @@ internal static class PackageCommand
                 JsonObject packages = data["packages"]!.AsObject();
                 if (action == "add")
                 {
-                    PackageId id = argument!.Contains('@') ? PackageId.Parse(argument) : registry.Latest(argument);
+                    PackageId id = Requested();
+                    if (digest != null)
+                        registry.Require(id, digest);
                     if (manifest.Dependencies.ContainsKey(id.Name) && !manifest.Packages.ContainsKey(id.Name))
                         throw new InvalidDataException($"'{id.Name}' already names a local dependency.");
                     packages[id.Name] = id.Version;

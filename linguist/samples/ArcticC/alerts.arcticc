@@ -1,0 +1,27 @@
+° SPDX-License-Identifier: MIT °
+import "std:json" as json;
+
+° Report changes of state, with a lower threshold for clearing an alarm. °
+enum State { Normal, Alarm }
+func transitions(readings: array, upper: number, lower: number): list {
+    assert(upper > lower);
+    local state = State.Normal;
+    local changes = list();
+    for (local i = 0; i < len(readings); i = i + 1) {
+        local value = readings[i];
+        if (state == State.Normal and value >= upper) {
+            push(changes, $"Alarm at {i}");
+            state = State.Alarm;
+        } else if (state == State.Alarm and value <= lower) {
+            push(changes, $"Cleared at {i}");
+            state = State.Normal;
+        }
+    }
+    return changes;
+}
+local record = json.tryParse(text: "[48, 52, 50, 51, 45, 40]");
+if (record.ok) {
+    for (line : transitions(record.value, upper: 50, lower: 45)) {
+        print(line + "\n");
+    }
+}

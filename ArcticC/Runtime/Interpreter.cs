@@ -71,6 +71,7 @@ public sealed partial class Interpreter
     {
         var state = new ExecutionState();
         var global = new Scope(state);
+        state.Entry = global;
         if (debugger is not null)
             state.Trace = new DebugTrace(debugger, sites!, global);
         using var workers = new WorkerGroup(global, this);
@@ -614,8 +615,9 @@ public sealed partial class Interpreter
         }
 
         callerScope.State.Trace?.Enter(name, span, local);
-        ControlFlow result = ExecuteStatements(function.Declaration.Body.Statements, local, callDepth + 1, depth);
-        callerScope.State.Trace?.Leave();
+        ControlFlow result;
+        try { result = ExecuteStatements(function.Declaration.Body.Statements, local, callDepth + 1, depth); }
+        finally { callerScope.State.Trace?.Leave(); }
         CheckUnconsumedJump(result);
         return result.Value;
     }
@@ -691,6 +693,8 @@ public sealed partial class Interpreter
                     throw new LanguageException(call.Span, "Workers require the main hosted program.");
                 return workers.Invoke(operation, arguments.Values, call.Span);
             }
+            if (operation == "http.serve")
+                return ServeWeb(arguments.Values, scope.State, call.Span);
             return CallStandardLibrary(operation, arguments.Values, call.Span);
         }
 
@@ -1289,6 +1293,7 @@ public sealed partial class Interpreter
 
     private sealed class ExecutionState
     {
+        public Scope? Entry { get; set; }
         public WorkerGroup? Workers { get; set; }
         public DebugTrace? Trace { get; set; }
         public Dictionary<string, ModuleValue> Modules { get; } = new(StringComparer.Ordinal);

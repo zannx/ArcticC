@@ -42,11 +42,12 @@ internal sealed partial class VisualDesignerControl
             Padding = new Padding(8, 8, 8, 6),
             BackColor = ProjectDialogStyle.Surface,
             ColumnCount = 1,
-            RowCount = 2,
+            RowCount = 3,
         };
         outline.ColumnStyles.Add(new(SizeType.Percent, 100));
         outline.RowStyles.Add(new(SizeType.Absolute, 27));
         outline.RowStyles.Add(new(SizeType.Percent, 100));
+        outline.RowStyles.Add(new(SizeType.Absolute, 32));
 
         var caption = MakeText("Drevo gradnikov", ProjectDialogStyle.Text);
         SetHeadingFont(caption, 11);
@@ -61,6 +62,7 @@ internal sealed partial class VisualDesignerControl
         };
         hierarchy.BeforeSelect += HierarchyBeforeSelect;
         outline.Controls.Add(hierarchy, 0, 1);
+        outline.Controls.Add(CreateSelectionActions(), 0, 2);
         sidebar.Controls.Add(outline, 0, 1);
         return sidebar;
     }
@@ -169,6 +171,7 @@ internal sealed partial class VisualDesignerControl
 
         // A successful property commit may rebuild the layout. Leave the native selection callback first.
         args.Cancel = true;
+        bool extend = ModifierKeys.HasFlag(Keys.Control);
         int revision = ++hierarchySelectionRequest;
         BeginInvoke((Action)(() =>
         {
@@ -177,7 +180,7 @@ internal sealed partial class VisualDesignerControl
                 current.Tag is not VisualDesignNode widget)
                 return;
 
-            SelectWidget(widget);
+            SelectWidget(widget, extend);
             if (selectionSurfaces.TryGetValue(widget.Id, out Control? preview) && preview.Visible)
                 viewport.ScrollControlIntoView(preview);
         }));

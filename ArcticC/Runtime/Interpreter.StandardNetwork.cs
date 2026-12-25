@@ -27,11 +27,11 @@ public sealed partial class Interpreter
         Timeout = Timeout.InfiniteTimeSpan,
     });
 
-    private static object? CallStandardNetwork(string operation, object?[] args, SourceSpan span)
+    private object? CallStandardNetwork(string operation, object?[] args, SourceSpan span)
     {
         int arity = operation switch
         {
-            "net.resolve" => 1,
+            "net.resolve" or "http.valueType" => 1,
             "http.get" => 2,
             "net.exchange" or "http.post" or "http.serveOnce" => 4,
             _ => throw new LanguageException(span, $"Unknown standard library operation '{operation}'."),
@@ -43,9 +43,16 @@ public sealed partial class Interpreter
         {
             switch (operation)
             {
+                case "http.valueType":
+                    return args[0] switch
+                    {
+                        null => "null", decimal => "number", string => "string", bool => "boolean",
+                        ListValue or ArrayValue => "array", DictionaryValue => "object", _ => "other",
+                    };
                 case "net.resolve":
                     string host = RequireNetworkIdentifier(args[0], "Host", 253, span, allowSpace: false);
-                    return new ArrayValue(Dns.GetHostAddresses(host).Select(address => address.ToString())
+                    var addresses = Dns.GetHostAddressesAsync(host, executionCancellation).GetAwaiter().GetResult();
+                    return new ArrayValue(addresses.Select(address => address.ToString())
                         .Distinct(StringComparer.Ordinal).Take(64).Cast<object?>().ToArray());
                 case "net.exchange":
                     host = RequireNetworkIdentifier(args[0], "Host", 253, span, allowSpace: false);
@@ -70,13 +77,14 @@ public sealed partial class Interpreter
                     throw new InvalidOperationException();
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!executionCancellation.IsCancellationRequested)
         {
             throw new LanguageException(span, $"'{operation}' timed out.");
         }
         catch (Exception exception) when (exception is HttpRequestException or SocketException
             or IOException or ArgumentException)
         {
+            executionCancellation.ThrowIfCancellationRequested();
             throw new LanguageException(span, $"'{operation}' failed: {exception.Message}");
         }
     }
@@ -125,9 +133,16 @@ public sealed partial class Interpreter
         return uri;
     }
 
-    private static async Task<string> ExchangeTcpAsync(string host, int port, byte[] request, int timeout)
+    private CancellationTokenSource NetworkDeadline(int timeout)
     {
-        using var cancellation = new CancellationTokenSource(timeout);
+        var source = CancellationTokenSource.CreateLinkedTokenSource(executionCancellation);
+        source.CancelAfter(timeout);
+        return source;
+    }
+
+    private async Task<string> ExchangeTcpAsync(string host, int port, byte[] request, int timeout)
+    {
+        using var cancellation = NetworkDeadline(timeout);
         using var client = new TcpClient();
         await client.ConnectAsync(host, port, cancellation.Token).ConfigureAwait(false);
         using NetworkStream stream = client.GetStream();
@@ -136,9 +151,9 @@ public sealed partial class Interpreter
         return await ReadNetworkBodyAsync(stream, cancellation.Token).ConfigureAwait(false);
     }
 
-    private static async Task<ArrayValue> RequestHttpAsync(Uri uri, string? contentType, byte[]? body, int timeout)
+    private async Task<ArrayValue> RequestHttpAsync(Uri uri, string? contentType, byte[]? body, int timeout)
     {
-        using var cancellation = new CancellationTokenSource(timeout);
+        using var cancellation = NetworkDeadline(timeout);
         using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, uri);
         if (body is not null)
         {
@@ -169,9 +184,9 @@ public sealed partial class Interpreter
         return NetworkUtf8.GetString(buffer.GetBuffer(), 0, checked((int)buffer.Length));
     }
 
-    private static async Task<ArrayValue> ServeHttpOnceAsync(int port, string contentType, byte[] body, int timeout)
+    private async Task<ArrayValue> ServeHttpOnceAsync(int port, string contentType, byte[] body, int timeout)
     {
-        using var cancellation = new CancellationTokenSource(timeout);
+        using var cancellation = NetworkDeadline(timeout);
         using var listener = new TcpListener(IPAddress.Loopback, port);
         if (OperatingSystem.IsWindows())
             listener.ExclusiveAddressUse = true;

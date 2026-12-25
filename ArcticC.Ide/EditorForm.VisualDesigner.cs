@@ -66,6 +66,25 @@ internal sealed partial class EditorForm
         }
     }
 
+    private void EditVisualSelection(EditorDocument document, int[] ids, VisualSelectionCommand command)
+    {
+        if (document.VisualEditor is not { ShowingDesigner: true } visual ||
+            !CommitVisualProperties(document) || CurrentDesign(document) is not { } design)
+            return;
+
+        try
+        {
+            VisualSelectionEdit edit = design.EditSelection(ids, command);
+            document.Editor.ApplySourceEdit(edit.Source);
+            RefreshVisualDesigner(document, edit.Selection[0]);
+            visual.Designer.RestoreSelection(edit.Selection);
+        }
+        catch (VisualMarkupException exception)
+        {
+            ShowDesignerError("Izbora ni bilo mogoče spremeniti.", exception.Message);
+        }
+    }
+
     private void EditVisualWidgetProperty(EditorDocument document, int id, VisualWidgetProperty property, string? value)
     {
         if (document.VisualEditor is not { } visual)

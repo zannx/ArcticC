@@ -15,6 +15,16 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
+## ArcticC 1.4.0 development preview
+
+Follow the [1.4 walkthrough](docs/release-1.4.md) to
+[install a community library](docs/registry.md), fly the
+[Frost Relay game](docs/sdk.md#real-time-2d-games) or build a
+[local web API](docs/sdk.md#routed-applications-and-json-apis).
+The [Desktop Designer](docs/designer.md) can edit groups of controls.
+Explore [authors and open tasks](docs/community.md) in the local Playground
+and run the [GitHub Linguist integration checks](linguist/README.md).
+
 ## Publish a project with ArcticC 1.3.0
 
 Create your own repository from a game, desktop application or microcontroller

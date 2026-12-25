@@ -1,0 +1,47 @@
+import "std:web" as web;
+import "std:string" as text;
+import "std:fs" as fs;
+import "std:test" as test;
+import "./simulation.arcticc" as flight;
+
+func asset(folder, name, marker) {
+    local file = fs.readText(folder + name);
+    test.require(file.ok, "Missing Frost Relay asset " + name + ". Restore the original game files.");
+    test.require(len(text.split(file.text, marker)) == 2,
+        "Unrecognized Frost Relay asset " + name + ". Restore its game marker.");
+    return file.text;
+}
+
+folder = "Examples/sdk/orbit/";
+if (not fs.isFile(folder + "main.arcticc")) { folder = ""; }
+test.require(fs.isFile(folder + "main.arcticc") and fs.isFile(folder + "simulation.arcticc"),
+    "Start Frost Relay from the SDK root or Examples/sdk/orbit folder.");
+page = asset(folder, "index.html", "<!-- ArcticC Frost Relay v1 -->");
+client = asset(folder, "player.js", "// ArcticC Frost Relay v1");
+session = flight.start();
+
+func Home(request) {
+    return web.html(page);
+}
+func Player(request) {
+    return web.script(client);
+}
+func Tick(request) {
+    local command = request["body"];
+    if (web.kind(command) != "object" or web.kind(command["ms"]) != "number"
+        or web.kind(command["left"]) != "boolean" or web.kind(command["right"]) != "boolean"
+        or web.kind(command["reset"]) != "boolean") {
+        return web.problem("Expected ms, left, right and reset");
+    }
+    if (command["reset"]) { session = flight.start(); }
+    return web.data(flight.update(session, command["left"], command["right"], command["ms"]));
+}
+
+options = args();
+port = 8083;
+if (len(options) > 0) { port = text.parseNumber(options[0]); }
+web.serve(port, [
+    web.route("GET", "/", "Home"),
+    web.route("GET", "/player.js", "Player"),
+    web.route("POST", "/step", "Tick")
+]);

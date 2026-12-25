@@ -95,3 +95,88 @@ export func render(world, position, marker = "@") {
     }
     return result;
 }
+
+° Real-time scenes use logical pixels, seconds and an upper left origin. °
+type Scene {
+    width;
+    height;
+    sprites;
+    remainder;
+}
+type Sprite {
+    kind;
+    x;
+    y;
+    width;
+    height;
+    vx;
+    vy;
+}
+export func scene(width, height) {
+    assert(width > 0 and height > 0);
+    return Scene(width, height, list(), 0);
+}
+export func spawn(world, kind, x, y, width, height, vx = 0, vy = 0) {
+    assert(width > 0 and height > 0);
+    local child = Sprite(kind, x, y, width, height, vx, vy);
+    push(world.sprites, child);
+    return child;
+}
+export func despawn(world, child) {
+    for (local i = 0; i < len(world.sprites); i = i + 1) {
+        if (world.sprites[i] == child) {
+            for (local j = i + 1; j < len(world.sprites); j = j + 1) {
+                world.sprites[j - 1] = world.sprites[j];
+            }
+            pop(world.sprites);
+            return true;
+        }
+    }
+    return false;
+}
+export func overlaps(first, second) {
+    return first.x < second.x + second.width and second.x < first.x + first.width and
+        first.y < second.y + second.height and second.y < first.y + first.height;
+}
+export func clamp(value, low, high) {
+    assert(low <= high);
+    if (value < low) { return low; }
+    if (value > high) { return high; }
+    return value;
+}
+export func contain(world, child) {
+    child.x = clamp(child.x, 0, world.width - child.width);
+    child.y = clamp(child.y, 0, world.height - child.height);
+}
+export func axis(negative, positive) {
+    if (negative == positive) { return 0; }
+    if (negative) { return -1; }
+    return 1;
+}
+export func advance(world, seconds) {
+    assert(seconds >= 0);
+    for (child : world.sprites) {
+        child.x = child.x + child.vx * seconds;
+        child.y = child.y + child.vy * seconds;
+    }
+}
+° Fixed-rate accumulator. Bound catch-up to avoid huge jumps after a suspended frame. °
+export func ticks(world, elapsedMs, stepMs = 16) {
+    assert(stepMs >= 1);
+    local elapsed = world.remainder + clamp(elapsedMs, 0, 100);
+    local frames = floor(elapsed / stepMs);
+    world.remainder = elapsed - frames * stepMs;
+    return frames;
+}
+° JSON-ready snapshot in drawing order. °
+export func snapshot(world) {
+    local sprites = list();
+    for (child : world.sprites) {
+        push(sprites, [child.kind, child.x, child.y, child.width, child.height]);
+    }
+    local frame = dict();
+    frame["width"] = world.width;
+    frame["height"] = world.height;
+    frame["sprites"] = sprites;
+    return frame;
+}
