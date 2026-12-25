@@ -9,6 +9,7 @@ import sys
 import time
 
 import adoption
+import discovery
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "community"))
 import metrics
@@ -63,7 +64,7 @@ def compare(baseline, snapshot, distinct):
                 changes={key: count - before["totals"][key] for key, count in totals.items()})
 
 
-def collect(baseline, fetch, inventory):
+def collect(baseline, fetch, inventory, fallback=None):
     """Keep the other sources useful if an endpoint cannot be reached."""
     snapshot = None
     try:
@@ -73,17 +74,27 @@ def collect(baseline, fetch, inventory):
     except FAILURES:
         reviewed = dict(status="unavailable")
     searches = {}
+    cache = {}
     for key, query in (("all", adoption.QUERY), ("outside", OUTSIDE)):
         try:
             searches[key] = sample(query, fetch)
-        except FAILURES:
-            # Never include raw API responses, exceptions or authentication details.
-            searches[key] = dict(query=query, status="unavailable")
+        except FAILURES as error:
+            # A denied code search is not a count of zero. Preserve the status
+            # even if a separate repository query finds public matches.
+            row = searches[key] = dict(query=query, status="unavailable")
+            if isinstance(error, adoption.SearchHttpError):
+                row["http_status"] = error.status
+                if fallback is not None and error.status in (401, 403, 429, 503):
+                    try:
+                        row["discovery"] = fallback(outside=key == "outside", cache=cache)
+                    except FAILURES:
+                        row["discovery"] = dict(status="unavailable")
     # Discovery does not imply review or ownership. Keep names in the JSON only.
     candidates = None
-    if snapshot and searches["outside"]["status"] != "unavailable":
+    outside = searches["outside"].get("discovery", searches["outside"])
+    if snapshot and outside["status"] != "unavailable":
         listed = {row["name"].casefold() for row in snapshot["repositories"]}
-        matches = searches["outside"]["counts"]["files_by_repository"]
+        matches = outside["counts"]["files_by_repository"]
         candidates = sorted(set(matches) - listed)
     report = dict(schema=1, observed_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                   reviewed=reviewed, searches=searches, unreviewed_candidates=candidates,
@@ -115,11 +126,28 @@ def markdown(report):
         result = report["searches"][key]
         counts = result.get("counts", {})
         status = result["status"]
+        if "http_status" in result:
+            status += f" (HTTP {result['http_status']})"
         if status == "partial":
             status += " (" + ", ".join(result["warnings"]) + ")"
         cells = [str(counts.get(k, "—")) if counts.get(k) or status == "observed" else "—"
                  for k in ("files", "distinct_file_contents", "repositories", "owners")]
         lines.append("| " + " | ".join([label, *cells, status]) + " |")
+    if any("discovery" in row for row in report["searches"].values()):
+        lines.extend(["", "## Repository discovery (partial coverage)", "",
+                      "This separate sample checks default-branch trees of up to 50 public repositories "
+                      "per query mentioning ArcticC in the name, description or README. "
+                      "Only regular .arcticc files are counted. The sets may overlap.", "",
+                      "| Repository search | Trees checked | Files | Distinct blobs | Repositories | Owners | Status |",
+                      "| --- | ---: | ---: | ---: | ---: | ---: | --- |"])
+        for key, label in (("all", "All owners"), ("outside", "Excluding zannx")):
+            row = report["searches"][key].get("discovery")
+            if not row:
+                continue
+            cells = [str(row.get("counts", {}).get(k) or "—")
+                     for k in ("files", "distinct_file_contents", "repositories", "owners")]
+            checked = str(row.get("inspected_trees", "—"))
+            lines.append("| " + " | ".join([label, checked, *cells, row["status"]]) + " |")
     if report["unreviewed_candidates"]:
         count = len(report["unreviewed_candidates"])
         lines.extend(["", f"Found {count} unlisted outside repositories. Check unreviewed_candidates "
@@ -138,19 +166,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, default=metrics.SNAPSHOT, help="previous reviewed ecosystem.json")
     parser.add_argument("--output", type=Path, required=True, help="new directory for this observation")
+    parser.add_argument("--repository-fallback", action="store_true",
+                        help="also inspect public repository trees if GitHub denies code search")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    report, snapshot = collect(metrics.read_snapshot(args.baseline), live_pages(), metrics.inventory)
+    report, snapshot = collect(metrics.read_snapshot(args.baseline), live_pages(), metrics.inventory,
+                               discovery.sample if args.repository_fallback else None)
     for name, value in (("usage.json", report), ("ecosystem.json", snapshot)):
         if value is not None:
             (args.output / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
     (args.output / "summary.md").write_text(markdown(report), encoding="utf-8")
-    states = [report["reviewed"]["status"]] + [row["status"] for row in report["searches"].values()]
+    states = [report["reviewed"]["status"]]
+    for key, row in report["searches"].items():
+        if "http_status" in row:
+            print(f"Code search ({key}) returned HTTP {row['http_status']}.")
+        if "discovery" in row:
+            print(f"Repository discovery ({key}): {row['discovery']['status']}")
+        states.append(row.get("discovery", row)["status"])
     print("Reviewed projects, all owners, outside owners:", ", ".join(states))
     if "unavailable" in states:
         parser.exit(1, "One or more sources unavailable. See summary.md for details.\n")
     if "partial" in states:
-        print("::warning::GitHub returned a partial search sample. Check the report before drawing conclusions.")
+        print("::warning::Partial usage sample. See the report for the search method and gaps.")
 
 
 if __name__ == "__main__":

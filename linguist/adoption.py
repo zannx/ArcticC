@@ -15,6 +15,14 @@ QUERY = "arcticc in:path extension:arcticc"
 WEB = "https://github.com/search?type=code&q=NOT+is%3Afork+path%3A*.arcticc"
 
 
+class SearchHttpError(ValueError):
+    """Expose an HTTP status without passing on response data or request headers."""
+
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"GitHub code search returned HTTP {status}. Check authentication and rate limits.")
+
+
 def fetch_page(number, query=QUERY):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "ArcticC-adoption-check"}
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
@@ -25,10 +33,8 @@ def fetch_page(number, query=QUERY):
         params = urlencode({"q": query, "per_page": 100, "page": number})
         connection.request("GET", "/search/code?" + params, headers=headers)
         response = connection.getresponse()
-        if response.status == 401:
-            raise ValueError("GitHub code search requires authentication. Set GH_TOKEN or GITHUB_TOKEN.")
         if response.status != 200:
-            raise ValueError(f"GitHub code search returned HTTP {response.status}. Check access and rate limits.")
+            raise SearchHttpError(response.status)
         return json.load(response)
     finally:
         connection.close()

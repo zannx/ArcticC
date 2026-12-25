@@ -19,7 +19,7 @@ does not ensure acceptance. Recheck both documents before submitting.
 ### Scheduled observations
 
 [Public ArcticC usage](../.github/workflows/linguist-usage.yml) runs weekly
-and on manual dispatch on the upstream `master` branch. It uses the job's
+on the upstream `master` branch and on manual dispatch in the upstream repository. It uses the job's
 read-only GitHub token. The monitor only fetches API data. It never runs
 code from discovered projects or posts issues, commits or pull requests.
 See the [usage guide](../docs/ecosystem.md#weekly-public-usage-report) for
@@ -41,10 +41,17 @@ apply the public non-fork checks. The `unreviewed_candidates` list contains
 outside matches absent from the current inventory, or `null` if either source
 is unavailable. A timeout reported by GitHub, overlapping
 pages, a changing total, missing items or the result cap mark a partial
-sample. The workflow warns and keeps observed matches. If an endpoint is
-unavailable, the job fails after writing the remaining evidence. Check
-authentication, rate limits and public access before retrying. Raw search
-responses, credentials and contributor identities are excluded.
+sample. The workflow warns and keeps observed matches.
+
+The scheduled job uses `--repository-fallback`. When the code search API
+returns HTTP 401, 403, 429 or 503, that row stays unavailable. A separate
+table reports a partial sample from up to 50 matching public repositories
+per query. It looks for ArcticC in names, descriptions and README files,
+then checks Git trees for regular `.arcticc` files. Projects without those
+keywords may be missed. Do not compare this sample to code search totals.
+The job fails when the reviewed inventory or both methods for either search
+are unavailable. Local runs without the flag still require code search.
+Raw responses, credentials and contributor identities are excluded.
 
 On 2026-12-25 a local run against the public 1.2.0 release found 144 paths
 with 134 distinct contents in [two reviewed repositories](../community/ecosystem.json).
