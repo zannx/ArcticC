@@ -66,6 +66,12 @@ Publishing a new Playground snapshot still requires review.
   when the first reaches its result cap. Open `unreviewed_candidates` in
   `usage.json` for outside matches missing from the reviewed inventory.
   Check their authorship and licenses before proposing a showcase entry.
+- **Repository discovery** runs when GitHub denies code search or returns
+  HTTP 429 or 503. It checks up to 50 public repositories per query with
+  ArcticC in their name, description or README. Only regular `.arcticc`
+  files in the default branch count. This partial sample appears separately
+  from the unavailable code search. Use `--repository-fallback` for the
+  same behavior locally.
 - **Data gaps** are marked as partial or unavailable. A dash in the summary
   means unknown. An observed zero means this query found no qualifying hits.
   The sets overlap, so never add the counts or use them as a percentage of
@@ -97,5 +103,8 @@ Vsak ponedeljek ob 06:23 UTC se v GitHub Actions pripravi
 [tedensko poročilo](https://github.com/zannx/ArcticC/actions/workflows/linguist-usage.yml).
 Spremembe primerja z zadnjim posnetkom v repozitoriju. Ločeno poišče tudi
 javne projekte zunaj računa `zannx`. Rezultati se prekrivajo, zato jih ne
-seštevaj. Pomišljaj v povzetku pomeni, da podatek ni znan. Pred vključitvijo
+seštevaj. Če GitHub omeji iskanje po kodi, poročilo posebej prikaže
+delni pregled datotek v največ 50 javnih repozitorijih na poizvedbo,
+ki ArcticC omenjajo v imenu, opisu ali datoteki README.
+Pomišljaj v povzetku pomeni, da podatek ni znan. Pred vključitvijo
 projekta preveri avtorstvo, izvor kode in licenco.

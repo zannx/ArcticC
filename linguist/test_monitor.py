@@ -123,6 +123,48 @@ class MonitorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "newer"):
                 monitor.compare(saved, current, 2)
 
+    def test_denied_code_search_has_a_separate_repository_sample(self):
+        def denied(number, query):
+            raise adoption.SearchHttpError(403)
+
+        def discover(*, outside, cache):
+            cache["counter"] = cache.get("counter", 0) + 1
+            self.assertEqual(cache["counter"], 2 if outside else 1)
+            return dict(status="partial", counts={"files_by_repository": {"other/one": 1}, "files": 1})
+
+        report, _ = monitor.collect(self.baseline, denied, inventory, discover)
+        summary = monitor.markdown(report)
+        self.assertIn("unavailable (HTTP 403)", summary)
+        self.assertIn("Repository discovery (partial coverage)", summary)
+        self.assertNotIn("counts", report["searches"]["outside"])
+        self.assertEqual(report["unreviewed_candidates"], ["other/one"])
+        self.assertNotIn("other/one", summary)
+        strict, _ = monitor.collect(self.baseline, denied, inventory)
+        self.assertIsNone(strict["unreviewed_candidates"])
+
+    def test_only_a_working_fallback_can_supply_a_partial_report(self):
+        for failure in (False, True):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as root:
+                out = Path(root) / "run"
+                sample = dict(status="partial", counts={"files_by_repository": {}})
+                output = io.StringIO()
+                with patch("sys.argv", ["monitor.py", "--output", str(out), "--repository-fallback"]), \
+                        patch("monitor.metrics.inventory", side_effect=inventory), \
+                        patch("adoption.fetch_page", side_effect=adoption.SearchHttpError(403)), \
+                        patch("monitor.discovery.sample", return_value=sample,
+                              side_effect=OSError("private fault text") if failure else None), \
+                        contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                    if failure:
+                        with self.assertRaises(SystemExit) as result:
+                            monitor.main()
+                        self.assertEqual(result.exception.code, 1)
+                    else:
+                        monitor.main()
+                        self.assertIn("::warning::", output.getvalue())
+                data = (out / "usage.json").read_text(encoding="utf-8")
+                self.assertNotIn("private fault text", data + output.getvalue())
+                self.assertEqual(json.loads(data)["unreviewed_candidates"], None if failure else [])
+
     def test_shared_rate_limit_for_both_queries(self):
         with patch("adoption.fetch_page", return_value=page()), patch("monitor.time.sleep") as wait:
             fetch = monitor.live_pages()
