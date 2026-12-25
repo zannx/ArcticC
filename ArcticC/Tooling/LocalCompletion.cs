@@ -1,3 +1,4 @@
+using ArcticC.Runtime;
 using ArcticC.Syntax;
 using EditorToken = ArcticC.Syntax.Lexer.EditorToken;
 
@@ -182,6 +183,11 @@ internal static class LocalCompletion
                     yield return item;
             }
         }
+
+        // Offer the preferred spelling even when typing on an ASCII keyboard.
+        if (prefix.Length >= 2 && ("izpiši".StartsWith(prefix, StringComparison.Ordinal) ||
+            "izpisi".StartsWith(prefix, StringComparison.Ordinal)) && !callablesSeen.Contains("izpiši"))
+            yield return new("izpiši", LocalCompletionKind.Function, ["prva", "..."]);
     }
 
     private sealed class CompletionScope(CompletionScope? parent, bool isBlock = false)
@@ -216,7 +222,7 @@ internal static class LocalCompletion
             TypeAnnotation? returnType = null)
         {
             var callables = FunctionScope.Callables;
-            if (name == "izpisi" || !callables.TryAdd(name, new(name, kind, parameters, defaults, types, returnType)))
+            if (Interpreter.IsPrintAlias(name) || !callables.TryAdd(name, new(name, kind, parameters, defaults, types, returnType)))
                 callables[name] = null;
         }
     }

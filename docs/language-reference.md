@@ -76,7 +76,7 @@ resolves them before execution. Use `as` to bind a module namespace.
 import "std:math" as math;
 import "./other.arcticc";
 
-izpisi(math.clamp(12, 0, 10));
+izpiši(math.clamp(12, 0, 10));
 ~~~
 
 The [standard library](standard-library.md) is embedded in the application and
@@ -127,7 +127,7 @@ export func sestej(a, b) {
 ~~~arcticc
 import "./racun.arcticc" as racun;
 cena = racun.Cena(racun.sestej(2, 3), "EUR");
-izpisi(cena.znesek);
+izpiši(cena.znesek);
 ~~~
 
 The interpreter and hosted GCC target enforce the same visibility rules.
@@ -202,7 +202,7 @@ String and character literals support these escapes:
 
 `null` represents no value. A function that reaches its closing brace or
 executes `return;` produces the same value as `null`; `return null;` is also
-valid. `null == null` is `true`, and `izpisi(null)` prints an empty string.
+valid. `null == null` is `true`, and `izpiši(null)` prints an empty string.
 `null` is not a Boolean and is therefore invalid as a condition.
 
 ### String interpolation
@@ -227,8 +227,8 @@ in range. Even a numeric string such as `"0"` is invalid as an index.
 ~~~arcticc
 students = ["Ana", "Jan"];
 students[1] = "Maja";
-izpisi(students[0] + ", " + students[1] + "\n");
-izpisi(len(students));
+izpiši(students[0] + ", " + students[1] + "\n");
+izpiši(len(students));
 ~~~
 
 Assigning an array to another variable or passing it to a function shares the
@@ -256,7 +256,7 @@ names = list();
 push(names, "Ana");
 scores = dict();
 scores[names[0]] = 3;
-izpisi(names[0] + ": " + scores["Ana"]);
+izpiši(names[0] + ": " + scores["Ana"]);
 ~~~
 
 ### Optional static types
@@ -278,7 +278,7 @@ The declaration must execute before the constructor is called.
 type Point { x; y; }
 point = Point(2, 4);
 point.y = 5;
-izpisi(point.x + ", " + point.y);
+izpiši(point.x + ", " + point.y);
 ~~~
 
 `instance.field` reads a field, and `instance.field = expression;` updates an
@@ -320,7 +320,7 @@ func add(value) {
 }
 
 add(5);
-izpisi(total);
+izpiši(total);
 ~~~
 
 Use `local name = expression;` for a fresh binding from that statement to
@@ -420,11 +420,11 @@ conditions.
 answer = 42;
 
 if (answer < 42) {
-    izpisi("too small\n");
+    izpiši("too small\n");
 } else if (answer == 42) {
-    izpisi("correct\n");
+    izpiši("correct\n");
 } else {
-    izpisi("too large\n");
+    izpiši("too large\n");
 }
 ~~~
 
@@ -441,8 +441,8 @@ braces are required:
 count = 0;
 
 while (count < 3) {
-    izpisi(count);
-    izpisi("\n");
+    izpiši(count);
+    izpiši("\n");
     count = count + 1;
 }
 ~~~
@@ -455,7 +455,7 @@ A `for` loop has optional initializer, condition, and increment clauses:
 for (i = 0; i < 6; i = i + 1) {
     if (i == 1) { continue; }
     if (i == 4) { break; }
-    izpisi(i);
+    izpiši(i);
 }
 ~~~
 
@@ -496,11 +496,11 @@ first matching arm runs:
 ~~~arcticc
 switch (status) {
     case 0:
-        izpisi("ready\n");
+        izpiši("ready\n");
     case 1:
-        izpisi("working\n");
+        izpiši("working\n");
     default:
-        izpisi("unknown\n");
+        izpiši("unknown\n");
 }
 ~~~
 
@@ -548,7 +548,7 @@ func twice(value) {
 }
 
 result = twice(21);
-izpisi(result);
+izpiši(result);
 ~~~
 
 Required parameters come first. A trailing parameter can have a literal
@@ -580,7 +580,7 @@ function before its declaration has executed is therefore an error. Using
 remembers the scope in which its declaration executed. An executed user-defined
 function declaration shadows a fallback built-in with the same name, such as
 `sin`, `pow`, or `print`.
-The console output name `izpisi` is reserved.
+Both `izpiši` and the earlier spelling `izpisi` are reserved for console output.
 
 Calls may be used as expressions or as standalone statements:
 
@@ -596,9 +596,9 @@ value = twice(5);
 
 ## Console input and output
 
-Use `print(first, ...)` in English sources and `izpisi(prva, ...)` in sources
-with `#jezik sl`. English sources also accept `izpisi` for compatibility.
-Both spellings take one or more arguments and write their formatted values to
+Use `print(first, ...)` in English and `izpiši(prva, ...)` in Slovenian.
+Both keyword modes accept these names and the older spelling `izpisi`.
+All three take one or more arguments and write their formatted values to
 standard output in order, with a comma and no added spaces between values.
 The call returns `null`. Include `\n` explicitly to end a line. It always
 represents LF, independently of the host operating system.
@@ -609,7 +609,7 @@ print("Temperature", 21, "C\n");
 
 ~~~arcticc
 #jezik sl
-izpisi("Temperatura", 21, "C\n");
+izpiši("Temperatura", 21, "C\n");
 ~~~
 
 The interpreter and hosted GCC target provide `readLine()` and its Slovenian
@@ -1127,7 +1127,7 @@ literals, and `null`. Addition, subtraction, and multiplication wrap at 32
 bits. Division truncates toward zero. Division and remainder detect zero
 divisors and signed overflow. Conditions require Boolean values.
 
-`print(first, ...)` and `izpisi(prva, ...)` write comma-separated values to the
+`print(first, ...)` and `izpiši(prva, ...)` write comma-separated values to the
 QEMU debug console and to the first serial port when present. Use ASCII for
 serial commands. CR, LF, and CRLF each produce a single newline character at
 input. For redirected QEMU standard input on Windows, send commands with LF or
@@ -1329,13 +1329,13 @@ in its terminal to see the greeting and process ID.
 ~~~arcticc
 import "std:process" as proces;
 
-izpisi("Živjo iz ArcticC! PID = ");
-izpisi(proces.pid());
-izpisi("\n");
+izpiši("Živjo iz ArcticC! PID = ");
+izpiši(proces.pid());
+izpiši("\n");
 ~~~
 
 The user target supports the core freestanding syntax, `print(first, ...)`, and
-`izpisi(prva, ...)`.
+`izpiši(prva, ...)`.
 `std:process` provides `pid()`, `ticks()` and `exit(code)`. The program exits
 with status zero at the end of its top-level code. Each compiled image,
 including its runtime and string literals, must fit in a 4 KiB program page.
@@ -2052,7 +2052,7 @@ content buttons still use the existing text or counter handler signature.
 
 ~~~arcticc
 func PredZapiranjem() {
-    izpisi("Zapiram Nastavitve.\n");
+    izpiši("Zapiram Nastavitve.\n");
     return true;
 }
 ~~~
@@ -2069,10 +2069,10 @@ import "std:display" as display;
 
 if (display.available()) {
     display.setLimits(1920, 1200);
-    izpisi(display.width());
-    izpisi(" x ");
-    izpisi(display.height());
-    izpisi("\n");
+    izpiši(display.width());
+    izpiši(" x ");
+    izpiši(display.height());
+    izpiši("\n");
 }
 ~~~
 

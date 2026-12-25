@@ -42,7 +42,7 @@ export const examples = [
             'za (t : meritve) {',
             '    najnižja = math.min(najnižja, t);',
             '}',
-            'izpisi($"Najnižja temperatura je {najnižja} °C.\\n");'
+            'izpiši($"Najnižja temperatura je {najnižja} °C.\\n");'
         ]
     },
     {

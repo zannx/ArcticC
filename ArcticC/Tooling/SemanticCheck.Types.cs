@@ -1,3 +1,4 @@
+using ArcticC.Runtime;
 using ArcticC.Syntax;
 
 namespace ArcticC.Tooling;
@@ -215,7 +216,8 @@ internal sealed partial class SemanticCheck
         "dict" => new("dict"),
         "keys" or "args" => new("array"),
         "has" or "remove" => new("bool"),
-        "print" or "izpisi" or "assert" or "sleep" => new("null"),
+        "print" or "assert" or "sleep" => new("null"),
+        _ when Interpreter.IsPrintAlias(name) => new("null"),
         _ => default
     };
 

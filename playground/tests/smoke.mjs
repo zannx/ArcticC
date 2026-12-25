@@ -58,10 +58,12 @@ try {
     const outputs = ['Hello, ArcticC!', 'Welcome to Tromsø!', 'Najnižja temperatura je -17 °C.', 'Total: 13', '22 °C'];
     for (const [i, expected] of outputs.entries()) {
         await page.selectOption('#example', String(i + 1));
+        if (expected.startsWith('Najnižja')) assert.match(await page.inputValue('#source'), /izpiši\(/);
         const result = await run();
         assert.equal(await text('error'), '');
         assert.equal(result.trim(), expected);
     }
+    assert.equal(await run('#jezik sl\nizpiši("Živjo"); izpisi("!"); print(1);'), 'Živjo!1');
     await page.click('#show-input');
     await page.fill('#input', 'independent-input');
     assert.equal(await run('print(readLine());'), 'independent-input');

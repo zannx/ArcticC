@@ -6,6 +6,16 @@ namespace ArcticC.Tests;
 public sealed class SemanticCheckTests
 {
     [Theory]
+    [InlineData("")]
+    [InlineData("#jezik sl\n")]
+    public void StrictModeChecksSlovenianOutput(string directive)
+    {
+        Assert.Null(SourceCheck.FindError(directive + "izpiši(1, 2); izpisi(3); print(4);", null, strict: true));
+        var error = SourceCheck.FindError(directive + "izpiši();", null, strict: true);
+        Assert.Contains("'izpiši' expects 1 argument", error?.Message);
+    }
+
+    [Theory]
     [InlineData("tocke = 10;\nprint(tocka);", "2:7", "Unknown variable 'tocka'")]
     [InlineData("func add(a, b) { return a + b; }\nprint(add(1));", "2:7", "'add' expects 2 argument(s), got 1")]
     [InlineData("type Meritev { temperatura; }\nm = Meritev(21);\nprint(m.temperatrua);", "3:9", "has no field 'temperatrua'")]

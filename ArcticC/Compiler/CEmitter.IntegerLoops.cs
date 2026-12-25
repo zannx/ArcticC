@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArcticC.Runtime;
 using ArcticC.Syntax;
 
 namespace ArcticC.Compiler;
@@ -171,7 +172,7 @@ internal static partial class CEmitter
                         loop.Calls.TryAdd(call.Name, null);
                         return DiscoverIntegerSequence(sequence.Name, loop);
                     }
-                    if (call.Name is "len" or "$count" or "izpisi")
+                    if (call.Name is "len" or "$count" || Interpreter.IsPrintAlias(call.Name))
                         return false;
                     _inlineFunctions ??= FindInlineFunctions();
                     if (!_inlineFunctions.TryGetValue(call.Name, out InlineFunction? function) ||

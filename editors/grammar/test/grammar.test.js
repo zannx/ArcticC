@@ -67,6 +67,20 @@ test('English control flow, logical operators and constants', () => {
     expect(tokens, 'null', 'constant.language.null');
 });
 
+for (const mode of ['English', 'Slovenian']) {
+    test(mode + ' highlights izpiši, izpisi and print only as direct calls', () => {
+        const [, direct, other] = tokenize(mode === 'Slovenian' ? '#jezik sl' : '',
+            'izpiši("Živjo"); izpisi (1); print(2);',
+            'log.izpiši(3); izpišiVse(4); izpiši = 5;');
+        for (const name of ['izpiši', 'izpisi', 'print'])
+            expect(direct, name, 'support.function.builtin');
+        expect(other, 'izpiši', 'entity.name.function.call');
+        expect(other, 'izpišiVse', 'entity.name.function.call');
+        expect(other, 'izpiši', 'variable.other.readwrite', 1);
+        assert.ok(other.every(token => !token.scopes.includes('support.function.builtin.arcticc')));
+    });
+}
+
 test('Slovenian is opt-in and remains enabled inside expressions', () => {
     const [plain, , late] = tokenize('za = in + lokalno + nič;', '#jezik sl', 'če = 3;');
     for (const name of ['za', 'in', 'lokalno', 'nič']) expect(plain, name, 'variable.other.readwrite');

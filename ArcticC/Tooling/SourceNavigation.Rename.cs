@@ -1,4 +1,5 @@
 using System.Text;
+using ArcticC.Runtime;
 using ArcticC.Syntax;
 
 namespace ArcticC.Tooling;
@@ -80,7 +81,7 @@ internal static partial class SourceNavigation
 
     private static bool IsValidRenameIdentifier(string name, bool slovenian)
     {
-        if (name.Length is 0 or > 256 || name == "izpisi")
+        if (name.Length is 0 or > 256 || Interpreter.IsPrintAlias(name))
             return false;
         try
         {
@@ -122,7 +123,7 @@ internal static partial class SourceNavigation
                     throw new RenameScopeException("Rename preview requires functions and types to be declared before executable statements in each scope.");
 
                 var declaration = new RenameCallable(declarations.Count, name, span, Offset(span), statement, context.Parent is not null);
-                if (name == "izpisi" || !scope.Declarations.TryAdd(name, declaration))
+                if (Interpreter.IsPrintAlias(name) || !scope.Declarations.TryAdd(name, declaration))
                     throw new RenameScopeException($"The name '{name}' is reserved or declared multiple times in one scope.");
                 declarations.Add(declaration);
             }

@@ -16,7 +16,7 @@ func poraba(odčitki: polje): število {
 lokalno meritve = json.tryParse(text: "[124, 132, 151, 3, 7]");
 če (meritve.ok) {
     lokalno vsota = poraba(meritve.value);
-    izpisi($"Poraba: {vsota} kWh\n");
+    izpiši($"Poraba: {vsota} kWh\n");
 } sicer {
-    izpisi($"Napaka: {meritve.error}\n");
+    izpiši($"Napaka: {meritve.error}\n");
 }

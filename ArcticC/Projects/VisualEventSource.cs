@@ -126,7 +126,7 @@ internal static class VisualEventSource
     {
         IReadOnlyList<Token> tokens = Lexer.Tokenize(slovenian ? "#jezik sl\n" + name : name, span.FilePath);
         int index = slovenian ? 1 : 0;
-        if (name == "izpisi" || tokens.Count != index + 2 || tokens[index].Kind != TokenKind.Identifier || tokens[index].Lexeme != name)
+        if (Interpreter.IsPrintAlias(name) || tokens.Count != index + 2 || tokens[index].Kind != TokenKind.Identifier || tokens[index].Lexeme != name)
             throw new LanguageException(span, $"'{name}' ni veljavno ime dogodka ArcticC.");
     }
 
