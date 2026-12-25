@@ -1,0 +1,145 @@
+° Switch nodes carry a subject and an ordered chain of arms. An arm
+  has a test (zero for default), statements and a later IR label. °
+func psSwitch(line: number): number {
+    psEnter();
+    psExpect(40, "expected '(' after switch");
+    local subject = psExpr(1);
+    psExpect(41, "expected ')' after switch subject");
+    psExpect(123, "expected '{' before switch arms");
+    local head = 0;
+    local tail = 0;
+    local otherwise = false;
+    while (not psTake(125)) {
+        local row = lxLine[psPos];
+        local test = 0;
+        if (psTake(35)) {
+            test = psExpr(1);
+        } else if (psTake(36)) {
+            if (otherwise) { return panic("duplicate default arm", row); }
+            otherwise = true;
+        } else {
+            return panic("expected case or default", row);
+        }
+        psExpect(58, "expected ':' after switch label");
+        local arm = psNode(43, test, psSequence(false, true), 0, row);
+        if (head == 0) { head = arm; } else { ndNext[tail] = arm; }
+        tail = arm;
+    }
+    if (head == 0) { return panic("empty switch", line); }
+    psDepth = psDepth - 1;
+    return psNode(42, subject, head, 0, line);
+}
+
+swEnd = -1;
+swFallTo = -1;
+swBefore = 0;
+swWrites = list();
+swCount = 0;
+swDone = true;
+
+° An exit can be an ordinary arm end, a break or final fallthrough.
+  Intersect the bindings written on these paths. Return and continue
+  leave the surrounding block, so they do not participate. °
+func swExit(): number {
+    if (swDone) {
+        local cursor = ckHead;
+        while (cursor != swBefore) {
+            push(swWrites, ckWrites[cursor]);
+            cursor = ckEarlier[cursor];
+        }
+        swCount = len(swWrites);
+        swDone = false;
+    } else {
+        local write = 0;
+        local i = 0;
+        while (i < swCount) {
+            local id = swWrites[i];
+            if (ckReady[id] != 0) {
+                swWrites[write] = id;
+                write = write + 1;
+            }
+            i = i + 1;
+        }
+        swCount = write;
+    }
+    return 0;
+}
+
+° Dispatch visits case expressions in order. A successful comparison
+  jumps directly to its body. The second pass emits bodies in order, so
+  fallthrough skips the next test even when the arm is a default. °
+func swDispatch(node: number): number {
+    local slot = argReserve(1);
+    local t = ckExpr(ndA[node]);
+    ckEmit(6, slot, 0, ndLine[node]);
+    local fallback = swEnd;
+    local arm = ndB[node];
+    while (arm != 0) {
+        local row = ndLine[arm];
+        local label = ckLabel();
+        ndC[arm] = label;
+        if (ndA[arm] == 0) {
+            fallback = label;
+        } else {
+            local other = ckLabel();
+            ckEmit(5, slot, 0, row);
+            ckMatch(t, ckExpr(ndA[arm]), row);
+            ckEmit(15, t, 0, row);
+            ckEmit(26, other, 0, row);
+            ckEmit(25, label, 0, row);
+            ckEmit(27, other, 0, row);
+        }
+        arm = ndNext[arm];
+    }
+    ckSlots = slot;
+    if (fallback == swEnd) { swExit(); }
+    return ckEmit(25, fallback, 0, ndLine[node]);
+}
+
+func ckSwitch(node: number): bool {
+    local oldBreak = ckBreakTo;
+    local oldExit = ckHasBreak;
+    local oldEnd = swEnd;
+    local oldFall = swFallTo;
+    local oldBefore = swBefore;
+    local oldWrites = swWrites;
+    local oldCount = swCount;
+    local oldDone = swDone;
+    ckBreakTo = ckLabel();
+    swEnd = ckBreakTo;
+    swBefore = ckHead;
+    swWrites = list();
+    swCount = 0;
+    swDone = true;
+
+    swDispatch(node);
+    local arm = ndB[node];
+    while (arm != 0) {
+        local row = ndLine[arm];
+        swFallTo = swEnd;
+        if (ndNext[arm] != 0) { swFallTo = ndC[ndNext[arm]]; }
+        ckEmit(27, ndC[arm], 0, row);
+        if (not ckBlock(ndB[arm])) {
+            swExit();
+            ckEmit(25, swEnd, 0, row);
+        }
+        ckRewind(swBefore);
+        arm = ndNext[arm];
+    }
+    ckEmit(27, swEnd, 0, ndLine[node]);
+    local i = 0;
+    while (i < swCount) {
+        ckSet(swWrites[i]);
+        i = i + 1;
+    }
+    local done = swDone;
+    ckBreakTo = oldBreak;
+    ckHasBreak = oldExit;
+    swEnd = oldEnd;
+    swFallTo = oldFall;
+    swBefore = oldBefore;
+    swWrites = oldWrites;
+    swCount = oldCount;
+    swDone = oldDone;
+    return done;
+}

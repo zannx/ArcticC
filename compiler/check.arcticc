@@ -53,7 +53,7 @@ func ckMatch(expected: number, actual: number, line: number): number {
     local left = ckFind(expected);
     local right = ckFind(actual);
     if (left != right) {
-        if (left <= 5 and right <= 5) { return panic("type mismatch", line); }
+        if (left <= recLimit and right <= recLimit) { return panic("type mismatch", line); }
         if (left < right) {
             ckTypes[right] = left;
         } else {
@@ -75,6 +75,8 @@ ckSlots = 0;
 ckDepth = 0;
 
 func ckBuiltin(name: number): number {
+    local extra = strBuiltin(name);
+    if (extra != 0) { return extra; }
     if (nameIs(name, "list")) { return 32; }
     if (nameIs(name, "len")) { return 33; }
     if (nameIs(name, "push")) { return 34; }
@@ -181,15 +183,28 @@ func ckCall(node: number): number {
     local line = ndLine[node];
     local name = ndA[node];
     local fn = ckFunction[name];
+    if (recId[name] != 0) { return recConstruct(node); }
     if (fn == 0) { return panic("unknown function", line); }
+    if (fn > 0) {
+        local required = ckFirst[fn + 1] - ckFirst[fn];
+        argBind(node, required, ckFirst[fn], argNames, ckParamType, argDefaults, false);
+        push(ckCallee, fn);
+        if (ckCurrent == 0) {
+            push(ckCallLine, line);
+            push(ckAvailable, irGlobals);
+        }
+        ckEmit(30, fn, required, line);
+        return ckResult[fn];
+    }
     local op = -fn;
     local arg = ndB[node];
+    if (argNamed(arg)) { return panic("builtin requires positional arguments", line); }
+    if (op >= 83 and op <= 86) { return strCall(node, op); }
+    if (op == 35 and arg != 0 and ndNext[arg] != 0) { return argPrint(arg, line); }
     local count = 0;
     local arity = 0;
     local first = 0;
-    if (fn > 0) {
-        arity = ckFirst[fn + 1] - ckFirst[fn];
-    } else if (op == 34 or op == 38) {
+    if (op == 34 or op == 38) {
         arity = 2;
     } else if (op != 32 and op != 40 and op != 43) {
         arity = 1;
@@ -198,9 +213,7 @@ func ckCall(node: number): number {
         if (count >= arity) { return panic("too many arguments", line); }
         local t = ckExpr(arg);
         if (count == 0) { first = t; }
-        if (fn > 0) {
-            ckMatch(ckParamType[ckFirst[fn] + count], t, ndLine[arg]);
-        } else if (op != 35) {
+        if (op != 35) {
             local expected = 1;
             if (count == 0) {
                 if (op == 33 or op == 34 or op == 41 or op == 44 or op == 45) { expected = 3; }
@@ -212,15 +225,6 @@ func ckCall(node: number): number {
         arg = ndNext[arg];
     }
     if (count != arity) { return panic("too few arguments", line); }
-    if (fn > 0) {
-        push(ckCallee, fn);
-        if (ckCurrent == 0) {
-            push(ckCallLine, line);
-            push(ckAvailable, irGlobals);
-        }
-        ckEmit(30, fn, count, line);
-        return ckResult[fn];
-    }
     if (op == 35) {
         ° Resolve the overload after collecting all constraints. °
         ckEmit(35, first, 0, line);
@@ -259,12 +263,31 @@ func ckLogic(op: number, rhs: number, line: number): number {
 
 func ckExpr(node: number): number {
     local kind = ndKind[node];
+    if (kind == 51) { return recAccess(node, false); }
     local line = ndLine[node];
     local x = ndA[node];
     local y = ndB[node];
     if (kind == 1 or kind == 2) {
         ckEmit(1, x, 0, line);
         return kind;
+    }
+    if (kind == 9) {
+        ckEmit(46, x, y, line);
+        return 1;
+    }
+    if (kind == 10) {
+        ° Keep the list on the stack and push through a duplicate of
+          its handle. Each element expression is evaluated once. °
+        ckEmit(32, 0, 0, line);
+        local item = y;
+        while (item != 0) {
+            ckEmit(47, 0, 0, ndLine[item]);
+            ckMatch(1, ckExpr(item), ndLine[item]);
+            ckEmit(34, 0, 0, ndLine[item]);
+            ckEmit(9, 0, 0, ndLine[item]);
+            item = ndNext[item];
+        }
+        return 3;
     }
     if (kind == 3) {
         ckEmit(2, x, 0, line);
@@ -307,8 +330,22 @@ func ckExpr(node: number): number {
             return ckLogic(x, ndC[node], line);
         }
         local right = ckExpr(ndC[node]);
+        if (x == 10) {
+            if (ckFind(left) == 4 or ckFind(right) == 4) {
+                ckEmit(80, left, right, line);
+                return 4;
+            }
+            if (ckFind(left) > recLimit or ckFind(right) > recLimit) {
+                local sum = ckFresh(0);
+                push(strSites, ckEmit(80, left, right, line));
+                push(strResults, sum);
+                return sum;
+            }
+        }
         if (x == 15 or x == 16) {
             ckMatch(left, right, line);
+            ckEmit(x, left, 0, line);
+            return 2;
         } else {
             ckMatch(1, left, line);
             ckMatch(1, right, line);
@@ -478,6 +515,8 @@ func ckLoop(node: number): bool {
 
 func ckStatement(node: number): bool {
     local kind = ndKind[node];
+    if (kind == 50) { return false; }
+    if (kind == 52) { recAccess(node, true); return false; }
     local line = ndLine[node];
     local x = ndA[node];
     if (kind == 30) {
@@ -490,8 +529,16 @@ func ckStatement(node: number): bool {
         return ckBranch(node);
     } else if (kind == 33) {
         return ckLoop(node);
+    } else if (kind == 42) {
+        return ckSwitch(node);
+    } else if (kind == 44) {
+        if (swFallTo < 0) { panic("fallthrough outside switch", line); }
+        if (swFallTo == swEnd) { swExit(); }
+        ckEmit(25, swFallTo, 0, line);
+        return true;
     } else if (kind == 40) {
-        if (ckBreakTo < 0) { panic("break outside loop", line); }
+        if (ckBreakTo < 0) { panic("break outside loop or switch", line); }
+        if (ckBreakTo == swEnd) { swExit(); }
         ckHasBreak = true;
         ckEmit(25, ckBreakTo, 0, line);
         return true;
@@ -547,7 +594,11 @@ func ckSignatures(): number {
             local param = ndB[node];
             while (param != 0) {
                 if (ndB[param] == 5) { return panic("void parameter", ndLine[param]); }
-                push(ckParamType, ckFresh(ndB[param]));
+                local paramType = ckFresh(ndB[param]);
+                argCheckDefault(paramType, ndC[param]);
+                push(ckParamType, paramType);
+                push(argNames, ndA[param]);
+                push(argDefaults, ndC[param]);
                 param = ndNext[param];
             }
             push(ckFirst, len(ckParamType));
@@ -561,6 +612,7 @@ func ckLower(fn: number): number {
     ckCurrent = fn;
     push(ckCallStart, len(ckCallee));
     ckSlots = 0;
+    argFrame = 0;
     local node = ckFnNode[fn];
     local body = ndRoot;
     local line = 1;
@@ -584,10 +636,11 @@ func ckLower(fn: number): number {
     local frame = ckEmit(29, 0, 0, line);
     local returns = ckStatements(body);
     irA[frame] = ckSlots;
+    if (argFrame > ckSlots) { irA[frame] = argFrame; }
     if (not returns) {
         if (fn != 0) {
             local t = ckFind(ckResult[fn]);
-            if (t <= 4) { return panic("missing return value", line); }
+            if (t <= recLimit and t != 5) { return panic("missing return value", line); }
             ckMatch(5, t, line);
         }
         ckEmit(1, 0, 0, line);
@@ -647,6 +700,8 @@ func ckStartup(): number {
 }
 
 func ckFinalize(): number {
+    recResolve();
+    strResolve();
     local i = 0;
     while (i < len(ckNeeded)) {
         if (ckFind(ckNeeded[i]) == 5) {
@@ -656,7 +711,13 @@ func ckFinalize(): number {
     }
     i = 0;
     while (i < len(irOp)) {
-        if (irOp[i] == 35) {
+        if (irOp[i] == 80) {
+            irA[i] = strScalar(irA[i], irLine[i]);
+            irB[i] = strScalar(irB[i], irLine[i]);
+        } else if (irOp[i] == 15 or irOp[i] == 16) {
+            if (ckFind(irA[i]) == 4) { irOp[i] = irOp[i] + 66; }
+            irA[i] = 0;
+        } else if (irOp[i] == 35) {
             local t = ckFind(irA[i]);
             if (t == 2) {
                 irOp[i] = 37;
@@ -674,8 +735,14 @@ func ckFinalize(): number {
 
 func check(): number {
     local i = 0;
-    while (i <= 5) {
+    while (i <= recLimit) {
         push(ckTypes, i);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < len(recTypes)) {
+        recTypes[i] = ckFresh(recTypes[i]);
+        argCheckDefault(recTypes[i], recDefaults[i]);
         i = i + 1;
     }
     push(ckFunction, 0);
@@ -683,6 +750,7 @@ func check(): number {
     i = 1;
     while (i < len(lxNameLen)) {
         push(ckFunction, -ckBuiltin(i));
+        if (recId[i] != 0) { ckFunction[i] = -99; }
         push(ckBinding, 0);
         i = i + 1;
     }

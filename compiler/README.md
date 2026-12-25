@@ -1,4 +1,4 @@
-# ArcticC 2.0.0 development compiler
+# ArcticC 2.0.0 native compiler
 
 ArcticC can compile its own compiler on x86-64 Windows and Linux. The
 [entry point](main.arcticc), [command line](cli.arcticc), front end, code
@@ -6,8 +6,11 @@ generator and runtime emitters are written in ArcticC. The native executable
 reads source files and produces an executable directly. It runs without a
 C compiler, assembler, linker, Python or .NET.
 
-This is a development build. Keep the 1.6 CLI for existing applications,
-packages, the language server and targets outside the [subset](#language-subset).
+The [full distribution](../docs/release-2.0.md) includes the managed CLI and
+the standalone native compiler. Use `arcticc selfhost` to forward options
+to the bundled compiler, or `arcticc compile --backend self FILE -o OUTPUT`
+to choose it for a build. These commands honor the [subset](#language-subset)
+and surface its diagnostics. Existing CLI operations keep their usual backend.
 
 ## Build from a checkout
 
@@ -17,10 +20,10 @@ directory for each build.
 
 ```sh
 python -B compiler/bootstrap/build.py --out artifacts/bootstrap
-python -B compiler/tests/native.py artifacts/bootstrap
+python -B compiler/tests/run.py artifacts/bootstrap
 ```
 
-To start with the checked-out 1.6 toolchain instead of an installed CLI,
+To start with the checked-out compatibility toolchain instead of an installed CLI,
 run `dotnet build ArcticC/ArcticC.csproj -c Release` and pass
 `--arcticc ArcticC/bin/Release/net10.0/ArcticC.dll` to `build.py`. The
 `--gcc` option accepts a full path, including a MinGW-w64 GCC on Windows.
@@ -83,7 +86,7 @@ binary data and use `chmod +x` on Linux.
 | `--emit-ir` | Print instructions, operands, source lines, optimization counts and peak evaluation stack depth |
 | `--no-opt` | Skip optimization and keep IR verification enabled |
 | `--sources list.txt` | Combine the listed sources in order into a single unit |
-| `--help` or `--version` | Show usage or development version |
+| `--help` or `--version` | Show usage or version |
 
 With no input path the compiler reads standard input through EOF. With no
 arguments it writes **raw executable bytes** to standard output. Diagnostics
@@ -110,7 +113,7 @@ applies to the whole compilation unit and precedes all code.
 | 5. Optimization | [Constant folding and unreachable instruction removal](optimize.arcticc) preserve runtime division traps. Tests compare optimized and unoptimized programs. |
 | 6. Native code | [x86-64](x64.arcticc), [runtime](runtime.arcticc), [ELF64](elf.arcticc) and [PE32+](windows/pe.arcticc) produce runnable images with resolved references. |
 | 7. Self-compilation | [Bootstrap](bootstrap/build.py) compares three generations. [Native tests](tests/native.py) rebuild directly from the source tree, remove the optimization pass and restore it. |
-| 8. ArcticC OS preparation | A [dedicated Multiboot test kernel](os/README.md) compiles programs and the compiler itself in QEMU over a serial connection. Desktop integration remains open. |
+| 8. ArcticC OS preparation | A [dedicated Multiboot test kernel](os/README.md) compiles programs and the compiler itself in QEMU over a serial connection. The optional OS 0.1.5 desktop extension checks ArcticFS files, builds .acapp programs and runs them as processes in QEMU. |
 
 ## How to verify self-compilation
 
@@ -133,31 +136,49 @@ applies to the whole compilation unit and precedes all code.
   annotations, forward calls, recursion, local scopes and global assignments.
   `if`, `else`, `while`, classic `for`, list iteration, `break`, `continue`,
   `return`, short-circuit `and` and `or`, eager Boolean `xor` and `not`.
-- `number` is a signed 64-bit integer here. Literal magnitudes range from
-  0 through 2147483647. Addition, subtraction and multiplication wrap.
-  Integer division truncates toward zero. `floor` receives an integer, so
-  `floor(-7 / 3)` yields `-2`. Division by zero and the signed division
-  overflow case terminate with a runtime error.
-- Booleans, immutable string literals, numeric lists and void functions.
-  List elements share storage through a descriptor. Indices are checked.
-  `list`, `push`, `len`, `print`, `izpiši` and `izpisi` are available.
-  `print` accepts one scalar and adds no newline. The compiler also uses
-  `panic`, `textBytes`, `readSource`, `writeImage`, `argsUnits`, `openInput`
-  and `createOutput` for its runtime and command line.
-- UTF-8 text, English keywords, a subset of Slovenian aliases under
-  `#jezik sl` and identifiers containing `čšžČŠŽ`. Parse nesting is bounded
-  at 48 and expression tree height at 80. The checker conservatively rejects
-  reads in a loop step if the value could be uninitialized before the body.
+- `switch` with typed cases, `default`, `fallthrough` and `break`.
+  Records with nominal types, mutable fields, nested records, named
+  arguments and trailing literal defaults. A record assignment shares the
+  original object. Calls evaluate supplied arguments in source order.
+- Integers use signed 64-bit arithmetic. Integer literals and the whole
+  part of a decimal literal must fit 0 through 2147483647 before unary
+  negation. Integer addition, subtraction and multiplication wrap. Integer
+  division truncates toward zero, so `7 / 2` gives `3`. Use `7.0 / 2` for
+  `3.5`. Decimals use nine fractional places, truncating extra precision in
+  arithmetic. Division by zero and decimal overflow trap.
+- Booleans, immutable UTF-8 strings, interpolation (`$"value={n}"`),
+  concatenation, string equality, numeric lists including `[1,2,3]`,
+  checked indexing, `list`, `push`, `len`, `assert` and void functions.
+  `print` accepts comma-separated scalars, inserts commas and adds no
+  newline. Use `\n` for a line break.
+- Local source imports, aliases, dotted names and explicit exports.
+  The [module loader](modules.arcticc) rejects cycles, depths over 64
+  and non-ASCII import paths. Use a named entry file for relative imports.
+  The [report example](examples/report.arcticc) runs on both toolchains.
+- English and a subset of Slovenian keywords under `#jezik sl`, including
+  `izpiši` and `izpisi`. Identifiers may include `čšžČŠŽ`. Parse nesting
+  is limited to 48 and expression tree height to 80.
 
-## Remaining work
+### Built-in native module functions
 
-The 1.6 module resolver, package imports, full standard library, floating
-point, general string operations, heterogeneous collections, user-defined
-types, `switch`, debug metadata and other CPU targets still need work.
-The runtime uses a fixed image address, a 256 MiB arena without reclamation
-and a 4 MiB stack guard. Windows requires the requested allocation address
-and uses Kernel32 and Shell32. Run trusted programs on a development system.
+| Module | Operations |
+| --- | --- |
+| `std:math` | `min`, `max`, `clamp`, `lerp`, `pi`, `toRadians`, `toDegrees` |
+| `std:string` | `trim` for ASCII whitespace |
+| `std:io` | `write` and `writeLine` for strings |
+| `std:collections` | Numeric `queue`, `enqueue`, `dequeue`, `queueLength` and `peek` |
+| `std:test` | `require` and `equal`, with one inferred signature per function in a compilation |
 
-The QEMU guest is a separate 32-bit test kernel. An installed ArcticC OS
-application still needs filesystem access, a process entry point and support
-for the OS executable loader. No disk installation is required for the tests.
+## Compatibility and limits
+
+Use the managed toolchain for package dependencies (`dep:`), other
+standard library functions, enums, nulls, heterogeneous collections,
+floating point, debugger integration and other CPU architectures. Native
+programs can have different division and precision behavior. There is no
+automatic retry with another backend on an error.
+
+The native runtime uses a fixed image address, a 256 MiB arena without
+reclamation and a 4 MiB stack guard. Windows requires the requested
+allocation address and uses Kernel32 and Shell32. Run trusted programs on
+a development system. The [OS tests](os/README.md) include a diskless
+compiler and a separate, smaller target for ArcticC OS applications.

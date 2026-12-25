@@ -26,6 +26,14 @@ namespace ArcticC
 
         public static int Main(string[] args)
         {
+            // Like LSP and DAP, the native compiler owns the byte streams.
+            // Parse its command line before the managed help and tracing options.
+            if (args.Length > 0 && EqualsCommand(args[0], "selfhost"))
+                return SelfHostCommand.Run(args.AsSpan(1), Console.Error);
+            if (args.Length >= 3 && EqualsCommand(args[0], "compile")
+                && args[1] == "--backend" && EqualsCommand(args[2], "self"))
+                return SelfHostCommand.Run(args.AsSpan(3), Console.Error);
+
             // LSP and DAP frames count UTF-8 bytes. Bypass console text encodings and
             // newline translation even when the editor launches us on Windows.
             if (args.Length == 1 && EqualsCommand(args[0], "lsp"))
@@ -1246,6 +1254,8 @@ namespace ArcticC
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
+            output.WriteLine("  arcticc selfhost --help   Show the self-hosted Windows/Linux x64 compiler options");
+            output.WriteLine("  arcticc compile --backend self <file> -o <new-file>   Use the self-hosted compiler");
             output.WriteLine("  arcticc compile <file> [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
             output.WriteLine("  arcticc new <template> <directory> [--github]  Create a project (see arcticc new --list)");
             output.WriteLine("  arcticc graph [directory|file] [--json|--dot|--svg]  Show module dependencies without running code");

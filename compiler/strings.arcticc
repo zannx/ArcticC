@@ -1,0 +1,164 @@
+° Strings are immutable length-prefixed UTF-8 bytes. Computed and literal
+  strings use the same representation. Use byte equality for both. °
+func strBuiltin(name: number): number {
+    if (nameIs(name, "assert")) { return 83; }
+    if (nameIs(name, "__strLen")) { return 84; }
+    if (nameIs(name, "__fromBytes")) { return 85; }
+    if (nameIs(name, "__byteAt")) { return 86; }
+    return 0;
+}
+
+func strCall(node: number, op: number): number {
+    local line = ndLine[node];
+    local arg = ndB[node];
+    if (arg == 0) { return panic("too few arguments", line); }
+    local t = 4;
+    if (op == 83) { t = 2; }
+    if (op == 85) { t = 3; }
+    ckMatch(t, ckExpr(arg), line);
+    arg = ndNext[arg];
+    if (op == 86) {
+        if (arg == 0) { return panic("too few arguments", line); }
+        ckMatch(1, ckExpr(arg), line);
+        arg = ndNext[arg];
+    }
+    if (arg != 0) { return panic("too many arguments", line); }
+    ckEmit(op, 0, 0, line);
+    if (op == 85) { return 4; }
+    if (op == 83) { return 5; }
+    return 1;
+}
+
+° A forward function call or an inferred field can supply either a number
+  or a string. Wait until all bodies have contributed type constraints. °
+strSites = list();
+strResults = list();
+
+func strResolve(): number {
+    local remaining = len(strSites);
+    local fallback = false;
+    while (remaining > 0) {
+        local before = remaining;
+        local i = 0;
+        while (i < len(strSites)) {
+            local site = strSites[i];
+            if (site >= 0) {
+                local a = ckFind(irA[site]);
+                local b = ckFind(irB[site]);
+                local line = irLine[site];
+                local result = ckFind(strResults[i]);
+                if (a == 4 or b == 4) {
+                    ckMatch(4, result, line);
+                } else if (fallback or result == 1 or (a <= recLimit and b <= recLimit)) {
+                    ckMatch(1, a, line);
+                    ckMatch(1, b, line);
+                    ckMatch(1, result, line);
+                    irOp[site] = 10;
+                    irA[site] = 0;
+                    irB[site] = 0;
+                } else {
+                    i = i + 1;
+                    continue;
+                }
+                strSites[i] = -1;
+                remaining = remaining - 1;
+            }
+            i = i + 1;
+        }
+        fallback = remaining == before;
+    }
+    return 0;
+}
+
+func strScalar(t: number, line: number): number {
+    local base = ckFind(t);
+    if (base != 1 and base != 2 and base != 4) {
+        return panic("concatenation requires a number, string or bool", line);
+    }
+    return base;
+}
+
+func strConvert(t: number): number {
+    if (t == 4) { return 0; }
+    cgByte(95);
+    if (t == 1) { cgCall(108); }
+    else { cgCall(125); }
+    return cgByte(80);
+}
+
+func strEmit(op: number, a: number, b: number): number {
+    if (op == 80) {
+        strConvert(b);
+        if (a != 4) {
+            ° Swap the top two values and convert the left operand. °
+            cgHex("58595051");
+            strConvert(a);
+            cgHex("5f5e");
+        } else { cgHex("5e5f"); }
+        cgCall(120);
+    } else if (op == 81 or op == 82) {
+        cgHex("5e5f");
+        cgCall(121);
+        if (op == 82) { cgHex("4883f001"); }
+    } else if (op == 83) {
+        cgHex("584885c0");
+        cgTrapIf(132);
+        cgHex("31c0");
+    } else if (op == 84) {
+        cgHex("58488b00");
+    } else if (op == 85) {
+        cgByte(95);
+        cgCall(123);
+    } else if (op == 86) {
+        cgByte(88);
+        cgCall(109);
+        cgHex("5f483b07");
+        cgTrapIf(131);
+        cgHex("0fb6440708");
+    } else { return panic("unknown string operation", 0); }
+    return cgByte(80);
+}
+
+func rtStrings(): number {
+    ° Join rdi and rsi. Allocate a length header with enough room for both
+      byte spans. Keep the allocator cursor aligned to eight bytes. °
+    rtLabel(120);
+    cgHex("4989f84989f1498b08490309488d410f4883e0f8");
+    cgCall(7);
+    cgHex("488908488d7808498b08498d7008f3a4498b09498d7108f3a4c3");
+
+    rtLabel(121);
+    cgHex("488b0f483b0e");
+    rtJump(133, 122);
+    cgHex("488d7f08488d7608f3a6");
+    rtLabel(122);
+    cgHex("0f94c00fb6c0c3");
+
+    ° Convert a checked byte list to a new string. °
+    rtLabel(123);
+    cgHex("488b4f08488b37488d410f4883e0f8");
+    cgCall(7);
+    cgHex("48890850488d78084885c9");
+    rtJump(132, 124);
+    rtLabel(128);
+    cgHex("48ad515657");
+    cgCall(109);
+    cgHex("5f5e59483dff000000");
+    cgTrapIf(135);
+    cgHex("aa48ffc9");
+    rtJump(133, 128);
+    rtLabel(124);
+    cgHex("58c3");
+
+    ° Boolean string conversions point to immutable data in the image. °
+    rtLabel(125);
+    cgHex("4885ff");
+    rtJump(132, 126);
+    cgHex("e80c000000");
+    cgQuad(4);
+    cgHex("7472756558c3");
+    rtLabel(126);
+    cgHex("e80d000000");
+    cgQuad(5);
+    return cgHex("66616c736558c3");
+}

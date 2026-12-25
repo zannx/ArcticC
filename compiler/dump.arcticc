@@ -1,5 +1,12 @@
 ° Text form of the same stack IR that the native backend consumes. °
 func irName(k: number): string {
+    if (k == 80) { return "string.concat"; }
+    if (k == 81) { return "string.eq"; }
+    if (k == 82) { return "string.ne"; }
+    if (k == 83) { return "assert"; }
+    if (k == 84) { return "string.bytes"; }
+    if (k == 85) { return "string.build"; }
+    if (k == 86) { return "string.byte"; }
     if (k == 0) { return "nop"; }
     if (k == 1) { return "const"; }
     if (k == 2) { return "literal"; }
@@ -46,6 +53,8 @@ func irName(k: number): string {
     if (k == 43) { return "argsUnits"; }
     if (k == 44) { return "openInput"; }
     if (k == 45) { return "createOutput"; }
+    if (k == 46) { return "decimal"; }
+    if (k == 47) { return "dup"; }
     return "unknown";
 }
 

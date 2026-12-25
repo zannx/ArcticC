@@ -1,0 +1,17 @@
+import "std:math" as math;
+import "std:string" as text;
+
+type Reading {
+    value: number;
+    unit: string;
+}
+
+func corrected(reading: Reading, offset: number = 0): Reading {
+    return Reading(value: math.clamp(reading.value + offset, -50, 100),
+                   unit: text.trim(reading.unit));
+}
+
+local sample = Reading(20.25, " C ");
+local result = corrected(offset: 1.5, reading: sample);
+assert(result.value == 21.75);
+print($"Sensor: {result.value} {result.unit}\n");

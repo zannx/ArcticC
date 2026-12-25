@@ -45,7 +45,7 @@ func cliAppend(unit: list, part: list): number {
 
 func cliSource(): list {
     local input = readSource();
-    if (not cliSources) { return input; }
+    if (not cliSources) { return mdProgram(expandTemplates(input)); }
     local root = len(cliInput);
     while (root > 0 and not cliSeparator(cliInput[root - 1])) { root = root - 1; }
     local unit = list();
@@ -64,5 +64,5 @@ func cliSource(): list {
         line = line + 1;
     }
     if (len(unit) == 0) { panic("empty source list", 0); }
-    return unit;
+    return expandTemplates(unit);
 }

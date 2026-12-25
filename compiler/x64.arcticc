@@ -124,7 +124,15 @@ func cgFrame(count: number): number {
 
 func cgBinary(k: number): number {
     cgHex("5958");
-    if (k == 10) { cgHex("4801c8"); }
+    local decimals = len(lxDecimals) > 0;
+    if (decimals) {
+        cgByte(191);
+        cgWord(k);
+        cgCall(104);
+    }
+    if (decimals and (k == 12 or k == 13)) {
+        cgCall(105 + k - 12);
+    } else if (k == 10) { cgHex("4801c8"); }
     else if (k == 11) { cgHex("4829c8"); }
     else if (k == 12) { cgHex("480fafc1"); }
     else if (k == 13 or k == 14) {
@@ -146,11 +154,24 @@ func cgBinary(k: number): number {
         else { return panic("unknown comparison", 0); }
         cgHex("c00fb6c0");
     }
+    if (decimals and (k == 10 or k == 11)) { cgCall(112); }
+    if (decimals and k == 14) { cgCall(204); }
     return cgByte(80);
 }
 
 func cgInstruction(k: number, a: number, b: number): number {
-    if (k == 0 or k == 42) { return 0; }
+    if (k >= 80 and k <= 86) { return strEmit(k, a, b); }
+    if (k == 0) { return 0; }
+    if (k == 42) {
+        if (len(lxDecimals) > 0) {
+            cgByte(88);
+            cgCall(110);
+            cgByte(80);
+        }
+        return 0;
+    }
+    if (k == 46) { return dcLiteral(a, b); }
+    if (k == 47) { return cgHex("ff3424"); }
     if (k == 1) {
         cgByte(104);
         cgWord(a);
@@ -169,15 +190,30 @@ func cgInstruction(k: number, a: number, b: number): number {
     } else if (k == 7 or k == 8) {
         ° Pop the optional value, index and descriptor. Unsigned bounds
           comparison also rejects negative indices. °
-        if (k == 8) { cgByte(90); }
-        cgHex("5958483b4808");
+        if (len(lxDecimals) > 0) {
+            if (k == 8) { cgHex("4159"); }
+            cgByte(88);
+            cgCall(109);
+            cgHex("4889c1");
+            if (k == 8) { cgHex("4c89ca"); }
+        } else {
+            if (k == 8) { cgByte(90); }
+            cgByte(89);
+        }
+        cgHex("58483b4808");
         cgTrapIf(131);
         cgHex("488b00");
         if (k == 7) { cgHex("ff34c8"); }
         else { cgHex("488914c8"); }
     } else if (k == 9) { cgByte(88); }
     else if (k >= 10 and k <= 20) { cgBinary(k); }
-    else if (k == 23) { cgHex("48f71c24"); }
+    else if (k == 23) {
+        if (len(lxDecimals) > 0) {
+            cgByte(88);
+            cgCall(111);
+            cgByte(80);
+        } else { cgHex("48f71c24"); }
+    }
     else if (k == 24) { cgHex("4883342401"); }
     else if (k == 25 or k == 26) {
         if (k == 25) { cgByte(233); }
@@ -198,7 +234,11 @@ func cgInstruction(k: number, a: number, b: number): number {
         cgByte(80);
     } else if (k == 31) { cgHex("58c9c3"); }
     else if (k >= 32 and k <= 45) {
-        if (k == 34 or k == 38) { cgByte(94); }
+        if (k == 38 and len(lxDecimals) > 0) {
+            cgByte(88);
+            cgCall(109);
+            cgHex("4889c6");
+        } else if (k == 34 or k == 38) { cgByte(94); }
         if (k != 32 and k != 40 and k != 43) { cgByte(95); }
         if (k == 33) { cgHex("ff7708"); }
         else {

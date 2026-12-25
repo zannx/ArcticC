@@ -1,0 +1,157 @@
+° ArcticC OS user-mode target. One 32-bit word per value, EDI points at
+  the globals. All branches resolve inside one read-only application page.
+  Only the OS write and exit calls are needed. °
+
+func appFrame(slots: number): number {
+    cgHex("5589e581ec");
+    cgWord(slots * 4);
+    ° Keep space below ESP for temporary values and the integer formatter. °
+    cgHex("81fc00e43f40");
+    cgTrapIf(130);
+    local i = 0;
+    while (i < cgParams) {
+        cgHex("8b85");
+        cgWord((cgParams - i + 1) * 4);
+        cgHex("8985");
+        cgWord(-4 * (i + 1));
+        i = i + 1;
+    }
+    return 0;
+}
+
+func appBinary(k: number): number {
+    cgHex("5958");
+    if (k == 10) { cgHex("01c8"); }
+    else if (k == 11) { cgHex("29c8"); }
+    else if (k == 12) { cgHex("0fafc1"); }
+    else if (k == 13 or k == 14) {
+        ° Reject zero and INT32_MIN / -1. °
+        cgHex("85c9");
+        cgTrapIf(132);
+        cgHex("83f9ff750a89c2f7da");
+        cgTrapIf(128);
+        cgHex("99f7f9");
+        if (k == 14) { cgHex("89d0"); }
+    } else {
+        cgHex("39c80f");
+        if (k == 15) { cgByte(148); }
+        else if (k == 16) { cgByte(149); }
+        else if (k == 17) { cgByte(156); }
+        else if (k == 18) { cgByte(158); }
+        else if (k == 19) { cgByte(159); }
+        else { cgByte(157); }
+        cgHex("c00fb6c0");
+    }
+    return cgByte(80);
+}
+
+func appInstruction(pc: number): number {
+    local k = irOp[pc];
+    local a = irA[pc];
+    local b = irB[pc];
+    if (k == 0 or k == 42) { return 0; }
+    if (k == 1) { cgByte(104); cgWord(a); }
+    else if (k == 2) {
+        cgByte(104);
+        cgWord(1073741824 + cgStrings[a] - 24);
+    } else if (k == 3 or k == 4) {
+        if (k == 3) { cgHex("ffb7"); }
+        else { cgHex("8f87"); }
+        cgWord(4 * a);
+    } else if (k == 5 or k == 6) {
+        if (k == 5) { cgHex("ffb5"); }
+        else { cgHex("8f85"); }
+        cgWord(-4 * (a + 1));
+    } else if (k == 9) { cgByte(88); }
+    else if (k >= 10 and k <= 20) { appBinary(k); }
+    else if (k == 23) { cgHex("f71c24"); }
+    else if (k == 24) { cgHex("83342401"); }
+    else if (k == 25 or k == 26) {
+        if (k == 25) { cgByte(233); }
+        else { cgHex("5885c00f84"); }
+        cgRef(2, a);
+    } else if (k == 27) { cgMark(cgLabels, a); }
+    else if (k == 28) { cgMark(cgFunctions, a); cgParams = b; }
+    else if (k == 29) { appFrame(a); }
+    else if (k == 30) {
+        cgByte(232);
+        cgRef(1, a);
+        if (b > 0) { cgHex("81c4"); cgWord(b * 4); }
+        cgByte(80);
+    } else if (k == 31) { cgHex("58c9c3"); }
+    else if (k == 35) { cgByte(88); cgCall(35); cgByte(80); }
+    else if (k == 36) { cgHex("5b8b0b83c304b801000000cd8050"); }
+    else if (k == 37) {
+        ° Select inline true / false text using call / pop for its address. °
+        cgHex("5885c07411e804000000747275655bb904000000eb10");
+        cgHex("e80500000066616c73655bb905000000b801000000cd8050");
+    } else if (k == 47) { cgHex("ff3424"); }
+    else { return panic("operation unavailable for ArcticC OS applications", irLine[pc]); }
+    return 0;
+}
+
+func appImage(): number {
+    ° Package v1. The OS fills the CRC before validating the entire package. °
+    cgHex("4143415050000000");
+    cgWord(1);
+    cgWord(0);
+    cgWord(0);
+    cgWord(0);
+    cgHex("81ec");
+    cgWord(irGlobals * 4);
+    cgHex("89e7e8");
+    cgRef(1, 0);
+    cgHex("89c3b803000000cd800f0b");
+    local id = 1;
+    while (id < len(lxLiterals)) {
+        cgMark(cgStrings, id);
+        local size = literalLen(id);
+        if (size > 256) { return panic("string exceeds 256 bytes", 0); }
+        cgWord(size);
+        local i = 0;
+        while (i < size) {
+            cgByte(lxBytes[literalStart(id) + i]);
+            i = i + 1;
+        }
+        id = id + 1;
+    }
+    local pc = 0;
+    while (pc < len(irOp)) {
+        appInstruction(pc);
+        pc = pc + 1;
+    }
+    cgMark(cgHelpers, 1);
+    cgHex("bb02000000b803000000cd800f0b");
+    cgMark(cgHelpers, 35);
+    ° Save sign, take unsigned magnitude, convert backwards on the stack. °
+    cgHex("89c685c07902f7d889e383ec10b90a000000");
+    cgHex("31d2f7f180c2304b881385c075f285f679044bc6032d");
+    cgHex("8d4c241029d9b801000000cd8083c410c3");
+    if (len(cgImage) > 4120) { return panic("application exceeds 4096 bytes", 0); }
+    cgResolve();
+    cgPatch32(12, len(cgImage) - 24);
+    return 0;
+}
+
+func ccCompile(): number {
+    local src = list();
+    local ch = cc2Read(0);
+    while (ch >= 0) {
+        push(src, ch);
+        ch = cc2Read(len(src));
+    }
+    lex(src);
+    parse();
+    check();
+    optimize();
+    if (verify() > 200) { return panic("expression stack too deep", 0); }
+    appImage();
+    if (cc2Mode() != 0) {
+        local pos = 0;
+        while (pos < len(cgImage)) {
+            if (cc2Write(cgImage[pos]) == 0) { return panic("invalid package byte", 0); }
+            pos = pos + 1;
+        }
+    }
+    return 1;
+}

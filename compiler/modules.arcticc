@@ -1,0 +1,507 @@
+° Resolve local and bundled modules before the regular compilation passes.
+  Token references are ranges in mdBytes. Keep each file contiguous, then
+  assemble the expansion order separately so a dependency can be inserted
+  at its import statement. Quoted strings and comments remain opaque. °
+mdBytes = list();
+mdStart = list();
+mdLen = list();
+mdKind = list();
+mdLine = list();
+mdSpace = list();
+mdScope = list();
+mdField = list();
+mdOrder = list();
+
+func mdCopy(dest: list, source: list, start: number, n: number): number {
+    local j = 0;
+    while (j < n) {
+        push(dest, source[start + j]);
+        j = j + 1;
+    }
+    return n;
+}
+
+func mdAt(source: list, pos: number, word: list): bool {
+    return pos + len(word) <= len(source) and lxSame(source, pos, word, 0, len(word));
+}
+
+func mdSkip(source: list, start: number, quote: bool, line: number): number {
+    local i = start + 1;
+    if (not quote) { i = i + 1; }
+    while (i < len(source)) {
+        local b = source[i];
+        i = i + 1;
+        if (quote) {
+            if (b == 34) { return i; }
+            if (b == 10 or b == 13) { return panic("unterminated string", line); }
+            if (b == 92) { i = i + 1; }
+        } else if (b == 194 and i < len(source) and source[i] == 176) {
+            return i + 1;
+        }
+    }
+    if (quote) { return panic("unterminated string", line); }
+    return panic("unterminated comment", line);
+}
+
+° Avoid building a second set of token tables for single files, especially
+  the combined source fed into a bootstrap or a diskless kernel. °
+func mdNeeds(source: list): bool {
+    local imp = textBytes("import");
+    local sl = textBytes("uvozi");
+    local exp = textBytes("export");
+    local i = 0;
+    local row = 1;
+    while (i < len(source)) {
+        local b = source[i];
+        if (b == 34 or (b == 194 and i + 1 < len(source) and source[i + 1] == 176)) {
+            local end = mdSkip(source, i, b == 34, row);
+            while (i < end) {
+                if (source[i] == 10 or (source[i] == 13 and source[i + 1] != 10)) { row = row + 1; }
+                i = i + 1;
+            }
+        } else if (lxLetter(b)) {
+            local start = i;
+            i = i + 1;
+            while (i < len(source) and (lxLetter(source[i]) or lxDigit(source[i]) or (source[i] >= 128 and source[i] < 192))) {
+                i = i + 1;
+            }
+            if ((i - start == 6 and (mdAt(source, start, imp) or mdAt(source, start, exp)))
+                or (i - start == 5 and mdAt(source, start, sl))) { return true; }
+        } else {
+            if (b == 10 or (b == 13 and (i + 1 == len(source) or source[i + 1] != 10))) { row = row + 1; }
+            i = i + 1;
+        }
+    }
+    return false;
+}
+
+func mdIs(t: number, word: string): bool {
+    local data = textBytes(word);
+    return mdLen[t] == len(data) and mdAt(mdBytes, mdStart[t], data);
+}
+
+° Translate source-local keyword aliases before joining files. A type
+  spelling is contextual, so an ordinary variable named niz stays niz. °
+func mdTranslate(t: number, annotation: bool): string {
+    local p = mdStart[t];
+    if (mdLen[t] == 3 and mdBytes[p] == 196 and mdBytes[p + 1] == 141 and mdBytes[p + 2] == 101) {
+        return "if";
+    }
+    if (mdIs(t, "uvozi")) { return "import"; }
+    if (mdIs(t, "kot")) { return "as"; }
+    if (mdIs(t, "vrni")) { return "return"; }
+    if (mdIs(t, "lokalno")) { return "local"; }
+    if (mdIs(t, "dokler")) { return "while"; }
+    if (mdIs(t, "za")) { return "for"; }
+    if (mdIs(t, "prekini")) { return "break"; }
+    if (mdIs(t, "nadaljuj")) { return "continue"; }
+    if (mdIs(t, "sicer")) { return "else"; }
+    if (mdIs(t, "res")) { return "true"; }
+    if (mdIs(t, "neres")) { return "false"; }
+    if (mdIs(t, "ali")) { return "or"; }
+    if (mdIs(t, "in")) { return "and"; }
+    if (mdIs(t, "ne")) { return "not"; }
+    if (mdIs(t, "tip")) { return "type"; }
+    if (annotation) {
+        if (mdLen[t] == 8 and mdBytes[p] == 197 and mdBytes[p + 1] == 161
+            and mdAt(mdBytes, p + 2, textBytes("tevilo"))) { return "number"; }
+        if (mdLen[t] == 8 and mdAt(mdBytes, p, textBytes("logi")) and mdBytes[p + 4] == 196
+            and mdBytes[p + 5] == 141 and mdAt(mdBytes, p + 6, textBytes("no"))) { return "bool"; }
+        if (mdIs(t, "niz")) { return "string"; }
+        if (mdIs(t, "seznam")) { return "list"; }
+        if (mdIs(t, "brez")) { return "void"; }
+    }
+    return "";
+}
+
+func mdToken(kind: number, start: number, row: number, space: bool, scope: number): number {
+    push(mdStart, start);
+    push(mdLen, len(mdBytes) - start);
+    push(mdKind, kind);
+    push(mdSpace, 0);
+    if (space) { mdSpace[len(mdSpace) - 1] = 1; }
+    push(mdLine, row);
+    push(mdScope, scope);
+    push(mdField, 0);
+    return len(mdKind) - 1;
+}
+
+func mdScan(source: list, scope: number): number {
+    local first = len(mdKind);
+    local i = 0;
+    local row = 1;
+    local sl = false;
+    local spaced = true;
+    if (len(source) >= 3 and source[0] == 239 and source[1] == 187 and source[2] == 191) { i = 3; }
+    while (i < len(source)) {
+        local b = source[i];
+        if (b == 32 or (b >= 9 and b <= 13)) {
+            if (b == 10 or (b == 13 and (i + 1 == len(source) or source[i + 1] != 10))) { row = row + 1; }
+            i = i + 1;
+            spaced = true;
+        } else if (b == 194 and i + 1 < len(source) and source[i + 1] == 176) {
+            local end = mdSkip(source, i, false, row);
+            while (i < end) {
+                if (source[i] == 10 or (source[i] == 13 and source[i + 1] != 10)) { row = row + 1; }
+                i = i + 1;
+            }
+            spaced = true;
+        } else if (b == 35) {
+            if (sl or first != len(mdKind) or not mdAt(source, i, textBytes("#jezik sl"))) {
+                return panic("expected '#jezik sl' before code", row);
+            }
+            sl = true;
+            i = i + 9;
+            while (i < len(source) and (source[i] == 32 or source[i] == 9)) { i = i + 1; }
+            if (i < len(source) and source[i] != 10 and source[i] != 13) {
+                return panic("expected '#jezik sl' on its own line", row);
+            }
+        } else {
+            local start = i;
+            local kind = b;
+            i = i + 1;
+            if (b == 34) {
+                i = mdSkip(source, start, true, row);
+                kind = 2;
+            } else if (lxLetter(b)) {
+                while (i < len(source) and (lxLetter(source[i]) or lxDigit(source[i])
+                    or (source[i] >= 128 and source[i] < 192))) { i = i + 1; }
+                kind = 1;
+            } else if (b < 3) { return panic("unexpected character", row); }
+            local offset = len(mdBytes);
+            mdCopy(mdBytes, source, start, i - start);
+            local t = mdToken(kind, offset, row, spaced, scope);
+            if (kind == 1 and sl) {
+                local mapped = mdTranslate(t, t > first and mdKind[t - 1] == 58);
+                if (mapped != "") {
+                    local value = textBytes(mapped);
+                    mdStart[t] = len(mdBytes);
+                    mdLen[t] = mdCopy(mdBytes, value, 0, len(value));
+                }
+            }
+            spaced = false;
+        }
+    }
+    return mdToken(0, len(mdBytes), row, true, scope);
+}
+
+° File identity is lexical. Normalize separators and dot components
+  before checking the active stack and the initialized-module cache. °
+mdPaths = list();
+mdPathStart = list();
+mdPathSize = list();
+mdActive = list();
+mdLoaded = list();
+mdExports = list();
+mdInlineFile = list();
+mdInlineScope = list();
+
+func mdNormalize(path: list): list {
+    local out = list();
+    local begin = list();
+    local sizes = list();
+    local i = 0;
+    if (len(path) > 1 and path[1] == 58) {
+        push(out, path[0]);
+        push(out, 58);
+        i = 2;
+    }
+    local rooted = i < len(path) and cliSeparator(path[i]);
+    if (rooted) { push(out, 47); }
+    local count = 0;
+    while (i < len(path)) {
+        local pos = i;
+        while (i < len(path) and not cliSeparator(path[i])) { i = i + 1; }
+        local size = i - pos;
+        if (size > 0 and not (size == 1 and path[pos] == 46)) {
+            local parent = size == 2 and path[pos] == 46 and path[pos + 1] == 46;
+            local up = false;
+            if (count > 0) {
+                local last = begin[count - 1];
+                up = sizes[count - 1] == 2 and path[last] == 46 and path[last + 1] == 46;
+            }
+            if (parent and count > 0 and not up) {
+                count = count - 1;
+            } else if (not parent or not rooted) {
+                if (count == len(begin)) { push(begin, 0); push(sizes, 0); }
+                begin[count] = pos;
+                sizes[count] = size;
+                count = count + 1;
+            }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while (i < count) {
+        if (i > 0) { push(out, 47); }
+        mdCopy(out, path, begin[i], sizes[i]);
+        i = i + 1;
+    }
+    return out;
+}
+
+func mdFile(path: list): number {
+    local id = 0;
+    while (id < len(mdPathSize)) {
+        if (len(path) == mdPathSize[id] and mdAt(mdPaths, mdPathStart[id], path)) { return id; }
+        id = id + 1;
+    }
+    push(mdPathStart, len(mdPaths));
+    push(mdPathSize, mdCopy(mdPaths, path, 0, len(path)));
+    push(mdActive, 0);
+    push(mdLoaded, 0);
+    push(mdExports, 0);
+    return id;
+}
+
+func mdPath(file: number, name: list, row: number): list {
+    local result = list();
+    if (len(name) == 0) { panic("empty import path", row); }
+    local bundled = mdAt(name, 0, textBytes("std:"));
+    if (mdAt(name, 0, textBytes("dep:"))) { panic("package import requires project resolver", row); }
+    if (not bundled and not cliSeparator(name[0]) and (len(name) < 2 or name[1] != 58)) {
+        local start = mdPathStart[file];
+        local size = mdPathSize[file];
+        while (size > 0 and not cliSeparator(mdPaths[start + size - 1])) { size = size - 1; }
+        mdCopy(result, mdPaths, start, size);
+    }
+    local i = 0;
+    while (i < len(name)) {
+        if (name[i] < 32 or name[i] > 126) { panic("expected a portable ASCII import path", row); }
+        push(result, name[i]);
+        i = i + 1;
+    }
+    if (bundled) { return result; }
+    return mdNormalize(result);
+}
+
+° Named imports share scope and initialization by canonical file ID.
+  Inline imports share the importer's scope and run once per scope. °
+func mdLoad(path: list, scope: number, named: bool, depth: number, row: number): number {
+    local id = mdFile(path);
+    if (mdActive[id] == 1) { return panic("circular module import", row); }
+    if (named) {
+        if (mdLoaded[id] == 1) { return id; }
+        mdLoaded[id] = 1;
+        scope = id;
+    } else {
+        local j = 0;
+        while (j < len(mdInlineFile)) {
+            if (mdInlineFile[j] == id and mdInlineScope[j] == scope) { return id; }
+            j = j + 1;
+        }
+        push(mdInlineFile, id);
+        push(mdInlineScope, scope);
+    }
+    if (depth > 64) { return panic("module import depth exceeds 64", row); }
+    local source = list();
+    if (mdAt(path, 0, textBytes("std:"))) {
+        source = stdSource(path);
+        if (len(source) == 0) { return panic("unknown standard module", row); }
+    } else {
+        if (openInput(path) != 0) { return panic("cannot open imported source", row); }
+        source = readSource();
+    }
+    mdExpand(expandTemplates(source), id, scope, depth, named);
+    return id;
+}
+
+° Namespace bindings map an identifier in a scope to its defining module,
+  or to a child module if it is an alias. An explicit interface is opt-in. °
+mdOwner = list();
+mdName = list();
+mdAlias = list();
+mdPublic = list();
+
+func mdBinding(scope: number, name: number): number {
+    local i = 0;
+    while (i < len(mdName)) {
+        local key = mdName[i];
+        if (mdOwner[i] == scope and mdLen[key] == mdLen[name]
+            and lxSame(mdBytes, mdStart[key], mdBytes, mdStart[name], mdLen[name])) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+func mdBind(scope: number, name: number, target: number, visible: bool): number {
+    if (mdKind[name] != 1) { return panic("expected declaration name", mdLine[name]); }
+    local i = mdBinding(scope, name);
+    if (i >= 0) {
+        if (mdAlias[i] != target) { return panic("module alias conflicts with a binding", mdLine[name]); }
+    } else {
+        i = len(mdName);
+        push(mdOwner, scope);
+        push(mdName, name);
+        push(mdAlias, target);
+        push(mdPublic, 0);
+    }
+    if (visible) { mdPublic[i] = 1; mdExports[scope] = 1; }
+    return i;
+}
+
+func mdImport(t: number, file: number, scope: number, depth: number): number {
+    local row = mdLine[t];
+    local alias = -1;
+    local name = list();
+    t = t + 1;
+    if (mdKind[t] == 2) {
+        local i = mdStart[t] + 1;
+        local end = mdStart[t] + mdLen[t] - 1;
+        while (i < end) {
+            local b = mdBytes[i];
+            i = i + 1;
+            if (b == 92) {
+                b = lxEscape(mdBytes[i]);
+                i = i + 1;
+            }
+            push(name, b);
+        }
+        t = t + 1;
+    } else {
+        local more = true;
+        while (more) {
+            if (mdKind[t] != 1) { return panic("expected module name", row); }
+            mdCopy(name, mdBytes, mdStart[t], mdLen[t]);
+            alias = t;
+            t = t + 1;
+            more = mdKind[t] == 46;
+            if (more) { push(name, 47); t = t + 1; }
+        }
+        local ext = textBytes(".arcticc");
+        mdCopy(name, ext, 0, len(ext));
+    }
+    if (mdIs(t, "as")) {
+        t = t + 1;
+        if (mdKind[t] != 1) { return panic("expected module alias", row); }
+        alias = t;
+        t = t + 1;
+    }
+    if (mdKind[t] != 59) { return panic("expected ';' after import", row); }
+    local dest = mdLoad(mdPath(file, name, row), scope, alias >= 0, depth + 1, row);
+    if (alias >= 0) { mdBind(scope, alias, dest, false); }
+    return t + 1;
+}
+
+func mdAssignment(t: number): bool {
+    return mdKind[t + 1] == 61 and mdKind[t + 2] != 61;
+}
+
+func mdExpand(source: list, file: number, scope: number, depth: number, named: bool): number {
+    mdActive[file] = 1;
+    local t = len(mdKind);
+    local end = mdScan(source, scope);
+    local braces = 0;
+    local parens = 0;
+    local structure = false;
+    local statement = true;
+    local prefix = textBytes("__acm_");
+    while (t < end) {
+        local kind = mdKind[t];
+        local top = braces == 0 and parens == 0;
+        if (kind == 1 and mdIs(t, "import")) {
+            if (not top or not statement) { return panic("import outside top level", mdLine[t]); }
+            t = mdImport(t, file, scope, depth);
+        } else {
+            if (kind == 1 and mdLen[t] >= len(prefix) and mdAt(mdBytes, mdStart[t], prefix)) {
+                return panic("reserved module prefix", mdLine[t]);
+            }
+            if (top and statement and kind == 1) {
+                local publicName = mdIs(t, "export") and (mdIs(t + 1, "func") or mdIs(t + 1, "type"));
+                if (publicName) {
+                    if (depth > 0 and not named) { return panic("an exported module requires an alias", mdLine[t]); }
+                    t = t + 1;
+                }
+                if (mdIs(t, "func") or mdIs(t, "type")) {
+                    mdBind(scope, t + 1, -1, publicName);
+                    structure = mdIs(t, "type");
+                } else if (mdIs(t, "local") and mdKind[t + 1] == 1) {
+                    mdBind(scope, t + 1, -1, false);
+                } else if (mdAssignment(t)) {
+                    mdBind(scope, t, -1, false);
+                }
+            }
+            if (structure and braces == 1 and statement) { mdField[t] = 1; }
+            push(mdOrder, t);
+            if (kind == 123) { braces = braces + 1; }
+            if (kind == 125) {
+                braces = braces - 1;
+                if (braces == 0) { structure = false; }
+            }
+            if (kind == 40) { parens = parens + 1; }
+            if (kind == 41) { parens = parens - 1; }
+            if (braces < 0 or parens < 0) { return panic("unmatched closing delimiter", mdLine[t]); }
+            statement = kind == 123 or kind == 125 or kind == 59;
+            t = t + 1;
+        }
+    }
+    if (braces != 0 or parens != 0 or not statement) {
+        return panic("incomplete statement or block in module", mdLine[end]);
+    }
+    mdActive[file] = 0;
+    return 0;
+}
+
+func mdDigits(result: list, n: number): number {
+    if (n >= 10) { mdDigits(result, floor(n / 10)); }
+    return push(result, 48 + n % 10);
+}
+
+func mdEmitName(result: list, token: number): number {
+    local t = token;
+    local scope = mdScope[t];
+    local slot = mdBinding(scope, t);
+    if (slot >= 0) {
+        while (mdAlias[slot] >= 0) {
+            scope = mdAlias[slot];
+            if (mdKind[t + 1] != 46 or mdKind[t + 2] != 1) {
+                return panic("expected a member after module alias", mdLine[t]);
+            }
+            t = t + 2;
+            slot = mdBinding(scope, t);
+            if (slot < 0) { return panic("unknown module member", mdLine[t]); }
+            if (mdExports[scope] == 1 and mdPublic[slot] == 0) {
+                return panic("private module member", mdLine[t]);
+            }
+        }
+        if (t != token and mdAssignment(t)) {
+            return panic("cannot assign to a module member", mdLine[t]);
+        }
+        local prefix = textBytes("__acm_");
+        mdCopy(result, prefix, 0, len(prefix));
+        mdDigits(result, scope);
+        push(result, 95);
+    }
+    mdCopy(result, mdBytes, mdStart[t], mdLen[t]);
+    return t;
+}
+
+func mdRender(): list {
+    local result = list();
+    local row = 1;
+    local previous = -1;
+    local i = 0;
+    while (i < len(mdOrder)) {
+        local t = mdOrder[i];
+        if (t != previous + 1 and i != 0) {
+            push(result, 10);
+            row = mdLine[t];
+        } else if (row == mdLine[t] and mdSpace[t] == 1) { push(result, 32); }
+        while (row < mdLine[t]) { push(result, 10); row = row + 1; }
+        previous = t;
+        if (mdKind[t] == 1 and mdField[t] == 0 and (t == 0 or mdKind[t - 1] != 46)) {
+            previous = mdEmitName(result, t);
+        } else {
+            mdCopy(result, mdBytes, mdStart[t], mdLen[t]);
+        }
+        i = i + 1 + previous - t;
+    }
+    return result;
+}
+
+func mdProgram(source: list): list {
+    if (not mdNeeds(source)) { return source; }
+    local root = mdFile(mdNormalize(cliInput));
+    mdExpand(source, root, root, 0, false);
+    return mdRender();
+}

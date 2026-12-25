@@ -73,9 +73,7 @@ func rtOutput(): number {
     cgHex("4883c420c3");
 
     rtLabel(35);
-    cgHex("4889f8bf01000000");
-    cgCall(3);
-    cgByte(195);
+    dcJump(113);
     rtLabel(36);
     cgHex("488b17488d7708bf01000000");
     cgCall(4);
@@ -100,7 +98,7 @@ func rtOutput(): number {
     cgCall(4);
     rtText(2, "\n");
     rtExit(1);
-    return 0;
+    return dcRuntime();
 }
 
 func rtLists(): number {
@@ -177,7 +175,13 @@ func rtStreams(): number {
     rtJump(132, 19);
     cgHex("31d2");
     rtLabel(17);
-    cgHex("498b02483dff000000");
+    cgHex("498b02");
+    if (len(lxDecimals) > 0) {
+        cgByte(82);
+        cgCall(109);
+        cgByte(90);
+    }
+    cgHex("483dff000000");
     cgTrapIf(135);
     cgHex("418804164983c20848ffc248ffcb");
     rtJump(132, 18);
@@ -190,5 +194,6 @@ func rtStreams(): number {
     cgRef(4, 16);
     rtLabel(19);
     cgHex("58c3");
+    rtStrings();
     return cgPlatformFiles();
 }

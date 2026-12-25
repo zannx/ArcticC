@@ -51,6 +51,8 @@ def check_sources(site):
         "playground/site/worker.js", "playground/tests/frost-relay.mjs",
         "playground/site/frost-relay.html", "playground/site/frost-relay.css",
         "playground/site/frost-relay.js", "playground/site/frost-scene.js",
+        "compiler/windows-x64.txt", "compiler/linux-x64.txt", "compiler/main.arcticc",
+        "compiler/bootstrap/build.py", "compiler/examples/report.arcticc", "compiler/tests/native.py",
         "playground/site/index.html", "playground/site/academy.js", "playground/site/projects.js",
         "docs/education.md", "docs/challenges.md", "docs/sdk.md", "docs/github.md", "docs/designer.md", "docs/community.md",
         "playground/site/people.html", "playground/site/people.js", "playground/tests/people.mjs",
@@ -64,7 +66,7 @@ def check_sources(site):
             require(source[name] == (ROOT / name).read_bytes(), f"Stale source.zip file: {name}")
 
     kit = read(site / "browser-kit.zip")
-    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-1.6.0.txt", "LICENSE",
+    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-2.0.0.txt", "LICENSE",
              "LICENSES/dotnet/THIRD-PARTY-NOTICES.TXT", "source.zip"} <= kit.keys(), "Incomplete browser kit")
     require("main.arcticc" not in kit and len(kit["source.zip"]) > 0, "Invalid browser kit")
     for path in ("app.js", "app.css", "index.html", "static-page.js"):

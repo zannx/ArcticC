@@ -9,6 +9,7 @@ lxPrintAlias = 0;
 lxKind = list();
 lxValue = list();
 lxLine = list();
+lxDecimals = list();
 
 ° An identifier is a slice of the source. Literal slices refer to a
   separate pool after escape decoding. IDs start at one in each table. °
@@ -108,6 +109,7 @@ func lxAccent(id: number, before: string, lead: number, trail: number, after: st
 }
 
 func lxAlias(id: number): number {
+    if (nameIs(id, "tip")) { return 32; }
     if (nameIs(id, "lokalno")) { return 6; }
     if (lxAccent(id, "", 196, 141, "e")) { return 7; }
     if (nameIs(id, "sicer")) { return 8; }
@@ -121,15 +123,18 @@ func lxAlias(id: number): number {
     if (nameIs(id, "za")) { return 29; }
     if (nameIs(id, "prekini")) { return 30; }
     if (nameIs(id, "nadaljuj")) { return 31; }
-    if (nameIs(id, "izberi") or nameIs(id, "primer") or nameIs(id, "privzeto")
-        or nameIs(id, "preidi") or nameIs(id, "tip")
-        or nameIs(id, "uvozi") or nameIs(id, "kot") or lxAccent(id, "ni", 196, 141, "")) {
+    if (nameIs(id, "izberi")) { return 34; }
+    if (nameIs(id, "primer")) { return 35; }
+    if (nameIs(id, "privzeto")) { return 36; }
+    if (nameIs(id, "preidi")) { return 37; }
+    if (nameIs(id, "uvozi") or nameIs(id, "kot") or lxAccent(id, "ni", 196, 141, "")) {
         return panic("unsupported keyword", lxRow);
     }
     return 4;
 }
 
 func lxKeyword(id: number): number {
+    if (nameIs(id, "type")) { return 32; }
     if (lxNameLen[id] > 11) { return 4; }
     if (nameIs(id, "func")) { return 5; }
     if (nameIs(id, "local")) { return 6; }
@@ -146,9 +151,11 @@ func lxKeyword(id: number): number {
     if (nameIs(id, "for")) { return 29; }
     if (nameIs(id, "break")) { return 30; }
     if (nameIs(id, "continue")) { return 31; }
-    if (nameIs(id, "switch") or nameIs(id, "case") or nameIs(id, "default")
-        or nameIs(id, "fallthrough") or nameIs(id, "type")
-        or nameIs(id, "import") or nameIs(id, "as") or nameIs(id, "null")) {
+    if (nameIs(id, "switch")) { return 34; }
+    if (nameIs(id, "case")) { return 35; }
+    if (nameIs(id, "default")) { return 36; }
+    if (nameIs(id, "fallthrough")) { return 37; }
+    if (nameIs(id, "import") or nameIs(id, "as") or nameIs(id, "null")) {
         return panic("unsupported keyword", lxRow);
     }
     if (lxNameLen[id] == 7 and lxAccent(id, "izpi", 197, 161, "i")) { lxPrintAlias = id; }
@@ -186,8 +193,26 @@ func lxNumber(): number {
         n = n * 10 + digit;
         lxPos = lxPos + 1;
     }
-    if (lxPos < len(lxSource) and lxSource[lxPos] == 46) {
-        return panic("fractional literals are not supported", lxRow);
+    if (lxTake(46)) {
+        ° Keep the two pieces separate. Even the 32-bit bootstrap guest
+          can represent a whole part and nine decimal digits exactly. °
+        local fraction = 0;
+        local places = 0;
+        while (lxPos < len(lxSource) and lxDigit(lxSource[lxPos])) {
+            if (places == 9) { return panic("too many decimal places", lxRow); }
+            fraction = fraction * 10 + lxSource[lxPos] - 48;
+            places = places + 1;
+            lxPos = lxPos + 1;
+        }
+        if (places == 0) { return panic("expected digit after decimal point", lxRow); }
+        while (places < 9) {
+            fraction = fraction * 10;
+            places = places + 1;
+        }
+        local start = len(lxDecimals);
+        push(lxDecimals, n);
+        push(lxDecimals, fraction);
+        return lxEmit(33, start);
     }
     return lxEmit(1, n);
 }
@@ -259,6 +284,7 @@ func lxComment(): number {
 }
 
 func lxSymbol(b: number): number {
+    if (b == 46) { return lxEmit(b, 0); }
     if (b == 43) { return lxEmit(10, 0); }
     if (b == 45) { return lxEmit(11, 0); }
     if (b == 42) { return lxEmit(12, 0); }

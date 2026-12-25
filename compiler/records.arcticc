@@ -1,0 +1,135 @@
+° Nominal record types share the list descriptor layout. Only the checker
+  may generate a numeric index into a record, so fields can have distinct
+  types without exposing untyped general-purpose list operations. °
+recLimit = 5;
+recId = list();
+recFirst = list();
+recCount = list();
+recNames = list();
+recTypes = list();
+recDefaults = list();
+
+func recCollect(): number {
+    local i = 0;
+    while (i < len(lxNameLen)) { push(recId, 0); i = i + 1; }
+    i = 0;
+    while (i <= recLimit) {
+        push(recFirst, -1);
+        push(recCount, 0);
+        i = i + 1;
+    }
+    i = 0;
+    while (i + 1 < len(lxKind)) {
+        if (lxKind[i] == 32 and lxKind[i + 1] == 4) {
+            local name = lxValue[i + 1];
+            if (recId[name] != 0 or ckBuiltin(name) != 0 or nameIs(name, "number")
+                or nameIs(name, "string") or nameIs(name, "bool") or nameIs(name, "boolean")
+                or nameIs(name, "void")) { panic("duplicate or reserved type name", lxLine[i]); }
+            recLimit = recLimit + 1;
+            recId[name] = recLimit;
+            push(recFirst, -1);
+            push(recCount, 0);
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+func recOffset(t: number, field: number): number {
+    local i = 0;
+    while (i < recCount[t]) {
+        if (recNames[recFirst[t] + i] == field) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+func recParse(line: number): number {
+    local name = psExpect(4, "expected type name");
+    local t = recId[name];
+    recFirst[t] = len(recNames);
+    psExpect(123, "expected '{' after record name");
+    local optional = false;
+    while (not psTake(125)) {
+        local field = psExpect(4, "expected field name");
+        if (recOffset(t, field) >= 0) { panic("duplicate record field", lxLine[psPos - 1]); }
+        push(recNames, field);
+        push(recTypes, psAnnotation(false));
+        local fallback = psDefault(optional);
+        optional = fallback != 0;
+        push(recDefaults, fallback);
+        recCount[t] = recCount[t] + 1;
+        psExpect(59, "expected ';' after field");
+    }
+    return psNode(50, t, 0, 0, line);
+}
+
+func recConstruct(node: number): number {
+    local t = recId[ndA[node]];
+    argBind(node, recCount[t], recFirst[t], recNames, recTypes, recDefaults, true);
+    return t;
+}
+
+° The result of a forward call may still be a type variable. Reserve an
+  offset in IR until the function body supplies its return type. °
+recOwner = list();
+recSite = list();
+recField = list();
+recResult = list();
+
+func recResolve(): number {
+    local remaining = len(recOwner);
+    while (remaining > 0) {
+        local before = remaining;
+        local i = 0;
+        while (i < len(recOwner)) {
+            if (recOwner[i] != 0) {
+                local t = ckFind(recOwner[i]);
+                local site = recSite[i];
+                if (t <= 5) { panic("expected a record type", irLine[site]); }
+                if (t <= recLimit) {
+                    local offset = recOffset(t, recField[i]);
+                    if (offset < 0) { panic("unknown record field", irLine[site]); }
+                    irA[site] = offset;
+                    ckMatch(recResult[i], recTypes[recFirst[t] + offset], irLine[site]);
+                    recOwner[i] = 0;
+                    remaining = remaining - 1;
+                }
+            }
+            i = i + 1;
+        }
+        if (remaining == before) {
+            local j = 0;
+            while (recOwner[j] == 0) { j = j + 1; }
+            return panic("record type needs an annotation", irLine[recSite[j]]);
+        }
+    }
+    return 0;
+}
+
+func recAccess(node: number, store: bool): number {
+    local t = ckFind(ckExpr(ndA[node]));
+    local field = ndB[node];
+    local line = ndLine[node];
+    if (t <= 5) { return panic("expected a record type", line); }
+    local valueType = 0;
+    if (t > recLimit) {
+        valueType = ckFresh(0);
+        push(recOwner, t);
+        push(recResult, valueType);
+        push(recField, field);
+        push(recSite, ckEmit(1, 0, 0, line));
+    } else {
+        local offset = recOffset(t, field);
+        if (offset < 0) { return panic("unknown record field", line); }
+        valueType = recTypes[recFirst[t] + offset];
+        ckEmit(1, offset, 0, line);
+    }
+    if (store) {
+        ckMatch(valueType, ckExpr(ndC[node]), line);
+        ckEmit(8, 0, 0, line);
+    } else {
+        ckEmit(7, 0, 0, line);
+    }
+    return valueType;
+}

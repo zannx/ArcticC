@@ -1,0 +1,223 @@
+° Numbers share the 8-byte value ABI. Integer-only programs retain the
+  original representation. A mixed program reserves one high-word prefix
+  (1) for arena handles. A box stores an int64 payload and a decimal bit.
+  Integers whose bits collide with that prefix are boxed as integers too.
+  All literal integers, indices, bytes and native addresses fit directly.
+
+  Decimal payloads have nine digits after the point. Keep components in
+  32-bit range at compile time, including in the freestanding guest. °
+func dcLiteral(whole: number, fraction: number): number {
+    cgHex("b8");
+    cgWord(whole);
+    cgHex("4869c000ca9a3b4805");
+    cgWord(fraction);
+    cgCall(101);
+    return cgByte(80);
+}
+
+func dcJump(id: number): number {
+    cgByte(233);
+    return cgRef(4, id);
+}
+
+func dcStorage(): number {
+    ° 100 packs an integer in rax. 101 packs a decimal in rax. °
+    rtLabel(100);
+    cgHex("4889c248c1ea2083fa01");
+    rtJump(133, 200);
+    cgHex("31d2");
+    dcJump(102);
+    rtLabel(101);
+    cgHex("ba01000000");
+    rtLabel(102);
+    cgHex("4c89e14983c4104981fc00000030");
+    cgTrapIf(135);
+    cgHex("4889018951084889c8480fbae820");
+    rtLabel(200);
+    cgByte(195);
+
+    ° 103 unpacks rax into rax and edx. Preserve rcx, r8-r11. °
+    rtLabel(103);
+    cgHex("4889c248c1ea2083fa01");
+    rtJump(133, 201);
+    cgHex("89c08b5008488b00c3");
+    rtLabel(201);
+    cgHex("31d2c3");
+
+    ° 104 unpacks rax and rcx to a common scale. r11d is the result
+      type. edi gives the operator, so a comparison can handle an integer
+      outside the decimal range by comparing its sign against zero. °
+    rtLabel(104);
+    cgCall(103);
+    cgHex("4989c04189d24889c8");
+    cgCall(103);
+    cgHex("4889c14c89c04589d34109d3");
+    rtJump(132, 200);
+    cgHex("4585d2");
+    rtJump(133, 202);
+    cgHex("4869c000ca9a3b");
+    rtJump(129, 200);
+    cgHex("83ff0f");
+    cgTrapIf(130);
+    cgHex("4c89c031c9c3");
+    rtLabel(202);
+    cgHex("85d2");
+    rtJump(133, 200);
+    cgHex("4869d100ca9a3b");
+    rtJump(128, 203);
+    cgHex("4889d1c3");
+    rtLabel(203);
+    cgHex("83ff0f");
+    cgTrapIf(130);
+    return cgHex("31c0c3");
+}
+
+func dcArithmetic(): number {
+    ° Addition and subtraction keep integer wraparound. Reject overflow
+      when the result type is decimal. Preserve OF through the call. °
+    rtLabel(112);
+    rtJump(129, 204);
+    cgHex("4585db");
+    cgTrapIf(133);
+    rtLabel(204);
+    cgHex("4585db");
+    rtJump(132, 100);
+    dcJump(101);
+
+    ° 105 multiply. Form the full 128-bit product before rescaling. °
+    rtLabel(105);
+    cgHex("4585db");
+    rtJump(132, 205);
+    cgHex("48f7e9b900ca9a3b");
+    dcJump(107);
+    rtLabel(205);
+    cgHex("480fafc1");
+    dcJump(100);
+
+    ° 106 divide. Scale the dividend by ten to the ninth for decimal
+      operands. An integer dividend only needs sign extension. °
+    rtLabel(106);
+    cgHex("4585db");
+    rtJump(132, 206);
+    cgHex("ba00ca9a3b48f7ea");
+    dcJump(107);
+    rtLabel(206);
+    cgHex("4899");
+
+    ° 107 signed 128-bit rdx:rax / rcx. Divide nonnegative magnitudes
+      after checking that the high word is smaller than the divisor.
+      The guard also catches zero. Then enforce the signed result range. °
+    rtLabel(107);
+    cgHex("4989d14931c94885d2");
+    rtJump(137, 207);
+    cgHex("48f7d84883d20048f7da");
+    rtLabel(207);
+    cgHex("4885c9");
+    rtJump(137, 208);
+    cgHex("48f7d9");
+    rtLabel(208);
+    cgHex("4839ca");
+    cgTrapIf(131);
+    cgHex("48f7f14d85c9");
+    rtJump(136, 209);
+    cgHex("4885c0");
+    cgTrapIf(136);
+    dcJump(204);
+    rtLabel(209);
+    ° The signed minimum is representable even though negating its
+      magnitude sets OF. Refresh flags from the resulting sign. °
+    cgHex("48f7d84885c0");
+    cgTrapIf(143);
+    dcJump(204);
+
+    ° 111 negation. Repack the result so negating a raw integer into the
+      reserved range cannot introduce a handle. °
+    rtLabel(111);
+    cgCall(103);
+    cgHex("4189d348f7d8");
+    dcJump(112);
+
+    ° 110 rounds negative fractions toward negative infinity. °
+    rtLabel(110);
+    cgCall(103);
+    cgHex("85d2");
+    rtJump(132, 100);
+    cgHex("b900ca9a3b489948f7f948c1fa3f4801d0");
+    return dcJump(100);
+}
+
+° 108 renders rdi as a length-prefixed UTF-8 string and returns it in
+  rax. The print entry 113 writes the same text without allocating a
+  string for every number printed. Both build digits backwards. °
+func dcFormat(): number {
+    rtLabel(108);
+    cgHex("31db");
+    dcJump(210);
+    rtLabel(113);
+    cgHex("bb01000000");
+    rtLabel(210);
+    cgHex("4889f8");
+    if (len(lxDecimals) > 0) { cgCall(103); }
+    else { cgHex("31d2"); }
+    cgHex("4989c04885c0");
+    rtJump(137, 211);
+    cgHex("48f7d8");
+    rtLabel(211);
+    cgHex("4889e64989e34883ec2085d2");
+    rtJump(132, 215);
+    cgHex("b900ca9a3b31d248f7f185d2");
+    rtJump(132, 215);
+    ° Keep the integer part in r10 and skip trailing fractional zeros. °
+    cgHex("4989c289d041b909000000b90a000000");
+    rtLabel(212);
+    cgHex("31d2f7f185d2");
+    rtJump(133, 213);
+    cgHex("4c39de");
+    rtJump(132, 214);
+    rtLabel(213);
+    cgHex("80c23048ffce8816");
+    rtLabel(214);
+    cgHex("41ffc9");
+    rtJump(133, 212);
+    cgHex("48ffcec6062e4c89d0");
+    rtLabel(215);
+    cgHex("b90a000000");
+    rtLabel(216);
+    cgHex("31d248f7f180c23048ffce88164885c0");
+    rtJump(133, 216);
+    cgHex("4d85c0");
+    rtJump(137, 217);
+    cgHex("48ffcec6062d");
+    rtLabel(217);
+    cgHex("4c89d94829f185db");
+    rtJump(132, 218);
+    cgHex("bf010000004889ca");
+    cgCall(4);
+    cgHex("4883c420c3");
+    rtLabel(218);
+    cgHex("b828000000");
+    cgCall(7);
+    return cgHex("488908488d7808f3a44883c420c3");
+}
+
+func dcRuntime(): number {
+    if (len(lxDecimals) > 0) {
+        dcStorage();
+        dcArithmetic();
+    } else {
+        rtLabel(200);
+        cgByte(195);
+    }
+    ° 109 converts a numeric index or source line to a raw integer.
+      Exact decimals are valid indices. Fractional indices trap. °
+    rtLabel(109);
+    if (len(lxDecimals) > 0) {
+        cgCall(103);
+        cgHex("85d2");
+        rtJump(132, 200);
+        cgHex("b900ca9a3b489948f7f94885d2");
+        cgTrapIf(133);
+    }
+    cgByte(195);
+    return dcFormat();
+}

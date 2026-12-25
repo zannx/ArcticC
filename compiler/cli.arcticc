@@ -12,7 +12,7 @@ func cliIs(arg: list, spelling: string): bool {
 }
 
 func cliInfo(): number {
-    print("ArcticC 2.0.0 (development)\n");
+    print("ArcticC 2.0.0\n");
     if (cliMode == 3) {
         print("arcticc2 [--no-opt] [--check | --emit-ir] [[--sources] source] [-o new-file]\n");
         print("       arcticc2 --help | --version\n");

@@ -20,7 +20,7 @@ toggle.onclick = () => showPreview(preview.hidden);
 
 async function loadSource() {
     if (location.protocol === 'file:')
-        throw new Error('Serve this folder over HTTP. See ArcticC-1.6.0.txt for local preview instructions.');
+        throw new Error('Serve this folder over HTTP. See ArcticC-2.0.0.txt for local preview instructions.');
     const response = await fetch('./main.arcticc', {redirect: 'error', signal: AbortSignal.timeout(15000)});
     if (!response.ok) throw new Error('Could not load main.arcticc. Check the exported files and reload.');
     const reader = response.body.getReader();

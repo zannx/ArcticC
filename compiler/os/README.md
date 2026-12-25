@@ -1,4 +1,76 @@
-# Compile inside a diskless ArcticC kernel
+# Compile inside ArcticC OS
+
+## Desktop terminal and ArcticFS
+
+Build an opt-in ArcticC OS 0.1.5 desktop image with the ArcticC 2 compiler
+in the terminal. Use a fresh checkout of the OS with its own pinned
+toolchain, .NET 10, Python 3, the OS GCC toolchain and QEMU. Run these
+commands from the ArcticC language repository. Choose a new output path.
+
+~~~sh
+git clone https://github.com/zannx/ArcticC-OS.git ../ArcticC-OS-compiler20
+git -C ../ArcticC-OS-compiler20 checkout --detach 082640d60043af71b7b8fd301152e6a3a693a038
+git -C ../ArcticC-OS-compiler20 submodule update --init toolchain/ArcticC
+python -B compiler/os/desktop.py --project ../ArcticC-OS-compiler20 --output desktop.bin --demo-disk demo.img --gcc gcc
+python -B compiler/os/test_desktop.py --project ../ArcticC-OS-compiler20 --image desktop.bin --qemu qemu-system-i386
+~~~
+
+The image builder stages the OS source, assets and toolchain in a temporary
+directory. It adds terminal hooks only to the staged copy. The test boots
+the graphical desktop in QEMU using a temporary ArcticFS v2 disk, opens
+Terminal, checks valid and invalid files, builds a package, refuses a
+duplicate save, and runs the program twice across a reboot. The test does
+not access a physical disk or upgrade an installed system.
+
+For interactive use, open the desktop in QEMU with the separate virtual
+disk created by **--demo-disk**. The disk includes a source file named
+**good** with a function, loop and condition.
+
+~~~sh
+qemu-system-i386 -machine pc,accel=tcg -m 128 -nic none -vga std -kernel desktop.bin -drive if=ide,format=raw,file=demo.img
+~~~
+
+Alternatively, on your own ArcticFS v2 virtual disk, use the desktop
+text editor to save this smaller example as **good** in the root directory.
+
+~~~arcticc
+func times(n, m) { return n * m; }
+print("answer ");
+print(times(6, 7));
+print("\n");
+~~~
+
+In Terminal, from the same directory, run
+
+~~~text
+arcticc2 check good
+arcticc2 build good app.acapp
+proc run app.acapp
+~~~
+
+The last command prints **answer 42**. The demo also prints **-42** and
+**true**. Both compiler commands read the
+live file and check whether it fits this target. Only build creates a new
+file. An existing output is preserved. Edit the source and build under
+another name to compare versions.
+
+The compiler runs synchronously as a kernel extension. Use trusted local
+sources in a virtual machine. Each command allocates and releases a 4 MiB
+arena. It shares the compiler front end, optimizer and IR verifier with
+the desktop CLI. The ArcticC backend in **acapp.arcticc** generates a
+32-bit user process with OS write and exit calls. The OS fills the CRC
+and validates the complete v1 package before saving.
+
+This target accepts a single ArcticFS text record of up to 432 bytes.
+It supports signed 32-bit integer arithmetic, booleans, string literals,
+variables, functions, branches, loops and printing. Lists, records,
+decimal literals, string operations, interpolation and host modules are outside this
+target. Code and literals together must fit one 4096-byte page. The OS
+allows 256 bytes per write, 1024 bytes total output and one stack page.
+This compiler is for small terminal applications. Building the entire
+compiler in the guest uses the separate diskless target below.
+
+## Diskless compiler kernel
 
 This experiment runs the ArcticC 2 compiler as the sole program in a
 32-bit Multiboot kernel built with ArcticC 1.6. QEMU boots without guest
@@ -6,12 +78,9 @@ disks, networking or a shared host directory. The host sends source over
 COM1 **after** boot. The guest runs the lexer, parser, type checker, IR
 passes and x86-64 backend, then returns an executable on COM1.
 
-The kernel is separate from the installed ArcticC OS desktop. The output
-runs on Linux or Windows x86-64. Packaging the compiler as an ArcticC OS
-process, connecting it to the OS filesystem and targeting the OS loader
-remain future work.
+The output of this diskless target runs on Linux or Windows x86-64.
 
-## Run
+### Run
 
 From the repository root, use Python 3, ArcticC 1.6, GCC with the
 freestanding toolchain and QEMU with its i386 system emulator. If needed,
@@ -45,7 +114,7 @@ native reference to compile the Slovenian example and the prime sieve. It
 compares both programs and the compiler itself byte for byte with the guest
 outputs and checks a deliberately invalid program's diagnostic line.
 
-## Boundary and limits
+### Boundary and limits
 
 - The host builds the kernel from the shared compiler modules. The 1.6
   freestanding target lacks native lists, so `guest.py` adapts named list

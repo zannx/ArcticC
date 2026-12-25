@@ -107,7 +107,7 @@ jobs:
         run: python -B compiler/bootstrap/build.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll --gcc "$env:ARCTICC_GCC" --out artifacts/bootstrap
 
       - name: Run programs built with ArcticC 2
-        run: python -B compiler/tests/native.py artifacts/bootstrap
+        run: python -B compiler/tests/run.py artifacts/bootstrap
 
       - name: Rebuild the compiler in a diskless QEMU guest
         if: runner.os == 'Linux'
@@ -140,8 +140,12 @@ jobs:
       - name: Restore
         run: dotnet restore ArcticC.sln
 
-      - name: Pack
-        run: dotnet pack ArcticC --configuration Release --no-restore --output artifacts
+      - name: Build both native targets and pack the CLI
+        run: |
+          dotnet build ArcticC --configuration Release --no-restore
+          python3 -B compiler/bootstrap/build.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll --out artifacts/bootstrap
+          artifacts/bootstrap/arcticc2-windows-x64 --sources compiler/windows-x64.txt -o artifacts/bootstrap/arcticc2.exe
+          dotnet pack ArcticC --configuration Release --no-restore --output artifacts "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
 
       - name: Install and verify the packed version
         shell: bash
@@ -151,6 +155,9 @@ jobs:
           tool_dir="$RUNNER_TEMP/arcticc-tools"
           dotnet tool install --tool-path "$tool_dir" ArcticC --source artifacts --version "$version"
           test "$("$tool_dir/arcticc" --version)" = "ArcticC $version"
+            test "$("$tool_dir/arcticc" selfhost --version)" = "ArcticC $version"
+            "$tool_dir/arcticc" compile --backend self compiler/examples/report.arcticc -o "$RUNNER_TEMP/native-report"
+            test "$("$RUNNER_TEMP/native-report")" = "Sensor: 21.75 C"
           test "$("$tool_dir/arcticc" run Examples/hello.arcticc)" = "Hello, world!"
           test "$("$tool_dir/arcticc" run Examples/slovenski-keywordi.arcticc)" = "Vsota od 1 do 6 je 21."
           test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"

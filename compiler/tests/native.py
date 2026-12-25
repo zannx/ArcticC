@@ -114,6 +114,34 @@ class Native(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stdout, b"")
 
+    def test_record_references_and_inferred_returns(self):
+        self.execute("""
+            type Point{x; y;}
+            type Shape{point:Point; visible:bool; name:string;}
+            func move(p:Point){p.x=p.x+1;return p;}
+            func position(s){return s.point.x;}
+            p=Point(1,2);
+            s=Shape(p,true,"square");
+            print(move(p).x);
+            assert(position(s)==2);
+            s.point.y=7;
+            print(p.y,s.visible,s.name);
+        """, "27,true,square")
+
+    def test_strings_and_interpolation(self):
+        self.execute('func g(){return "abc";}print(g()+g());', "abcabc")
+        self.execute('func f(p){return p+p;}func g(p){return f(p);}print(g("a"));', "aa")
+        self.execute('import "std:string" as s;print(s.trim(" a ")+s.trim(" b "));', "ab")
+        self.execute('type T{x;}func g():T{return T("a");}print(g().x+g().x);', "aa")
+        self.execute('''
+            text="Ž"+"ivjo";
+            assert(text=="Živjo");
+            assert(text!="Živjo!");
+            print($"{{{text}}} {2+3} {false} {0.25}");
+        ''', "{Živjo} 5 false 0.25")
+        self.execute('print($"a {$"z={3}"} {1 + °}° 2}");', "a z=3 3")
+        self.execute((COMPILER / "examples/report.arcticc").read_bytes(), "Sensor: 21.75 C\n")
+
     def test_ir(self):
         result = pipe(self.compiler, b"if(false){print(9);}print(6 * 7);", "--emit-ir")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -277,7 +305,7 @@ class Native(unittest.TestCase):
             ("print(0);\r\n° a\nb °\r\nprint(false+1);", 4, "type mismatch"),
             ("x=1;\r\nx=2;\r\nprint(y);", 3, "uninitialized variable"),
             ("print(2147483648);", 1, "out of range"),
-            ("print(1.5);", 1, "fractional literals"),
+            ("print(1.);", 1, "expected digit after decimal point"),
             ('print("no);', 1, "unterminated string"),
             ('print("\\q");', 1, "invalid string escape"),
             ("° unclosed", 1, "unterminated comment"),
@@ -304,7 +332,12 @@ class Native(unittest.TestCase):
             ("x=list();print(x);", 1, "requires"),
             ("readSource(1);", 1, "too many arguments"),
             ("writeImage(1);", 1, "type mismatch"),
-            ('import "std:math" as math;', 1, "unsupported keyword"),
+            ("type Point{x;x;}", 1, "duplicate record field"),
+            ("type A{x;}type B{x;}local a:A=B(1);", 1, "type mismatch"),
+            ("type A{x;}a=A(1);print(a.y);", 1, "unknown record field"),
+            ("type A{x;}a=A(1);a.x=true;", 1, "type mismatch"),
+            ('print($"abc}");', 1, "escape a literal closing brace"),
+            ('print(' + '$"{' * 26 + '3' + '}"' * 26 + ');', 1, "interpolation nesting limit"),
         ]
         for source, line, message in cases:
             with self.subTest(source=source):

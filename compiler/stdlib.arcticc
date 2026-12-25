@@ -1,0 +1,20 @@
+° Small modules travel in the native executable. They use the normal
+  module resolver and checker. Keep source ASCII for the 32-bit guest. °
+func stdSource(path: list): list {
+    if (cliIs(path, "std:math")) {
+        return textBytes("func min(a,b){if(a<b){return a;}return b;}\nfunc max(a,b){if(a>b){return a;}return b;}\nfunc clamp(x,a,b){return min(max(x,min(a,b)),max(a,b));}\nfunc lerp(a,b,t){return a+(b-a)*t;}\nfunc pi(){return 3.141592654;}\nfunc toRadians(x){return x*pi()/180;}\nfunc toDegrees(x){return x*180/pi();}\n");
+    }
+    if (cliIs(path, "std:test")) {
+        return textBytes("export func require(condition,message:string){if(not condition){panic(message,0);}return true;}\nexport func equal(actual,expected){assert(actual==expected);return true;}\n");
+    }
+    if (cliIs(path, "std:string")) {
+        return textBytes("func space(b){return b==32 or (b>=9 and b<=13);}\nfunc trim(text:string):string{\nlocal i=0;local n=__strLen(text);\nwhile(i<n and space(__byteAt(text,i))){i=i+1;}\nwhile(n>i and space(__byteAt(text,n-1))){n=n-1;}\nlocal result=list();\nwhile(i<n){push(result,__byteAt(text,i));i=i+1;}\nreturn __fromBytes(result);\n}\n");
+    }
+    if (cliIs(path, "std:collections")) {
+        return textBytes("type Queue{items:list;head:number;}\nexport func queue():Queue{return Queue(list(),0);}\nexport func enqueue(q:Queue,n:number){push(q.items,n);return len(q.items)-q.head;}\nexport func queueLength(q:Queue){return len(q.items)-q.head;}\nexport func peek(q:Queue){if(q.head>=len(q.items)){panic(\"empty queue\",0);}return q.items[q.head];}\nexport func dequeue(q:Queue){local value=peek(q);q.head=q.head+1;if(q.head==len(q.items)){q.items=list();q.head=0;}return value;}\n");
+    }
+    if (cliIs(path, "std:io")) {
+        return textBytes("export func write(value:string){print(value);}\nexport func writeLine(value:string){print(value);print(\"\\n\");}\n");
+    }
+    return list();
+}

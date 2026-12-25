@@ -5,12 +5,14 @@
 [![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 
 ArcticC is a general-purpose programming language with English and Slovenian
-keywords. The 1.6 interpreter and compiler are written in C#. Source files
-use the `.arcticc` extension.
+keywords. Source files use the `.arcticc` extension.
 
-The [ArcticC 2.0.0 development compiler](compiler/README.md) is written in
-ArcticC. It compiles its own source to x86-64 executables for Windows and
-Linux. It supports a smaller language subset while 1.6 remains the stable CLI.
+[ArcticC 2.0.0](docs/release-2.0.md) includes a [compiler written in ArcticC](compiler/README.md).
+It builds itself for Windows and Linux x86-64. Try
+`arcticc selfhost --check compiler/examples/report.arcticc` in the full package.
+The C# toolchain remains the default for existing applications, the IDE,
+packages and the complete library. See the [native language subset](compiler/README.md#language-subset)
+before switching a project to `arcticc compile --backend self`.
 
 Try the [ArcticC Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with six editable programs,
 including a Slovenian example, or [run it locally](playground/README.md).
@@ -19,7 +21,7 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
-## New in ArcticC 1.6.0
+## Earlier changes in ArcticC 1.6.0
 
 [Work across files](docs/release-1.6.md) with the modular starter, dotted
 imports, an interactive dependency graph, [IDE refactoring](docs/refactoring.md)
@@ -97,7 +99,7 @@ or [browse libraries, SDK downloads and project statistics](https://arcticc-play
 Use CLI 1.5.0 to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
 The portable SDK includes local modules for selected older examples.
 
-## Download ArcticC 1.6.0
+## Previous release downloads
 
 [Download ArcticC 1.6.0](https://github.com/zannx/ArcticC/releases/tag/v1.6.0)
 for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
