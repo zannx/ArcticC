@@ -19,7 +19,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "community"))
 from challenges import build_challenges
 from metrics import read_snapshot
-from showcase import build_starter, load_projects, starter_files
+from showcase import build_starter, catalog, starter_files
 
 REGISTRY = ROOT / "artifacts/community-registry"
 PACK = "microsoft.netcore.app.runtime.mono.browser-wasm"
@@ -86,7 +86,7 @@ def sources(site):
     paths.extend(select(ROOT / "Examples/freestanding-os", {".png", ".svg", ".arcticui", ".arcticc"},
                         {"arcticc.json", "LICENSING.md"}))
     paths.extend(select(HERE / "tests", {".js", ".mjs", ".ts", ".arcticc"},
-                        {"package.json", "package-lock.json", "README.md"}))
+                        {"package.json", "package-lock.json", "README.md", "check_downloads.py"}))
     paths.extend(site)
     if (HERE / "README.md").is_file():
         paths.append(HERE / "README.md")
@@ -188,7 +188,7 @@ def build(stage):
     subprocess.run(["dotnet", "build", "playground/manual/Manual.csproj", "-c", "Release",
                     "--artifacts-path", intermediate], cwd=ROOT, check=True)
     subprocess.run(["dotnet", intermediate / "bin/Manual/release/Manual.dll", result], cwd=ROOT, check=True)
-    (result / "projects.json").write_text(json.dumps(load_projects(), ensure_ascii=False), encoding="utf-8")
+    (result / "projects.json").write_text(json.dumps(catalog(), ensure_ascii=False), encoding="utf-8")
     build_starter(result / "arcticc-starter.zip")
     build_challenges(result)
     portable_sdk(stage, result / "sdk.zip")
@@ -206,6 +206,8 @@ def build(stage):
             plain.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(regular(path), plain)
         archive(result / f"{template}.zip", entries)
+        entries[f"{template}/.github/workflows/arcticc.yml"] = ROOT / "community/starter/.github/workflows/arcticc.yml"
+        archive(result / f"github-{template}.zip", entries)
 
     for path in files(registry):
         target = result / "registry" / path.relative_to(registry)
@@ -217,10 +219,10 @@ def build(stage):
     community["community/.gitattributes"] = ROOT / "community/.gitattributes"
     for name in ("SHOWCASE.md", "showcase.py", "test_showcase.py", "projects.json"):
         community["community/" + name] = ROOT / "community" / name
-    for name in ("challenges.py", "metrics.py", "test_metrics.py", "ecosystem.json", "registry.py", "test_registry.py"):
+    for name in ("challenges.py", "test_contest.py", "metrics.py", "test_metrics.py", "ecosystem.json", "registry.py", "test_registry.py"):
         community["community/" + name] = ROOT / "community" / name
-    for folder in ("registry", "challenges", "education"):
-        for path in select(ROOT / "community" / folder, {".json", ".md"}, {"check.py", "LICENSE"}):
+    for folder in ("registry", "challenges", "education", "contest"):
+        for path in select(ROOT / "community" / folder, {".json", ".md", ".py"}, {"LICENSE"}):
             community[path.relative_to(ROOT).as_posix()] = path
     community.update({p.relative_to(ROOT).as_posix(): p for p in starter_files()})
     archive(result / "community.zip", community)

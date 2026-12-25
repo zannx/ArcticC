@@ -1,0 +1,19 @@
+import "std:json" as json;
+local sunlight = json.parse(readLine());
+local charge = 2;
+local sent = 0;
+local silent = 0;
+local longest = 0;
+for (energy : sunlight) {
+    charge = charge + energy;
+    if (charge > 6) { charge = 6; }
+    if (charge >= 3) {
+        charge = charge - 3;
+        sent = sent + 1;
+        silent = 0;
+    } else {
+        silent = silent + 1;
+        if (silent > longest) { longest = silent; }
+    }
+}
+print($"{sent}/{longest}");

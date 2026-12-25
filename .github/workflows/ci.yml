@@ -145,7 +145,9 @@ jobs:
           python3 -B Examples/sdk/verify.py --arcticc "$tool_dir/arcticc"
           for template in game desktop microcontroller; do
             project="$RUNNER_TEMP/$template"
-            "$tool_dir/arcticc" new "$template" "$project"
+            "$tool_dir/arcticc" new "$template" "$project" --github
+            cmp community/starter/.github/workflows/arcticc.yml "$project/.github/workflows/arcticc.yml"
+            "$tool_dir/arcticc" github "my-$template" --starter "$template" --template --dry-run
             "$tool_dir/arcticc" check --strict "$project/main.arcticc"
             "$tool_dir/arcticc" test "$project/tests"
           done

@@ -32,6 +32,22 @@ namespace ArcticC
                 return LanguageServer.Run(Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error);
             if (args.Length == 1 && EqualsCommand(args[0], "dap"))
                 return DebugAdapter.Run(Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error);
+            // The publish confirmation must show the exact spelling even in legacy Windows consoles.
+            if (args.Length > 0 && EqualsCommand(args[0], "github"))
+            {
+                if (Console.IsOutputRedirected)
+                {
+                    using var preview = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+                    return Run(args, Console.In, preview, Console.Error);
+                }
+                Encoding original = Console.OutputEncoding;
+                try
+                {
+                    Console.OutputEncoding = new UTF8Encoding(false);
+                    return Run(args, Console.In, Console.Out, Console.Error);
+                }
+                finally { Console.OutputEncoding = original; }
+            }
             return Run(
                 args,
                 Console.In,
@@ -65,12 +81,13 @@ namespace ArcticC
                 return UsageError(error, "Missing command.");
 
             if (EqualsCommand(commandArguments[0], "pkg") || EqualsCommand(commandArguments[0], "install") ||
-                EqualsCommand(commandArguments[0], "new"))
+                EqualsCommand(commandArguments[0], "new") || EqualsCommand(commandArguments[0], "github"))
             {
                 if (hasProgramArgumentSeparator)
                     return UsageError(error, "Program arguments are only valid with the run command.");
                 return commandArguments[0].ToLowerInvariant() switch
                 {
+                    "github" => GitHubCommand.Run(commandArguments[1..], input, output, error),
                     "new" => NewCommand.Run(commandArguments.AsSpan(1), output, error),
                     "install" => PackageCommand.Run(["install", .. commandArguments[1..]], output, error),
                     _ => PackageCommand.Run(commandArguments[1..], output, error)
@@ -1215,7 +1232,8 @@ namespace ArcticC
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
             output.WriteLine("  arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
-            output.WriteLine("  arcticc new <template> <directory>  Create a project (see arcticc new --list)");
+            output.WriteLine("  arcticc new <template> <directory> [--github]  Create a project (see arcticc new --list)");
+            output.WriteLine("  arcticc github --help  Publish a reviewed file or starter to a new GitHub repository");
             output.WriteLine("  arcticc new-system <destination>  Create a freestanding system project");
             output.WriteLine("  arcticc image <project> [--format bin|elf] [--hardware-preview] [-o <output>] [--gcc <path>] [--keyboard us|sl]");
             output.WriteLine("                                   Build a Multiboot image. Hardware preview uses bin and disables guest ATA.");

@@ -1,0 +1,20 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno sonce = json.parse(preberi());
+lokalno zaloga = 2;
+lokalno poslano = 0;
+lokalno tišina = 0;
+lokalno največ = 0;
+za (energija : sonce) {
+    zaloga = zaloga + energija;
+    če (zaloga > 6) { zaloga = 6; }
+    če (zaloga >= 3) {
+        zaloga = zaloga - 3;
+        poslano = poslano + 1;
+        tišina = 0;
+    } sicer {
+        tišina = tišina + 1;
+        če (tišina > največ) { največ = tišina; }
+    }
+}
+izpiši($"{poslano}/{največ}");

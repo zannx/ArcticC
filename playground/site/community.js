@@ -10,14 +10,14 @@ $('#start').append(link(tr('Submit a library →', 'Predlagaj knjižnico →'), 
 $('#libraries-list h2').textContent = tr('Package registry', 'Register knjižnic');
 $('#filter').placeholder = tr('Search libraries…', 'Išči po knjižnicah…');
 $('#filter').setAttribute('aria-label', $('#filter').placeholder);
-$('#note').textContent = tr('Run an install command inside your project with ArcticC CLI 1.2.0. Review the source before use.',
-    'Zaženi ukaz za namestitev v mapi projekta s CLI 1.2.0. Pred uporabo preglej izvorno kodo.');
+$('#note').textContent = tr('Run an install command inside your project with ArcticC CLI 1.3.0. Review the source before use.',
+    'Zaženi ukaz za namestitev v mapi projekta s CLI 1.3.0. Pred uporabo preglej izvorno kodo.');
 $('#registry-actions').append(link(tr('Package guide', 'Navodila'), 'docs-packages.html'),
     link(tr('Suggest a library ↗', 'Predlog knjižnice ↗'), tickets + 'library.yml'),
     link(tr('Catalog JSON', 'Katalog JSON'), 'registry/catalog.json'));
 $('#sdk h2').textContent = tr('Application SDK', 'Orodja za razvoj aplikacij');
-$('#sdk p').textContent = tr('Explore a maze, graph battery levels, serve a local weather report or simulate a button and generate Arduino code. Extract the entire ZIP for use with CLI 1.2.0.',
-    'Poišči pot po labirintu, nariši graf napolnjenosti baterije, zaženi lokalni vremenski strežnik ali simuliraj gumb in ustvari kodo za Arduino. Za CLI 1.2.0 razširi celoten ZIP.');
+$('#sdk p').textContent = tr('Explore a maze, graph battery levels, serve a local weather report or simulate a button and generate Arduino code. Extract the entire ZIP for use with CLI 1.3.0.',
+    'Poišči pot po labirintu, nariši graf napolnjenosti baterije, zaženi lokalni vremenski strežnik ali simuliraj gumb in ustvari kodo za Arduino. Za CLI 1.3.0 razširi celoten ZIP.');
 $('#sdk .actions').append(link(tr('Download SDK ↓', 'Prenesi SDK ↓'), 'sdk.zip', true),
     link(tr('Examples and guide →', 'Primeri in navodila →'), 'docs-sdk.html'));
 $('#statistics h2').textContent = tr('Public projects', 'Javni projekti');
@@ -25,7 +25,7 @@ $('#statistics p').textContent = tr('This snapshot covers the two core repositor
     'Pregled zajema oba osnovna repozitorija in pregledane projekte skupnosti. Štejemo različne avtorje s povezanim računom GitHub pri pregledanih datotekah zunanjih projektov. GitHub Linguist razširjenost ocenjuje ločeno.');
 $('#sources').append(link(tr('How we count', 'Kako štejemo'), 'docs-ecosystem.html'),
     link(tr('Raw data', 'Podatki JSON'), 'ecosystem.json'));
-$('#more').append(link(tr('Projects', 'Projekti'), 'projects.html'),
+$('#more').append(link(tr('Projects', 'Projekti'), 'projects.html?lang=' + lang),
     link(tr('Share a project ↗', 'Predlagaj projekt ↗'), tickets + 'project-showcase.yml'),
     link(tr('Challenges', 'Izzivi'), 'academy.html?lang=' + lang + '#challenges'));
 

@@ -42,9 +42,40 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(result["source"], prefix + "src/primer%20%C5%A1tevilke.arcticc")
         self.assertEqual(result["guide"], prefix + "README.md#tests")
 
+    def test_bundled_downloads_and_demo_source(self):
+        # Keep these tests runnable from community.zip, which omits the SDK.
+        for path in showcase.DEMOS:
+            file = self.folder / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(f'print("{path}");', encoding="utf-8")
+        with patch.object(showcase, "HERE", self.folder / "community"):
+            projects = showcase.catalog()
+        self.assertEqual({p["category"] for p in projects}, {"app", "game"})
+        self.assertEqual({p["template"] for p in projects if "template" in p},
+                         {"game", "desktop", "microcontroller"})
+        demos = [p for p in projects if "demo" in p]
+        self.assertEqual(len(demos), len(showcase.DEMOS))
+        for project in demos:
+            path = project["source"].split("/blob/" + project["revision"] + "/")[1]
+            self.assertIn(path, showcase.DEMOS)
+            self.assertEqual(project["demo"], f'print("{path}");')
+            self.assertEqual(project["bundle"], "sdk")
+
+    def test_external_project_cannot_enable_demos_or_local_downloads(self):
+        # A submitted path or ID can match a bundled one. Never read or run it.
+        for source in (showcase.DEMOS[0], "Examples/starters/game/main.arcticc"):
+            project = dict(self.item, kind="community", repository="https://github.com/example/game",
+                           source=source)
+            reviewed = self.load([project])
+            with patch.object(showcase, "load_projects", return_value=reviewed):
+                result, = showcase.catalog()
+                self.assertFalse({"template", "bundle", "demo"}.intersection(result))
+
     def test_broken_metadata_and_offsite_links(self):
         invalid = (
-            {"id": "../x"}, {"summary_sl": ""}, {"name": None}, {"license": "ask author"},
+            {"id": "../x"}, {"summary_sl": ""}, {"name": None}, {"name_sl": ""},
+            {"license": "ask author"}, {"category": "other"}, {"demo": "print(42);"},
+            {"template": "game"}, {"bundle": "//outside.example/archive"},
             {"repository": "https://github.com@other.example/team/repo"},
             {"repository": "https://github.com/owner/.."},
             {"repository": "https://github.com/zannx/ArcticC/tree/master"},

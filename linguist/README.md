@@ -16,14 +16,42 @@ reasonable spread across different owners and repositories. The
 also asks about usage in hundreds of repositories. Meeting a number alone
 does not ensure acceptance. Recheck both documents before submitting.
 
-### Initial observation
+### Scheduled observations
 
-On 2026-12-25 the connected GitHub code search returned 81 paths ending in
-`.arcticc` for `extension:arcticc` (limit 100). All belonged to
-[zannx/ArcticC at 9227e7d](https://github.com/zannx/ArcticC/tree/9227e7d7a35fbbb01a9b3d9cb4f5d25d64cfe082).
-Repeating the query with `-user:zannx` returned no matches. This is a
-snapshot of one search index. It does not measure all public use or prove
-last-year coverage. The independent-use requirement remains unverified.
+[Public ArcticC usage](../.github/workflows/linguist-usage.yml) runs weekly
+and on manual dispatch on the upstream `master` branch. It uses the job's
+read-only GitHub token. The monitor only fetches API data. It never runs
+code from discovered projects or posts issues, commits or pull requests.
+See the [usage guide](../docs/ecosystem.md#weekly-public-usage-report) for
+local runs, artifact comparison and status labels.
+
+Each dated artifact contains `summary.md`, `usage.json` and, if the
+reviewed inventory succeeded, a reusable `ecosystem.json`. Changes are
+measured against the checked-in snapshot unless a different baseline is
+explicitly selected locally. The JSON includes aggregate counts by public
+repository and owner for each of these REST queries.
+
+~~~text
+arcticc in:path extension:arcticc
+arcticc in:path extension:arcticc -user:zannx
+~~~
+
+Both searches page independently, share the REST request allowance and
+apply the public non-fork checks. The `unreviewed_candidates` list contains
+outside matches absent from the current inventory, or `null` if either source
+is unavailable. A timeout reported by GitHub, overlapping
+pages, a changing total, missing items or the result cap mark a partial
+sample. The workflow warns and keeps observed matches. If an endpoint is
+unavailable, the job fails after writing the remaining evidence. Check
+authentication, rate limits and public access before retrying. Raw search
+responses, credentials and contributor identities are excluded.
+
+On 2026-12-25 a local run against the public 1.2.0 release found 144 paths
+with 134 distinct contents in [two reviewed repositories](../community/ecosystem.json).
+REST returned 120 public files in [ArcticC](https://github.com/zannx/ArcticC/tree/9319a8214d6af095c07cdffc3ea59265676c69ad)
+and zero results in the separate search excluding `zannx`. This illustrates
+the difference between a tree inventory and a search index. Independent
+adoption still needs evidence.
 
 ### Repeat the review
 
@@ -120,8 +148,14 @@ bundle exec ruby -Ilib -rlinguist -e '
     abort path unless language&.name == "ArcticC" && language.tm_scope == "source.arcticc"
     puts [path, language.name, language.type, language.tm_scope].join(" ")
   end'
-bundle exec script/cross-validation --extensions=.arcticc --test
+bundle exec script/cross-validation --all --extensions=.arcticc
 ```
+
+Check that both ArcticC samples have a result and inspect each prediction.
+The [classifier](https://github.com/github-linguist/linguist/blob/ebda35ed17a8c60935e25f0a9845507b1417e479/script/cross-validation#L74-L105)
+normally skips unique extensions. The `--all` option includes those files
+and lets every language compete on content alone. Without `--test` the
+output includes both successes and errors. An exit code alone is insufficient.
 
 Local verification used upstream
 [`ebda35e`](https://github.com/github-linguist/linguist/tree/ebda35ed17a8c60935e25f0a9845507b1417e479)
@@ -130,10 +164,10 @@ into a temporary directory. The native tokenizer was compiled from
 `ext/linguist/*.c`, and the sample cache was rebuilt with the
 [`Linguist::Samples.data` operation used by Rake](https://github.com/github-linguist/linguist/blob/ebda35ed17a8c60935e25f0a9845507b1417e479/Rakefile#L44-L47).
 Upstream's ID generator and its check succeeded. Both files were detected
-as ArcticC, programming, `source.arcticc`. The focused classifier command
-reported zero errors. Detection via a unique extension does not test
-GitHub's syntax highlighter. Grammar registration and the full upstream
-suite were outside this focused check.
+as ArcticC, programming, `source.arcticc`. The earlier classifier run
+omitted `--all`, so its zero errors give no evidence about the content of
+these two samples. Grammar registration, syntax highlighting on GitHub
+and the full upstream suite were outside this focused check.
 
 ## Complete the upstream contribution when eligible
 

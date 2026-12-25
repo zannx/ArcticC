@@ -1,0 +1,28 @@
+.projects #tools, .projects #results, #categories, .projects .refs {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px;
+}
+.projects #tools { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 20px }
+.projects #filter { width: min(100%, 325px); font-size: 15px }
+.projects #filter::placeholder { color: var(--muted) }
+#categories { gap: 4px; background: var(--panel); padding: 4px; border: 1px solid var(--line); border-radius: 12px }
+#categories button { padding: 7px 18px; border-radius: 8px; color: var(--muted); font-size: 15px }
+#categories button[aria-pressed=true] { color: var(--accent); background: #193744 }
+.projects #results { min-height: 52px; font-size: 14px; color: var(--muted) }
+.projects .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr)) }
+.projects article { --tone: #81cdff; background: linear-gradient(140deg, #10243b, var(--panel) 50%) }
+.projects article.game { --tone: #c8b1ff; background: linear-gradient(140deg, #231f40, var(--panel) 50%) }
+.projects .card-top { gap: 12px; font-size: 13px }
+.projects .card-top a { overflow-wrap: anywhere; color: var(--muted); margin-left: auto }
+.projects .card-top svg { stroke-width: 1.65; width: 25px; height: 25px }
+.projects article .actions { margin: 0 0 16px; font-size: 14px; gap: 8px 18px }
+.projects .refs { border-top: 1px solid var(--line); padding-top: 13px; font-size: 14px }
+.projects .refs a { color: #b7c8e1; font-weight: 500 }
+.projects .refs a:last-child { margin-left: auto }
+.projects article a:hover { color: white }
+.projects #community p { max-width: 72ch }
+.projects .strip code { margin-top: 16px; max-width: fit-content }
+@media (max-width: 700px) {
+    .projects #filter { width: 100% }
+    #categories { width: 100% }
+    #categories button { flex: 1; justify-content: center; padding-inline: 8px }
+}

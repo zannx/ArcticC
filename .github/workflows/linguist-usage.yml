@@ -1,0 +1,40 @@
+name: Public ArcticC usage
+
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    if: github.repository == 'zannx/ArcticC' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Compare repository trees and search for external use
+        id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+          python3 -B linguist/monitor.py --output artifacts/linguist-usage
+      - name: Show observations and data gaps
+        if: ${{ !cancelled() && steps.report.outputs.day != '' }}
+        run: cat artifacts/linguist-usage/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save dated observations
+        if: ${{ !cancelled() && steps.report.outputs.day != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: arcticc-usage-${{ steps.report.outputs.day }}-${{ github.run_attempt }}
+          path: artifacts/linguist-usage/
+          if-no-files-found: error
+          retention-days: 90

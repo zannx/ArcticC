@@ -7,7 +7,7 @@ package downloads or cloud account.
 
 ## Choose a CLI
 
-- **With [ArcticC 1.2.0](https://github.com/zannx/ArcticC/releases/tag/v1.2.0)** run the examples directly from the extracted Windows or source archive. The CLI includes all four modules.
+- **With [ArcticC 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0)** run the examples directly from the extracted Windows or source archive. The CLI includes all four modules.
 - **From this checkout** build with `dotnet build ArcticC/ArcticC.csproj -c Release`.
   Run commands below from the repository root, replacing `arcticc` with
   `dotnet ArcticC/bin/Release/net10.0/ArcticC.dll`. The build embeds

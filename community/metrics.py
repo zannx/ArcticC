@@ -95,20 +95,28 @@ def validate(data):
     return data
 
 
-def collect(projects, api=github):
-    rows, seen = [], set()
+def inventory(projects, api=github):
+    """Return the reviewed snapshot and number of unique Git blobs across all trees."""
+    rows, seen, contents = [], set(), set()
     for key, sources in targets(projects).items():
         repo = api(key)
-        if (repo["private"] or repo["fork"] or repo["disabled"] or repo["full_name"].lower() != key
+        if (repo["private"] is not False or repo["fork"] is not False or repo["disabled"] is not False
+                or repo["full_name"].lower() != key
                 or repo["visibility"] != "public"):
             raise ValueError(f"{key} is not the expected public non-fork")
         head = api(key + "/commits/" + quote(repo["default_branch"], safe=""))
         tree = api(key + "/git/trees/" + head["commit"]["tree"]["sha"] + "?recursive=1")
-        if tree["truncated"]:
+        if tree["truncated"] is not False:
             raise ValueError(f"Incomplete tree for {key}")
-        paths = sorted(entry["path"] for entry in tree["tree"]
-                       if entry["type"] == "blob" and entry["mode"] in ("100644", "100755")
-                       and entry["path"].endswith(".arcticc"))
+        paths = []
+        for entry in tree["tree"]:
+            if (entry["type"] == "blob" and entry["mode"] in ("100644", "100755")
+                    and entry["path"].endswith(".arcticc")):
+                if not re.fullmatch("[0-9a-f]{40}", entry.get("sha", "")):
+                    raise ValueError(f"Missing content ID in {key}")
+                paths.append(entry["path"])
+                contents.add(entry["sha"])
+        paths.sort()
         if not sources.issubset(paths):
             raise ValueError(f"A reviewed source moved in {key}. Check the showcase before refreshing.")
         before = len(seen)
@@ -117,8 +125,13 @@ def collect(projects, api=github):
         rows.append(dict(name=repo["full_name"], owner_type=repo["owner"]["type"],
                          commit=head["sha"], reviewed_sources=sorted(sources),
                          additional_authors=len(seen) - before, paths=paths))
-    return validate(dict(schema=1, checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                         repositories=rows, totals=totals(rows)))
+    snapshot = dict(schema=1, checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    repositories=rows, totals=totals(rows))
+    return validate(snapshot), len(contents)
+
+
+def collect(projects, api=github):
+    return inventory(projects, api)[0]
 
 
 def read_snapshot(path=SNAPSHOT):

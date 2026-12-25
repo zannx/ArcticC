@@ -12,7 +12,7 @@
 ## Poskusna izvedba za šole in fakultete
 
 Izberite eno izvedbo. Udeleženci naj že poznajo spremenljivke, primerjave in
-zanke. Pri obeh izvedbah delajo v parih in najprej napovejo rezultat na papirju.
+zanke. Pri vseh treh izvedbah delajo v parih in najprej napovejo rezultat na papirju.
 
 - **Srednja šola, 45 minut.** Pri nalogi Vzpon s kolesom dijaki razložijo,
   zakaj skupni vzpon ni nujno enak višinski razliki med ciljem in startom.
@@ -21,11 +21,19 @@ zanke. Pri obeh izvedbah delajo v parih in najprej napovejo rezultat na papirju.
   nato izračunajo potrebno kapaciteto baterije v koči. Utemeljijo pravilnost
   in zahtevnost algoritma z enim prehodom. Uporabite `students/uptime-sl`,
   `students/battery-sl` in del B.
+- **Projekt v paru, 60 minut.** Pri nalogi Sončni oddajnik par poveže zalogo
+  energije s pošiljanjem paketov. Napove, kako vrstni red polnjenja in oddaje
+  spremeni izid. Uporabite del C in `students/relay-sl`.
+  [Prenos za dijake ali študente](https://arcticc-playground.clean-gecko-7746.chatgpt.site/challenge-relay-sl.zip)
+  vsebuje le začetni projekt in preizkuse.
+
+Za delo več parov z enakimi vhodnimi podatki je na voljo še
+[tekmovanje v parih](challenges.md#tekmovanje-v-parih).
 
 ### Priprava učilnice
 
 1. Prenesite in razširite paket. Na računalnike pred izvedbo namestite
-   [ArcticC CLI 1.1.0](https://github.com/zannx/ArcticC/releases/tag/v1.1.0),
+   [ArcticC CLI 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0),
    .NET 10 in Python 3.10 ali novejši. Po pripravi lahko delate brez povezave.
 2. V mapi izbrane rešitve, denimo `solutions/ascent-sl`, zaženite
    `python check.py` oziroma `python3 check.py`. Pričakovani rezultat je
@@ -49,7 +57,7 @@ ocene posameznikov, fotografije in izdelke udeležencev.
 
 ## Pilot a lesson at school or university
 
-Choose one session. Students need variables, comparisons and loops. Both
+Choose one session. Students need variables, comparisons and loops. All three
 sessions start with a prediction on paper and use pair programming.
 
 - **High school, 45 minutes.** In Cycling ascent students distinguish total
@@ -58,10 +66,18 @@ sessions start with a prediction on paper and use pair programming.
 - **University, 90 minutes.** Students detect the longest radio silence and
   size an off-grid battery. They justify a one-pass algorithm and its complexity.
   Use `students/uptime-en`, `students/battery-en` and worksheet B.
+- **Paired project, 60 minutes.** Connect battery state to packet delivery.
+  Predict how changing the order of collection and transmission affects
+  the result. Use worksheet C and `students/relay-en`. The
+  [student download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/challenge-relay-en.zip)
+  includes only the starter project and checks.
+
+To bring pairs together for a common set of inputs, try the
+[team contest](challenges.md#team-contest).
 
 ### Prepare the lab
 
-1. Extract the kit. Install [ArcticC CLI 1.1.0](https://github.com/zannx/ArcticC/releases/tag/v1.1.0),
+1. Extract the kit. Install [ArcticC CLI 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0),
    .NET 10 and Python 3.10+ on each machine in advance. The lesson then runs offline.
 2. Run `python check.py` or `python3 check.py` from each selected solution
    folder, for example `solutions/ascent-en`. Expect `6/6`. The starter

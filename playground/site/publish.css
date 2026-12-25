@@ -1,0 +1,47 @@
+#publish { margin-left: auto; font-size: 13px; color: var(--accent); gap: 6px }
+#publish:hover { color: white }
+#publish svg { width: 16px; height: 16px }
+.start-project { max-width: 780px }
+#starter-form, #publish-dialog {
+    background: var(--panel); border: 1px solid #334760; border-radius: 16px;
+    padding: clamp(16px, 3vw, 28px); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere;
+}
+#publish-dialog { width: min(94%, 610px); max-height: 94dvh; overscroll-behavior: contain }
+#pub-close { float: right; padding: 0 5px; font-size: 25px; line-height: 1 }
+#publish-dialog { padding-block: 18px }
+.publisher h2 { margin: 0 30px 10px 0 }
+.publisher h3 { margin: 16px 0 5px; font-size: 16px }
+.publisher p { margin: 6px 0; color: #c0cfe4; line-height: 1.5 }
+.publisher a, .publisher summary, #pub-privacy, #pub-message { color: var(--accent) }
+#pub-privacy.warn { color: #ffc97a }
+.publisher small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px }
+.publisher code { display: inline; padding: 0; background: none; font: 14px/1.5 var(--mono); color: var(--text) }
+.publisher summary { cursor: pointer; margin: 8px 0; font-size: 14px }
+#pub-code {
+    white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto;
+    font: 14px/1.6 var(--mono); background: #070f1c; border-radius: 9px; padding: 14px;
+}
+.pub-field { display: block; font-weight: 600; margin: 16px 0 0 }
+.pub-field:first-child { margin: 0 0 12px }
+.pub-field input, .pub-field select {
+    display: block; width: 100%; margin-top: 6px; font: 16px/1.4 var(--mono); background: #081322;
+    border: 1px solid #405672; border-radius: 8px; padding: 10px 12px; color: var(--text);
+}
+.pub-field select { font: inherit }
+.pub-field input[aria-invalid=true] { border-color: #ff998b }
+.pub-check, .pub-row, .pub-alt { display: flex; align-items: center; gap: 10px; margin-top: 12px }
+.pub-check { cursor: pointer }
+.pub-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent) }
+.pub-row { background: #081422; border: 1px solid var(--line); padding: 8px 10px 8px 14px; border-radius: 10px }
+#pub-command { flex: 1; min-width: 0; user-select: all }
+#pub-copy, #pub-send { border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 14px }
+#pub-copy { background: #1c344b; color: var(--accent) }
+#pub-send { background: var(--accent); color: #07252d; margin-top: 12px }
+#pub-send:enabled:hover { background: #adfff1 }
+.pub-alt { flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; justify-content: space-between }
+@media (max-width: 395px) {
+    #publish svg { display: none }
+    #publish { font-size: 12px }
+    .pub-row { flex-direction: column; align-items: stretch }
+    #pub-copy { justify-content: center }
+}

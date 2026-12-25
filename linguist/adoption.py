@@ -15,15 +15,15 @@ QUERY = "arcticc in:path extension:arcticc"
 WEB = "https://github.com/search?type=code&q=NOT+is%3Afork+path%3A*.arcticc"
 
 
-def fetch_page(number):
+def fetch_page(number, query=QUERY):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "ArcticC-adoption-check"}
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = "Bearer " + token
     connection = HTTPSConnection("api.github.com", timeout=30)
     try:
-        query = urlencode({"q": QUERY, "per_page": 100, "page": number})
-        connection.request("GET", "/search/code?" + query, headers=headers)
+        params = urlencode({"q": query, "per_page": 100, "page": number})
+        connection.request("GET", "/search/code?" + params, headers=headers)
         response = connection.getresponse()
         if response.status == 401:
             raise ValueError("GitHub code search requires authentication. Set GH_TOKEN or GITHUB_TOKEN.")
@@ -42,28 +42,39 @@ def search(fetch=fetch_page):
             break
 
 
-def summarize(pages, exclude):
+def summarize(pages, exclude, query=QUERY):
     files = {}
     incomplete = False
-    expected = received = 0
+    expected, received = None, 0
     excluded_owners = {name.casefold() for name in exclude}
     for page in pages:
-        if not isinstance(page, dict) or not isinstance(page.get("items"), list):
+        if (not isinstance(page, dict) or not isinstance(page.get("items"), list)
+                or type(page.get("total_count")) is not int or page["total_count"] < 0):
             raise ValueError("Expected GitHub REST code search responses.")
-        expected = max(expected, page["total_count"])
+        if expected is not None and page["total_count"] != expected:
+            incomplete = True  # Search results changed while paging.
+        expected = max(expected or 0, page["total_count"])
         incomplete |= page.get("incomplete_results") is not False
         received += len(page["items"])
+        previous = set(files)
         for item in page["items"]:
+            if not isinstance(item, dict) or not isinstance(item.get("repository"), dict):
+                raise ValueError("Invalid REST search item.")
             repo = item.get("repository") or {}
             # Never include paths or metadata for private, forked or unverified entries.
             if repo.get("private") is not False or repo.get("fork") is not False:
                 continue
             if repo.get("visibility", "public") != "public":
                 continue
+            if not all(isinstance(value, str) and value for value in (repo["full_name"], item["path"], item["sha"])):
+                raise ValueError("Invalid public search item.")
             name = repo["full_name"].casefold()
             path = item["path"]
             if path.lower().endswith(".arcticc") and name.count("/") == 1:
+                incomplete |= (name, path) in previous
                 files[name, path] = item["sha"]
+    if expected is None:
+        raise ValueError("No search response was received.")
 
     def counts(selected):
         repositories = Counter(name for name, path in selected)
@@ -78,9 +89,9 @@ def summarize(pages, exclude):
         }
 
     return {
-        "query": QUERY,
+        "query": query,
         "review_in_browser": WEB,
-        "rest_incomplete": incomplete or received < expected,
+        "rest_incomplete": incomplete or received != expected,
         "rest_result_cap_exceeded": expected > 1000,
         "public_nonfork_sample": counts(files),
         "excluded_owners": sorted(excluded_owners),

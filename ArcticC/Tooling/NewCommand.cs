@@ -4,13 +4,22 @@ namespace ArcticC.Tooling;
 
 internal static class NewCommand
 {
-    private const string Usage = "Usage: arcticc new <game|desktop|microcontroller> <directory> or arcticc new --list";
+    private const string Usage = "Usage: arcticc new <game|desktop|microcontroller> <directory> [--github] or arcticc new --list";
+
+    internal static ProjectTemplate? Starter(string name) => name.ToLowerInvariant() switch
+    {
+        "game" => ProjectTemplate.Game,
+        "desktop" => ProjectTemplate.Desktop,
+        "microcontroller" => ProjectTemplate.Microcontroller,
+        _ => null
+    };
 
     internal static int Run(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
     {
         if (args is ["--list" or "--help" or "-h"])
         {
             output.WriteLine(Usage);
+            output.WriteLine("  --github         Include a GitHub Actions workflow for strict checks and tests.");
             output.WriteLine("Choose a new directory inside an existing folder.");
             output.WriteLine("  game             Play a terminal puzzle on a grid of ice.");
             output.WriteLine("  desktop          Convert temperatures in the visual project host.");
@@ -18,16 +27,13 @@ internal static class NewCommand
             return 0;
         }
 
+        bool github = args is [_, _, "--github"];
+        if (github)
+            args = args[..2];
         if (args.Length != 2 || string.IsNullOrWhiteSpace(args[1]) || args[1].StartsWith('-'))
             return Fail(error, Usage);
 
-        ProjectTemplate? template = args[0].ToLowerInvariant() switch
-        {
-            "game" => ProjectTemplate.Game,
-            "desktop" => ProjectTemplate.Desktop,
-            "microcontroller" => ProjectTemplate.Microcontroller,
-            _ => null
-        };
+        ProjectTemplate? template = Starter(args[0]);
         if (template is null)
             return Fail(error, Usage);
 
@@ -40,7 +46,7 @@ internal static class NewCommand
             if (Directory.Exists(path) || File.Exists(path))
                 return Fail(error, $"Destination already exists: {path}");
 
-            ProjectWorkspace project = ProjectWorkspace.Create(parent, Path.GetFileName(path), template.Value);
+            ProjectWorkspace project = ProjectWorkspace.Create(parent, Path.GetFileName(path), template.Value, github);
             output.WriteLine($"Created {args[0]} project at {project.RootPath}");
             output.WriteLine("From the project directory, run:");
             output.WriteLine("  arcticc test");

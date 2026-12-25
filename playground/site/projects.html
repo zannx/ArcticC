@@ -7,49 +7,69 @@
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="learn.css">
-  <link rel="stylesheet" href="manual.css">
+  <link rel="stylesheet" href="hub.css">
+  <link rel="stylesheet" href="projects.css">
   <script type="module" src="projects.js"></script>
 </head>
 <body>
   <header>
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
-      <a href="./">Playground</a>
-      <a href="academy.html">Academy</a>
-      <a href="docs.html">Docs</a>
-      <a class="active" aria-current="page" href="projects.html">Projects</a>
-      <a href="community.html">Community</a>
+      <a href="./" data-sl="Igrišče">Playground</a>
+      <a href="academy.html" data-sl="Akademija">Academy</a>
+      <a href="docs.html" data-sl="Navodila">Docs</a>
+      <a class="active" aria-current="page" href="projects.html" data-sl="Projekti">Projects</a>
+      <a href="community.html" data-sl="Skupnost">Community</a>
       <a class="github" href="https://github.com/zannx/ArcticC">GitHub ↗</a>
     </nav>
   </header>
-  <main class="wrap projects">
+  <main class="wrap hub projects">
     <div class="hero">
-      <h1>Build with ArcticC</h1>
-      <p>Pick a project, unzip it and open its README. Each includes the source, tests and an MIT license.</p>
-    </div>
-    <div class="tiles">
-      <article><h3>Ice Run</h3><p>Slide across a frozen grid in a terminal game. Change the walls to design a new route.</p><a download href="game.zip">Download game ↓</a></article>
-      <article><h3>Temperature converter</h3><p>Edit a visual layout and run the converter in the local browser host. Add a scale of your own.</p><a download href="desktop.zip">Download desktop project ↓</a></article>
-      <article><h3>LED pulse</h3><p>Simulate the LED timing on your computer. Generate an Arduino sketch to compile for your board.</p><a download href="microcontroller.zip">Download microcontroller project ↓</a></article>
-    </div>
-    <p><a href="academy.html#challenges">Try a project challenge</a> or <a href="community.html#sdk">download the SDK</a> for games, interfaces, local web servers and microcontrollers.</p>
-    <p>Prefer the command line? See <a href="docs-templates.html">project templates</a> and <a href="docs-packages.html">package installation</a>.</p>
-    <section class="project-row">
-      <div>
-        <h2>Start your own repository</h2>
-        <p>Use a table planner with automated tests and a GitHub Actions workflow. In the extracted directory, run these commands with ArcticC CLI 1.0.1.</p>
-        <a download href="arcticc-starter.zip">Download starter with CI ↓</a>
+      <select id="lang" aria-label="Language / Jezik"><option value="en">English</option><option value="sl">Slovenščina</option></select>
+      <h1 data-sl="Aplikacije in igre">Apps and games</h1>
+      <p data-sl="Reši labirint, nariši graf meritev ali spremeni vzorec utripanja. Odpri kodo na igrišču ali prenesi celoten projekt.">Solve a maze, plot readings or program a light pattern. Open a demo in the Playground or download a full project.</p>
+      <div class="actions">
+        <a class="primary" id="create" href="publish.html" data-sl="Začni projekt →">Start a project →</a>
+        <a href="#community" data-sl="Predstavi svoj projekt">Submit a project</a>
       </div>
-      <pre><code>arcticc check --strict main.arcticc
-arcticc test tests
-arcticc run main.arcticc -- 52 6</code></pre>
+    </div>
+    <noscript>Enable JavaScript for the catalog or see the <a href="docs-templates.html">project guide</a>.</noscript>
+    <div id="tools" hidden>
+      <div id="categories" role="group" aria-label="Category">
+        <button data-category="all" aria-pressed="true" data-sl="Vse">All</button>
+        <button data-category="app" aria-pressed="false" data-sl="Aplikacije">Apps</button>
+        <button data-category="game" aria-pressed="false" data-sl="Igre">Games</button>
+      </div>
+      <input id="filter" type="search" maxlength="100">
+    </div>
+    <div id="results">
+      <span id="directory-status" role="status" data-sl="Nalagam projekte…">Loading projects…</span>
+      <button id="reset-filter" hidden data-sl="Počisti filtre">Clear filters</button>
+    </div>
+    <section id="examples" hidden>
+      <h2 data-sl="Primeri ekipe ArcticC">ArcticC examples</h2>
+      <div class="grid" id="example-projects"></div>
     </section>
-    <section><h2>ArcticC examples</h2><div class="tiles" id="example-projects"></div></section>
-    <section><h2>Community projects</h2>
-      <div class="tiles" id="community-projects"></div>
-      <p id="directory-status" role="status">Loading directory…</p>
-      <p>Built an open-source project? Include a public repository, its license, a working example and the instructions another developer needs to run it.</p>
-      <a href="https://github.com/zannx/ArcticC/issues/new?template=project-showcase.yml">Submit a project on GitHub ↗</a>
+    <section id="community">
+      <h2 data-sl="Projekti skupnosti">Community projects</h2>
+      <div class="grid" id="community-projects" hidden></div>
+      <p id="community-status"></p>
+      <p data-sl="Predlagaj svojo aplikacijo ali igro za pregled. Priloži povezave do javne kode, licence in navodil za zagon s pričakovanim rezultatom.">Submit an original app or game for review. Include public links to the source, license and instructions with a sample result.</p>
+      <div class="actions">
+        <a href="https://github.com/zannx/ArcticC/issues/new?template=project-showcase.yml" data-sl="Predlagaj projekt na GitHubu ↗">Submit a project on GitHub ↗</a>
+        <a href="https://github.com/zannx/ArcticC/blob/master/community/SHOWCASE.md" data-sl="Merila za pregled ↗">Review criteria ↗</a>
+      </div>
+    </section>
+    <section class="strip">
+      <h2 data-sl="Načrtovalnik sedežev">Table planner</h2>
+      <p data-sl="Preizkusi začetni projekt s testi in GitHub Actions. Razširi arhiv in v mapi z glavno datoteko zaženi naslednji ukaz za 52 gostov in šest sedežev na mizo.">Try a starter with tests and GitHub Actions. Unzip the project and run this command from the folder containing the main file for 52 guests and six seats per table.</p>
+      <code>arcticc run main.arcticc -- 52 6</code>
+      <div class="actions">
+        <a download href="arcticc-starter.zip" data-sl="Prenesi načrtovalnik ↓">Download planner ↓</a>
+        <a href="docs-templates.html" data-sl="Predloge projektov">Project templates</a>
+        <a id="challenges" href="academy.html#challenges" data-sl="Projektni izzivi">Project challenges</a>
+        <a id="sdk" href="community.html#sdk">SDK</a>
+      </div>
     </section>
   </main>
 </body>

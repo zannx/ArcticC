@@ -137,6 +137,7 @@ jobs:
       - name: Build the playground and test community packages and consumers
         run: |
           python3 playground/build.py
+          python3 -B playground/tests/check_downloads.py
           python3 -m zipfile -e playground/dist/sdk.zip "$RUNNER_TEMP/portable"
           python3 -B "$RUNNER_TEMP/portable/Examples/sdk/verify.py" --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll
       - name: Test the generated site in Chromium

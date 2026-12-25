@@ -13,7 +13,10 @@ internal static class VisualHttp
     private const int ConcurrentConnections = 8;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    internal sealed record Request(string Method, string Route, string Host, string? ContentType, byte[] Body);
+    internal sealed record Request(string Method, string Route, string Host, string? ContentType, byte[] Body)
+    {
+        internal string? Origin { get; init; }
+    }
 
     internal sealed record Response(HttpStatusCode Status, string ContentType, ReadOnlyMemory<byte> Body, bool PixelPreview = false,
         bool HostedScript = false, bool Inspector = false)
@@ -125,7 +128,7 @@ internal static class VisualHttp
                 (local.Port == 80 && host.Equals("localhost", StringComparison.OrdinalIgnoreCase))));
     }
 
-    internal static async Task<Request?> ReadRequestAsync(Stream stream, CancellationToken token)
+    internal static async Task<Request?> ReadRequestAsync(Stream stream, CancellationToken token, int bodyLimit = FormLimit)
     {
         var buffer = new byte[HeaderLimit];
         int read = 0;
@@ -146,7 +149,7 @@ internal static class VisualHttp
                 continue;
 
             int headerEnd = start + marker;
-            var (method, route, host, contentType, length) = ParseHeaders(Encoding.Latin1.GetString(buffer, 0, headerEnd));
+            var (method, route, host, contentType, length, origin) = ParseHeaders(Encoding.Latin1.GetString(buffer, 0, headerEnd), bodyLimit);
             int bodyStart = headerEnd + 4;
             var body = new byte[length];
             int buffered = Math.Min(read - bodyStart, body.Length);
@@ -159,13 +162,13 @@ internal static class VisualHttp
             {
                 throw BadRequest("HTTP request body is incomplete.");
             }
-            return new Request(method, route, host, contentType, body);
+            return new Request(method, route, host, contentType, body) { Origin = origin };
         }
 
         throw new RequestException(HttpStatusCode.RequestHeaderFieldsTooLarge, "HTTP headers exceed 16 KiB.");
     }
 
-    private static (string Method, string Route, string Host, string? ContentType, int Length) ParseHeaders(string header)
+    private static (string Method, string Route, string Host, string? ContentType, int Length, string? Origin) ParseHeaders(string header, int bodyLimit)
     {
         string[] lines = header.Split("\r\n", StringSplitOptions.None);
         string[] request = lines[0].Split(' ');
@@ -176,7 +179,7 @@ internal static class VisualHttp
 
         string? host = null;
         int? length = null;
-        string? contentType = null;
+        string? contentType = null, origin = null;
         foreach (string line in lines.AsSpan(1))
         {
             int separator = line.IndexOf(':');
@@ -193,11 +196,16 @@ internal static class VisualHttp
                         throw BadRequest("Expected one Host header.");
                     host = value;
                     break;
+                case "origin":
+                    if (origin is not null)
+                        throw BadRequest("Expected at most one Origin header.");
+                    origin = value;
+                    break;
                 case "content-length":
                     if (length is not null || !long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long number))
                         throw BadRequest("Invalid Content-Length header.");
-                    if (number > FormLimit)
-                        throw new RequestException(HttpStatusCode.RequestEntityTooLarge, "Form data exceeds 16 KiB.");
+                    if (number > bodyLimit)
+                        throw new RequestException(HttpStatusCode.RequestEntityTooLarge, bodyLimit == FormLimit ? "Form data exceeds 16 KiB." : "Request too large.");
                     length = (int)number;
                     break;
                 case "content-type":
@@ -219,11 +227,11 @@ internal static class VisualHttp
         if (request[0] != "POST" && length is > 0)
             throw BadRequest("Only POST requests may contain a body.");
 
-        return (request[0], request[1], host, contentType, length ?? 0);
+        return (request[0], request[1], host, contentType, length ?? 0, origin);
     }
 
-    private static async Task WriteResponseAsync(Stream stream, Response response, bool headersOnly,
-        CancellationToken token, string? allowedMethods = null)
+    internal static async Task WriteResponseAsync(Stream stream, Response response, bool headersOnly,
+        CancellationToken token, string? allowedMethods = null, string? allowedOrigin = null)
     {
         string reason = response.Status switch
         {
@@ -243,6 +251,10 @@ internal static class VisualHttp
             _ => "Internal Server Error",
         };
         string allowed = allowedMethods is null ? "" : $"Allow: {allowedMethods}\r\n";
+        // Only the paired Playground transfer opts in, after checking the exact origin and route.
+        string cors = allowedOrigin is null ? "" : $"Access-Control-Allow-Origin: {allowedOrigin}\r\nVary: Origin\r\n" +
+            "Access-Control-Allow-Methods: POST\r\nAccess-Control-Allow-Headers: Content-Type\r\n" +
+            "Access-Control-Allow-Private-Network: true\r\n";
         string content = response.Status == HttpStatusCode.NoContent ? "" : FormattableString.Invariant(
             $"Content-Type: {response.ContentType}\r\nContent-Length: {response.Body.Length}\r\n");
         const string csp = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -252,7 +264,7 @@ internal static class VisualHttp
             : response.HostedScript ? "; script-src 'self'" : "";
         string resourcePolicy = response.PixelPreview ? "Cross-Origin-Resource-Policy: same-origin\r\n" : "";
         string header = FormattableString.Invariant(
-            $"HTTP/1.1 {(int)response.Status} {reason}\r\n{content}{allowed}") +
+            $"HTTP/1.1 {(int)response.Status} {reason}\r\n{content}{allowed}{cors}") +
             "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n" +
             "Referrer-Policy: no-referrer\r\n" + resourcePolicy +
             "Content-Security-Policy: " + csp + (response.PixelPreview ? viewerCsp : hostedCsp + scriptPolicy) + "\r\n\r\n";
