@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- Click **▶ Run File** in the editor title to save and run an ArcticC program in the integrated terminal using the selected CLI.
+
 ## 1.2.1
 
 - Keep the newest verified CLI when multiple VS Code windows finish checking for updates out of order. Concurrent installs of the same version share one copy.

@@ -3,6 +3,7 @@
 const vscode = require('vscode');
 const path = require('node:path');
 const { findRuntime, installCli } = require('./cli');
+const { runFile } = require('./run');
 
 let client;
 let stopped = false;
@@ -17,10 +18,10 @@ async function activate(context) {
     const usesArcticC = () => vscode.workspace.textDocuments.some(doc =>
         doc.languageId === 'arcticc' && ['file', 'untitled'].includes(doc.uri.scheme));
 
-    async function configure(force) {
+    async function configure(force, forRun) {
         if (stopped || !vscode.workspace.isTrusted) return;
         const config = vscode.workspace.getConfiguration('arcticc');
-        if (!config.get('languageServer.enabled')) return;
+        if (!forRun && !config.get('languageServer.enabled')) return;
         const explicit = config.get('executable')?.trim();
         const managed = !explicit && config.get('cli.autoInstall');
         let next;
@@ -61,11 +62,12 @@ async function activate(context) {
     }
 
     // Installation can start after startup. Start a server only for ArcticC documents.
-    function schedule(force = false) {
+    function schedule(force = false, forRun = false) {
         pending = pending.then(async () => {
             if (stopped || !vscode.workspace.isTrusted) return;
-            if (!active || force) await configure(force);
-            if (!stopped && active && !client && usesArcticC()) {
+            if (!active || force) await configure(force, forRun);
+            if (!stopped && !forRun && active && !client && usesArcticC() &&
+                vscode.workspace.getConfiguration('arcticc').get('languageServer.enabled')) {
                 client = await startServer(active);
             }
         }).catch(error => {
@@ -80,6 +82,10 @@ async function activate(context) {
     }
 
     context.subscriptions.push(output,
+        vscode.commands.registerCommand('arcticc.runFile', resource => runFile(vscode, resource, async () => {
+            await schedule(false, true);
+            return stopped ? undefined : active;
+        })),
         vscode.commands.registerCommand('arcticc.updateCli', () => schedule(true)),
         vscode.workspace.onDidGrantWorkspaceTrust(() => schedule()),
         vscode.workspace.onDidOpenTextDocument(doc => {

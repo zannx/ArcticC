@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const vscode = require('vscode');
 
@@ -40,7 +41,48 @@ async function run() {
     const edits = await execute('vscode.executeFormatDocumentProvider', document.uri,
         { tabSize: 4, insertSpaces: true });
     assert.ok(edits.length > 0);
+    await testRunFile();
     console.log("ArcticC editor integration passed");
+}
+
+async function testRunFile() {
+    const parent = fs.realpathSync(os.tmpdir());
+    const directory = fs.mkdtempSync(path.join(parent, 'arcticc-run-'));
+    const file = path.join(directory, 'run & save.arcticc');
+    const marker = path.join(directory, 'result.txt');
+    const output = vscode.workspace.workspaceFolders?.length ? 'result.txt' : marker.split(path.sep).join('/');
+    let listener, timer;
+    try {
+        fs.writeFileSync(file, 'import "std:fs" as fs;\n');
+        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+        const editor = await vscode.window.showTextDocument(document);
+        assert.ok(await editor.edit(edit => edit.insert(new vscode.Position(1, 0),
+            `assert(fs.writeText(${JSON.stringify(output)}, "OK").ok);\n`)));
+        assert.ok(document.isDirty);
+
+        // Subscribe first so a short program cannot finish before we start listening.
+        const finished = new Promise((resolve, reject) => {
+            listener = vscode.tasks.onDidEndTaskProcess(({ execution, exitCode }) => {
+                const task = execution.task;
+                if (task.source === 'ArcticC' && task.definition.type === 'arcticc') resolve(exitCode);
+            });
+            timer = setTimeout(() => reject(new Error('ArcticC run task did not finish')), 30000);
+        });
+        const [exitCode] = await Promise.all([
+            finished, vscode.commands.executeCommand('arcticc.runFile', document.uri)
+        ]);
+        assert.equal(exitCode, 0);
+        assert.equal(document.isDirty, false);
+        assert.equal(fs.readFileSync(file, 'utf8'), document.getText());
+        assert.equal(fs.readFileSync(marker, 'utf8'), 'OK');
+    } finally {
+        clearTimeout(timer);
+        listener?.dispose();
+        assert.equal(path.dirname(fs.realpathSync(directory)), parent);
+        assert.match(path.basename(directory), /^arcticc-run-[a-zA-Z0-9]{6}$/);
+        assert.ok(fs.lstatSync(directory).isDirectory());
+        fs.rmSync(directory, { recursive: true, maxRetries: 5 });
+    }
 }
 
 module.exports = { run };

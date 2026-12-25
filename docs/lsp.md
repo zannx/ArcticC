@@ -7,10 +7,10 @@ errors to standard error. It checks source code without running the program.
 
 ## VS Code
 
-The [VS Code extension](../editors/vscode) version 1.2.0 includes the
+The [VS Code extension](../editors/vscode) includes the
 [standalone TextMate grammar](../editors/grammar) version 1.0.1. It recognizes English
 and Slovenian syntax in `.arcticc` files. Highlighting works in Restricted
-Mode and without a compiler. To use highlighting alone, set
+Mode and without a compiler. To turn off the background language server, set
 `arcticc.languageServer.enabled` to `false` in user settings.
 
 Install [ArcticC from the Marketplace](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
@@ -22,7 +22,14 @@ requires a separate CLI installation.
 code --install-extension arcticc.arcticc-language
 ~~~
 
-Version 1.2.0 installs the latest stable CLI when activated in a trusted window.
+Starting with version 1.3.0, click **▶ Run File** in the editor title or use
+**ArcticC: Run File** from the Command Palette in a trusted window. The
+extension saves the selected file and runs it with the configured CLI. The
+integrated terminal accepts input and shows output and errors. An explicit
+run can use the CLI even when the language server is off.
+
+Since version 1.2.0, the extension installs the latest stable CLI by default
+when activated in a trusted window.
 It checks GitHub again on activation after 24 hours. Run **ArcticC: Install or
 Update CLI** to check immediately. Open a new integrated terminal and check
 `arcticc --version`. The extension uses .NET 10 on PATH or requests it through
@@ -93,7 +100,8 @@ the grammar and its MIT license directly from `editors/grammar`, installs
 the locked runtime dependencies with `npm ci`, includes the GPL project
 license and generates `THIRD-PARTY-NOTICES.txt` from every dependency's license.
 It uses `@vscode/vsce@3.6.2` to create
-`artifacts/ArcticC-1.2.0/arcticc-language-1.2.0.vsix`. The client JavaScript
+`artifacts/ArcticC-<version>/arcticc-language-<version>.vsix` with the
+version from `editors/vscode/package.json`. The client JavaScript
 and dependencies are included as source files. The script does not install
 or publish the extension.
 
@@ -118,7 +126,8 @@ code --extensionDevelopmentPath="$extension" --extensionTestsPath="$extension/te
 
 The editor test checks that the installed grammar and license match the
 standalone files byte for byte. It checks completion, Go to Definition,
-signature help and formatting on an unsaved Unicode document. Rerun
+signature help and formatting on an unsaved Unicode document. It also
+checks that Run File saves edits and runs the program successfully. Rerun
 `npm run sync-grammar` in `editors/vscode` after changing the standalone
 grammar during extension development. Packaging always copies the source.
 
@@ -145,8 +154,15 @@ grammar during extension development. Packaging always copies the source.
    both keyword modes. Retain the matching source and license notices.
 4. Once authorized to publish, upload the tested VSIX in the publisher
    portal. Alternatively, publish that same file from `editors/vscode`
-   with the verified identity. This command makes the release public.
+   with the verified identity. Run these commands in `editors/vscode`
+   to make the release public.
 
    ~~~sh
-   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath ../../artifacts/ArcticC-1.2.0/arcticc-language-1.2.0.vsix
+   version=$(node -p "require('./package.json').version")
+   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath "../../artifacts/ArcticC-$version/arcticc-language-$version.vsix"
    ~~~
+
+5. For a separate GitHub release of the extension, use the tag
+   `vscode-v<version>` on the merged commit and attach the tested VSIX.
+   Leave **Set as the latest release** unchecked. Check that the repository's
+   latest release still provides the CLI package used by automatic installation.
