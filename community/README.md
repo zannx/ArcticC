@@ -1,4 +1,12 @@
-# Community libraries for ArcticC 1.0
+# ArcticC community
+
+Start with the [table planner](starter/README.md) for a small project with
+tests and its own GitHub Actions workflow. The [project directory guide](SHOWCASE.md)
+shows how to try it, choose a first contribution and share an original project.
+The [directory data](projects.json) distinguishes examples maintained here
+from projects maintained by other teams.
+
+## Community libraries for ArcticC 1.0
 
 [Series](series/src/lib.arcticc) maintains a numeric summary without storing
 samples. [Telemetry](telemetry/src/lib.arcticc) uses it to monitor irregular

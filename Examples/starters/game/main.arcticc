@@ -1,0 +1,25 @@
+import "logic.arcticc" as ice;
+print("Ice Run\nSlide @ onto *. Rocks (#) and edges stop you.\n");
+print("Move with w/a/s/d and Enter. r resets, q quits.\n");
+player = [0, 0];
+moves = 0;
+while (true) {
+    print(ice.draw(player));
+    if (ice.atGoal(player)) {
+        print($"Beacon reached in {moves} moves!\n");
+        break;
+    }
+    print($"Move {moves + 1} > ");
+    key = readLine();
+    if (key == null or key == "q") {
+        break;
+    }
+    if (key == "r") {
+        player = [0, 0];
+        moves = 0;
+    } else if (ice.slide(player, key)) {
+        moves = moves + 1;
+    } else {
+        print("No move. Try another direction.\n");
+    }
+}

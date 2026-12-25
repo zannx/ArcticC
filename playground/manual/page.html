@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}} · ArcticC Docs</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="learn.css">
+  <link rel="stylesheet" href="manual.css">
+  <script type="module" src="manual.js"></script>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
+      <a href="./">Playground</a>
+      <a href="./?lesson=signal&amp;lang=en">Course</a>
+      <a class="active" aria-current="page" href="docs.html">Docs</a>
+      <a href="projects.html">Projects</a>
+      <a class="github" href="https://github.com/zannx/ArcticC">GitHub ↗</a>
+    </nav>
+  </header>
+  <main class="wrap manual">
+    <aside class="chapters">
+      <input id="find" type="search" aria-label="Search documentation headings" placeholder="Search headings…" maxlength="120">
+      <div id="matches" aria-live="polite" hidden></div>
+      <details open id="chapters"><summary>Documentation</summary>{{topics}}</details>
+    </aside>
+    <article>{{article}}</article>
+    <aside class="contents"><strong>On this page</strong>{{contents}}</aside>
+  </main>
+</body>
+</html>

@@ -8,6 +8,9 @@ internal enum ProjectTemplate
     Empty,
     VisualApplication,
     FreestandingSystem,
+    Game,
+    Desktop,
+    Microcontroller,
 }
 
 internal sealed class ProjectWorkspace
@@ -43,14 +46,12 @@ internal sealed class ProjectWorkspace
         """ + "\n";
     private const string SystemTemplateResource = "ArcticC.SystemTemplate.";
     private static readonly string[] SystemTemplateAssetDirectories = ["icons", "wallpaper"];
-    private static readonly SystemTemplateFile[] SystemTemplateFiles = typeof(ProjectWorkspace).Assembly.GetManifestResourceNames()
+    private static readonly TemplateFile[] SystemTemplateFiles = typeof(ProjectWorkspace).Assembly.GetManifestResourceNames()
         .Where(name => name.StartsWith(SystemTemplateResource, StringComparison.Ordinal))
-        .Select(name => new SystemTemplateFile(name, SystemTemplateDestination(name[SystemTemplateResource.Length..])))
+        .Select(name => new TemplateFile(name, SystemTemplateDestination(name[SystemTemplateResource.Length..])))
         .ToArray();
-    private static readonly string[] SystemTemplateDirectories = SystemTemplateFiles.SelectMany(file => ParentDirectories(file.RelativePath))
-        .Distinct(StringComparer.Ordinal).OrderByDescending(path => path.Length).ToArray();
 
-    private sealed record SystemTemplateFile(string ResourceName, string RelativePath);
+    private sealed record TemplateFile(string ResourceName, string RelativePath);
 
     private ProjectWorkspace(string rootPath, string manifestPath, string? startupSourcePath, bool isFreestanding)
     {
@@ -170,10 +171,12 @@ internal sealed class ProjectWorkspace
             ProjectTemplate.ConsoleApplication => StarterSource,
             ProjectTemplate.Empty => null,
             ProjectTemplate.VisualApplication => VisualSource,
-            ProjectTemplate.FreestandingSystem => null,
+            ProjectTemplate.FreestandingSystem or ProjectTemplate.Game or ProjectTemplate.Desktop or
+                ProjectTemplate.Microcontroller => null,
             _ => throw new ArgumentOutOfRangeException(nameof(template)),
         };
         bool isFreestanding = template == ProjectTemplate.FreestandingSystem;
+        TemplateFile[]? files = null;
         string? destination = null;
         string? staging = null;
         try
@@ -192,8 +195,18 @@ internal sealed class ProjectWorkspace
             string? startupSourcePath = null;
             if (isFreestanding)
             {
-                WriteSystemTemplate(staging);
+                files = SystemTemplateFiles;
+                WriteTemplate(staging, files, [ProjectManifest.ManifestFileName, Path.Combine(SourceDirectoryName, MainFileName),
+                    Path.Combine(VisualDirectoryName, LayoutFileName), Path.Combine(VisualDirectoryName, BootLayoutFileName),
+                    Path.Combine(VisualDirectoryName, DesktopLayoutFileName)]);
                 startupSourcePath = Path.Combine(destination, VisualDirectoryName, DesktopLayoutFileName);
+            }
+            else if (template is ProjectTemplate.Game or ProjectTemplate.Desktop or ProjectTemplate.Microcontroller)
+            {
+                files = StarterFiles(template);
+                string entry = template == ProjectTemplate.Desktop ? LayoutFileName : MainFileName;
+                WriteTemplate(staging, files);
+                startupSourcePath = Path.Combine(destination, entry);
             }
             else
             {
@@ -223,7 +236,7 @@ internal sealed class ProjectWorkspace
         finally
         {
             if (staging is not null)
-                RemoveStagingDirectory(staging, isFreestanding);
+                RemoveStagingDirectory(staging, files);
         }
     }
 
@@ -234,16 +247,30 @@ internal sealed class ProjectWorkspace
         writer.Write(contents);
     }
 
-    private static void WriteSystemTemplate(string directory)
+    private static TemplateFile[] StarterFiles(ProjectTemplate template)
     {
-        string[] required = [ProjectManifest.ManifestFileName, Path.Combine(SourceDirectoryName, MainFileName),
-            Path.Combine(VisualDirectoryName, LayoutFileName), Path.Combine(VisualDirectoryName, BootLayoutFileName),
-            Path.Combine(VisualDirectoryName, DesktopLayoutFileName)];
+        string prefix = $"ArcticC.Starter/{template.ToString().ToLowerInvariant()}/";
+        var files = new List<TemplateFile>
+        {
+            new("ArcticC.Starter/LICENSE", "LICENSE"),
+            new(prefix + ProjectManifest.ManifestFileName, ProjectManifest.ManifestFileName),
+            new(prefix + MainFileName, MainFileName),
+            new(prefix + "logic.arcticc", "logic.arcticc"),
+            new(prefix + "README.md", "README.md"),
+            new(prefix + "logic.test.arcticc", Path.Combine("tests", "logic.test.arcticc"))
+        };
+        if (template == ProjectTemplate.Desktop)
+            files.Add(new TemplateFile(prefix + LayoutFileName, LayoutFileName));
+        return files.ToArray();
+    }
+
+    private static void WriteTemplate(string directory, TemplateFile[] files, params string[] required)
+    {
         foreach (string path in required)
-            if (!SystemTemplateFiles.Any(file => file.RelativePath == path))
+            if (!files.Any(file => file.RelativePath == path))
                 throw new IOException($"Manjka datoteka predloge {path}.");
 
-        foreach (SystemTemplateFile file in SystemTemplateFiles)
+        foreach (TemplateFile file in files)
         {
             using Stream source = typeof(ProjectWorkspace).Assembly.GetManifestResourceStream(file.ResourceName)
                 ?? throw new IOException($"Manjka datoteka predloge {file.RelativePath}.");
@@ -278,18 +305,15 @@ internal sealed class ProjectWorkspace
         }
     }
 
-    private static void RemoveStagingDirectory(string path, bool isFreestanding)
+    private static void RemoveStagingDirectory(string path, TemplateFile[]? templateFiles)
     {
-        IEnumerable<string> files = isFreestanding
-            ? SystemTemplateFiles.Select(file => file.RelativePath)
-            : [ProjectManifest.ManifestFileName, MainFileName, LayoutFileName];
+        IEnumerable<string> files = templateFiles?.Select(file => file.RelativePath)
+            ?? [ProjectManifest.ManifestFileName, MainFileName, LayoutFileName];
         foreach (string file in files)
             TryRemove(() => File.Delete(Path.Combine(path, file)));
-        if (isFreestanding)
-        {
-            foreach (string directory in SystemTemplateDirectories)
-                TryRemove(() => Directory.Delete(Path.Combine(path, directory)));
-        }
+        foreach (string directory in files.SelectMany(ParentDirectories).Distinct(StringComparer.Ordinal)
+                     .OrderByDescending(name => name.Length))
+            TryRemove(() => Directory.Delete(Path.Combine(path, directory)));
         TryRemove(() => Directory.Delete(path));
     }
 

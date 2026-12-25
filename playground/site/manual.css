@@ -1,0 +1,52 @@
+.manual {
+    display: grid; grid-template-columns: 198px minmax(0, 1fr) 196px;
+    align-items: start; gap: clamp(24px, 4vw, 58px); margin-block: 36px 80px;
+}
+.manual aside { position: sticky; top: 28px; max-height: calc(100dvh - 60px); overflow: auto; font-size: 14px }
+.manual aside a { display: block; color: #b6c8e1; padding: 6px 12px; border-left: 1px solid var(--line); overflow-wrap: anywhere }
+.manual aside a:hover, .manual [aria-current] { color: var(--accent); background: #102837; border-color: var(--accent) }
+.manual summary, .contents strong { color: var(--text); font-weight: 600; margin-bottom: 12px; display: block }
+#find { width: 100%; padding: 10px 12px; background: var(--panel); font: inherit; border: 1px solid #354969; border-radius: 8px; margin-bottom: 18px }
+#matches { padding-bottom: 18px; font-size: 13px }
+article { line-height: 1.7; color: #c9d8ec; overflow-wrap: anywhere; min-width: 0 }
+article h1, .projects h1 { font-size: clamp(32px, 3.3vw, 44px); letter-spacing: -.04em }
+article :is(h1,h2,h3,h4) { color: var(--text); scroll-margin-top: 20px; line-height: 1.25 }
+article h2 { margin: 40px 0 14px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 24px; letter-spacing: -.02em }
+article p, .projects p { color: inherit; margin: 14px 0 }
+article a, .projects a { color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: .2em; text-decoration-color: #3a877f }
+article pre, .projects pre { overflow: auto; padding: 18px; background: #0e1b2e; border: 1px solid var(--line); border-radius: 10px; margin: 22px 0 10px; font-size: 14px }
+code { font-family: var(--mono); color: #9bdfff }
+:not(pre) > code { font-size: .92em }
+.try { display: inline-block; font-size: 14px }
+.scroll { overflow: auto; margin: 18px 0 }
+table { border-collapse: collapse; width: 100%; font-size: 15px }
+td, th { text-align: left; vertical-align: top; border: 1px solid var(--line); padding: 10px 14px; min-width: 100px }
+th { background: var(--panel) }
+img { max-width: 100% }
+.projects { max-width: 1020px; margin-block: 32px 76px }
+.projects .hero p { max-width: 570px }
+.projects .hero::before { height: 190px; right: 0; mask-image: linear-gradient(90deg, transparent 35%, black 70%) }
+.projects section { margin-top: 32px }
+.projects h2 { font-size: 22px; letter-spacing: -.02em }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(258px, 100%), 1fr)); gap: 16px }
+.tiles article { padding: 20px; background: var(--panel); border: 1px solid #253b54; border-radius: 12px; display: flex; flex-direction: column }
+.tiles h3 { margin: 0; font-size: 18px }
+.tiles p { font-size: 15px; color: #afc1d9; margin-bottom: 22px }
+.tiles article > :last-child { margin-top: auto; font-size: 14px }
+.tiles p[lang=sl] { margin-top: 0 }
+.project-row { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 20px 34px; border-block: 1px solid var(--line); padding: 24px 0 }
+.project-row h2, .project-row pre { margin: 0 }
+.project-row pre { min-width: 0 }
+.project-row p { font-size: 15px; color: #c1cfe3 }
+@media (max-width: 1060px) {
+    .manual { grid-template-columns: 184px minmax(0, 1fr) }
+    .contents { display: none }
+}
+@media (max-width: 780px) {
+    .manual { display: block; margin-top: 20px }
+    .manual aside { position: static; max-height: none; margin-bottom: 18px }
+    .manual summary { display: list-item; color: var(--accent) }
+    article pre, .projects pre { font-size: 13px; padding: 12px }
+    .project-row { grid-template-columns: 100% }
+    .projects .hero::before { opacity: .35 }
+}

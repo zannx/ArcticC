@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { testCourse } from './learn.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const mime = { '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml',
@@ -105,12 +106,44 @@ try {
     await page.click('#libraries');
     assert.ok((await text('series')).includes(url + 'registry/'));
     await page.keyboard.press('Escape');
-    for (const path of ['source.zip', 'community.zip', 'registry/index.json',
+    for (const path of ['source.zip', 'community.zip', 'arcticc-starter.zip',
+        'desktop.zip', 'microcontroller.zip', 'game.zip', 'registry/index.json',
         'registry/series/1.0.0.json', 'registry/telemetry/1.0.0.json']) {
         const response = await page.request.get(url + path);
         assert.equal(response.status(), 200);
         assert.ok((await response.body()).length > 100);
     }
+    await page.goto(url + 'docs.html');
+    const guidePages = await page.locator('#chapters a').evaluateAll(nodes => nodes.map(a => a.href));
+    assert.ok(guidePages.length >= 12);
+    for (const chapter of guidePages) {
+        await page.goto(chapter);
+        assert.ok(await page.isVisible('article h1'), chapter);
+        const missing = await page.locator('a[href^="#"]').evaluateAll(anchors =>
+            anchors.filter(a => a.hash && !document.getElementById(decodeURIComponent(a.hash.slice(1)))).map(a => a.hash));
+        assert.deepEqual(missing, [], chapter);
+    }
+    await page.fill('#find', 'slovenian keyword aliases');
+    await page.click('#matches a');
+    await page.waitForURL(url + 'docs-language-reference.html#slovenian-keyword-aliases');
+    assert.ok(await page.isVisible('#slovenian-keyword-aliases'));
+    await page.goto(url + 'docs-course.html');
+    assert.equal(await page.locator('article a[href^="./?lesson="]').count(), 16);
+    for (const path of ['docs.html', 'docs-language-reference.html', 'docs-standard-library.html', 'projects.html']) {
+        await page.goto(url + path);
+        for (const width of [320, 390, 800, 1280]) {
+            await page.setViewportSize({width, height:840});
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path + ' at ' + width);
+        }
+    }
+    await page.waitForSelector('#example-projects a');
+    assert.ok(await page.locator('#example-projects article').count() >= 2);
+    assert.match(await page.locator('#example-projects a').first().getAttribute('href'), /^https:\/\/github\.com\//);
+    await page.goto(url + 'docs.html');
+    await page.locator('a.try').first().click();
+    await status('Ready');
+    assert.equal(await run(), '7');
+    await testCourse(page, url);
     assert.deepEqual(errors, []);
     console.log('Passed: 6 examples, four widths, input, sharing, limits, restart, diagnostics and downloads.');
 } finally {

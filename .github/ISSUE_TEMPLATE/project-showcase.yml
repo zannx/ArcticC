@@ -2,6 +2,12 @@ name: Project showcase
 description: Share a working ArcticC project in English or Slovenian
 title: "[Project] "
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Share a project for feedback or ask to join the [project directory](https://github.com/zannx/ArcticC/blob/master/community/SHOWCASE.md). Please include public information only.
+
+        Predstavi projekt za povratne informacije ali predlagaj vpis v imenik. Objavi samo javne podatke.
   - type: input
     id: repository
     attributes:
@@ -23,6 +29,20 @@ body:
       description: Include the ArcticC version, dependencies, commands and an expected result.
     validations:
       required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Source and license / Izvorna koda in licenca
+      description: |
+        For a directory entry, link the .arcticc source, run instructions and license at the same commit. Credit any project you adapted.
+        Za vpis v imenik poveži datoteko .arcticc, navodila za zagon in licenco iz iste revizije. Navedi izvor predelanih projektov.
+      placeholder: https://github.com/owner/project/blob/<commit>/main.arcticc
+  - type: checkboxes
+    id: directory
+    attributes:
+      label: Directory / Imenik
+      options:
+        - label: Please review my project for the public directory. / Prosim za pregled projekta za javni imenik.
   - type: textarea
     id: feedback
     attributes:

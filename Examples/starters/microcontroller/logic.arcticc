@@ -1,0 +1,31 @@
+func validate(timings) {
+    assert(len(timings) > 0 and len(timings) % 2 == 0);
+    for (duration : timings) {
+        assert(duration == floor(duration) and duration >= 1 and duration <= 60000);
+    }
+}
+func level(index) {
+    if (index % 2 == 0) {
+        return "HIGH";
+    }
+    return "LOW";
+}
+export func simulate(timings) {
+    validate(timings);
+    local elapsed = 0;
+    local trace = "";
+    for (i = 0; i < len(timings); i = i + 1) {
+        trace = trace + $"{elapsed} ms  {level(i)}\n";
+        elapsed = elapsed + timings[i];
+    }
+    return trace + $"{elapsed} ms  repeat\n";
+}
+export func sketch(timings) {
+    validate(timings);
+    local code = "void setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n";
+    for (i = 0; i < len(timings); i = i + 1) {
+        code = code + $"  digitalWrite(LED_BUILTIN, {level(i)});\n";
+        code = code + $"  delay({timings[i]}UL);\n";
+    }
+    return code + "}\n";
+}

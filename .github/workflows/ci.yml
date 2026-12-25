@@ -142,6 +142,15 @@ jobs:
           test "$("$tool_dir/arcticc" run Examples/slovenski-keywordi.arcticc)" = "Vsota od 1 do 6 je 21."
           test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"
           test "$("$tool_dir/arcticc" run Examples/workers.arcticc)" = "338350,2686700"
+          for template in game desktop microcontroller; do
+            project="$RUNNER_TEMP/$template"
+            "$tool_dir/arcticc" new "$template" "$project"
+            "$tool_dir/arcticc" check --strict "$project/main.arcticc"
+            "$tool_dir/arcticc" test "$project/tests"
+          done
+          "$tool_dir/arcticc" install telemetry --bundled --project "$RUNNER_TEMP/report"
+          "$tool_dir/arcticc" install --locked --bundled --project "$RUNNER_TEMP/report"
+          cmp community/sensor-report/arcticc.lock.json "$RUNNER_TEMP/report/arcticc.lock.json"
           demo=Examples/library-packages
           export ARCTICC_REGISTRY="$RUNNER_TEMP/arcticc-example-registry"
           "$tool_dir/arcticc" pkg publish --project "$demo/units"

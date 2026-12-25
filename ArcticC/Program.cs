@@ -64,11 +64,17 @@ namespace ArcticC
             if (commandArguments.Length == 0)
                 return UsageError(error, "Missing command.");
 
-            if (EqualsCommand(commandArguments[0], "pkg"))
+            if (EqualsCommand(commandArguments[0], "pkg") || EqualsCommand(commandArguments[0], "install") ||
+                EqualsCommand(commandArguments[0], "new"))
             {
                 if (hasProgramArgumentSeparator)
                     return UsageError(error, "Program arguments are only valid with the run command.");
-                return PackageCommand.Run(commandArguments[1..], output, error);
+                return commandArguments[0].ToLowerInvariant() switch
+                {
+                    "new" => NewCommand.Run(commandArguments.AsSpan(1), output, error),
+                    "install" => PackageCommand.Run(["install", .. commandArguments[1..]], output, error),
+                    _ => PackageCommand.Run(commandArguments[1..], output, error)
+                };
             }
 
             if (commandArguments.Any(IsHelpOption))
@@ -1209,6 +1215,7 @@ namespace ArcticC
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
             output.WriteLine("  arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
+            output.WriteLine("  arcticc new <template> <directory>  Create a project (see arcticc new --list)");
             output.WriteLine("  arcticc new-system <destination>  Create a freestanding system project");
             output.WriteLine("  arcticc image <project> [--format bin|elf] [--hardware-preview] [-o <output>] [--gcc <path>] [--keyboard us|sl]");
             output.WriteLine("                                   Build a Multiboot image. Hardware preview uses bin and disables guest ATA.");
@@ -1219,6 +1226,7 @@ namespace ArcticC
             output.WriteLine("  arcticc app script <package.acapp> <C:\\guest\\path.acapp>");
             output.WriteLine("                                   Print guest package transfer commands");
             output.WriteLine("  arcticc serve <project> [--pixels] [--host <IPv4 address>] [--port <port>]");
+            output.WriteLine("  arcticc install [name[@version]]  Add a package or restore the project");
             output.WriteLine("  arcticc pkg --help               Publish, install and lock library packages");
             output.WriteLine("  arcticc lsp                      Start the language server on standard I/O");
             output.WriteLine("  arcticc dap                      Start the debug adapter on standard I/O");

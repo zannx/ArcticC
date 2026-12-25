@@ -1,0 +1,10 @@
+import "logic.arcticc" as led;
+° Each pair specifies how many milliseconds the LED stays on, then off. °
+timings = [150, 100, 150, 600];
+options = args();
+if (len(options) == 0) {
+    print(led.simulate(timings));
+} else {
+    assert(len(options) == 1 and options[0] == "sketch");
+    print(led.sketch(timings));
+}

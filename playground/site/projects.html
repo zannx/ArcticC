@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projects · ArcticC</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="learn.css">
+  <link rel="stylesheet" href="manual.css">
+  <script type="module" src="projects.js"></script>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
+      <a href="./">Playground</a>
+      <a href="./?lesson=signal&amp;lang=en">Course</a>
+      <a href="docs.html">Docs</a>
+      <a class="active" aria-current="page" href="projects.html">Projects</a>
+      <a class="github" href="https://github.com/zannx/ArcticC">GitHub ↗</a>
+    </nav>
+  </header>
+  <main class="wrap projects">
+    <div class="hero">
+      <h1>Build with ArcticC</h1>
+      <p>Pick a project, unzip it and open its README. Each includes the source, tests and an MIT license.</p>
+    </div>
+    <div class="tiles">
+      <article><h3>Ice Run</h3><p>Slide across a frozen grid in a terminal game. Change the walls to design a new route.</p><a download href="game.zip">Download game ↓</a></article>
+      <article><h3>Temperature converter</h3><p>Edit a visual layout and run the converter in the local browser host. Add a scale of your own.</p><a download href="desktop.zip">Download desktop project ↓</a></article>
+      <article><h3>LED pulse</h3><p>Simulate the LED timing on your computer. Generate an Arduino sketch to compile for your board.</p><a download href="microcontroller.zip">Download microcontroller project ↓</a></article>
+    </div>
+    <p>Prefer the command line? See <a href="docs-templates.html">project templates</a> and <a href="docs-packages.html">package installation</a>.</p>
+    <section class="project-row">
+      <div>
+        <h2>Start your own repository</h2>
+        <p>Use a table planner with automated tests and a GitHub Actions workflow. In the extracted directory, run these commands with ArcticC CLI 1.0.1.</p>
+        <a download href="arcticc-starter.zip">Download starter with CI ↓</a>
+      </div>
+      <pre><code>arcticc check --strict main.arcticc
+arcticc test tests
+arcticc run main.arcticc -- 52 6</code></pre>
+    </section>
+    <section><h2>ArcticC examples</h2><div class="tiles" id="example-projects"></div></section>
+    <section><h2>Community projects</h2>
+      <div class="tiles" id="community-projects"></div>
+      <p id="directory-status" role="status">Loading directory…</p>
+      <p>Built an open-source project? Include a public repository, its license, a working example and the instructions another developer needs to run it.</p>
+      <a href="https://github.com/zannx/ArcticC/issues/new?template=project-showcase.yml">Submit a project on GitHub ↗</a>
+    </section>
+  </main>
+</body>
+</html>

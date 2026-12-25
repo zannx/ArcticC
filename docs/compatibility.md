@@ -60,6 +60,14 @@ versions. Follow the documented format and upgrade rules for those artifacts
 and keep a backup before converting a disk image. Hardware previews have
 their own device requirements.
 
+## Building from a partial checkout
+
+The CLI embeds the starter projects and the offline registry at build time.
+Keep `Examples/starters/`, `LICENSES/MIT.txt`, `community/series/` and
+`community/telemetry/` in any custom source archive alongside the existing
+compiler inputs. When upgrading an ArcticC OS toolchain that stages selected
+directories, include both community packages in its build fixture.
+
 ## Reproducing the compatibility checks
 
 The [compatibility fixtures](../ArcticC.Tests/CompatibilityTests.cs) use

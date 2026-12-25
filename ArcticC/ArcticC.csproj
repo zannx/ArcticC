@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>arcticc</ToolCommandName>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Description>ArcticC interpreter, native compiler, language server, package manager and project tools.</Description>
     <PackageLicenseFile>LICENSING.md</PackageLicenseFile>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../community/series/arcticc.json" LogicalName="ArcticC.Registry.series.arcticc.json" />
+    <EmbeddedResource Include="../community/series/src/lib.arcticc" LogicalName="ArcticC.Registry.series.lib.arcticc" />
+    <EmbeddedResource Include="../community/telemetry/arcticc.json" LogicalName="ArcticC.Registry.telemetry.arcticc.json" />
+    <EmbeddedResource Include="../community/telemetry/src/lib.arcticc" LogicalName="ArcticC.Registry.telemetry.lib.arcticc" />
     <EmbeddedResource Include="../Lib/*.arcticc" LogicalName="ArcticC.Library.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../LICENSE" LogicalName="ArcticC.SystemTemplate.LICENSE" />
     <EmbeddedResource Include="../Examples/freestanding-os/LICENSING.md"
@@ -31,6 +35,14 @@
     <EmbeddedResource Include="../Examples/freestanding-os/ui/wallpaper/*.svg" LogicalName="ArcticC.SystemTemplate.wallpaper.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Examples/freestanding-os/ui/apps/**/*.arcticui;../Examples/freestanding-os/ui/apps/**/*.arcticc;../Examples/freestanding-os/ui/apps/**/*.png;../Examples/freestanding-os/ui/apps/**/*.svg"
                       LogicalName="ArcticC.SystemTemplate.apps/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../LICENSES/MIT.txt" LogicalName="ArcticC.Starter/LICENSE" />
+    <StarterFile Include="main.arcticc;logic.arcticc;arcticc.json;README.md;tests/logic.test.arcticc" />
+    <EmbeddedResource Include="@(StarterFile->'../Examples/starters/game/%(Identity)')"
+                      LogicalName="ArcticC.Starter/game/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="@(StarterFile->'../Examples/starters/desktop/%(Identity)');../Examples/starters/desktop/layout.arcticui"
+                      LogicalName="ArcticC.Starter/desktop/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="@(StarterFile->'../Examples/starters/microcontroller/%(Identity)')"
+                      LogicalName="ArcticC.Starter/microcontroller/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Compiler/NativeRuntime.c" LogicalName="ArcticC.Compiler.NativeRuntime.c" />
     <EmbeddedResource Include="Compiler/NativeCollections.c" LogicalName="ArcticC.Compiler.NativeCollections.c" />
     <EmbeddedResource Include="Compiler/NativeFileSystem.c" LogicalName="ArcticC.Compiler.NativeFileSystem.c" />

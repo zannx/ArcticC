@@ -1,0 +1,13 @@
+° SPDX-License-Identifier: MIT °
+export type Plan {
+    tables: number;
+    empty: number;
+}
+export func valid(value, minimum: number): bool {
+    return value != null and value >= minimum and value <= 1000000 and floor(value) == value;
+}
+export func plan(guests: number, capacity: number): Plan {
+    assert(valid(guests, 0) and valid(capacity, 1));
+    tables = floor((guests + capacity - 1) / capacity);
+    return Plan(tables, tables * capacity - guests);
+}

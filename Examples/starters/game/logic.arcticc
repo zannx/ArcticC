@@ -1,0 +1,51 @@
+° Rows run from north to south. 0 is ice, 1 is rock, 2 is the beacon. °
+grid = list();
+push(grid, [0, 1, 0, 0, 0, 0]);
+push(grid, [0, 0, 0, 0, 0, 0]);
+push(grid, [0, 0, 2, 0, 0, 0]);
+push(grid, [1, 0, 1, 0, 0, 0]);
+push(grid, [0, 0, 0, 0, 0, 0]);
+push(grid, [1, 0, 0, 0, 1, 0]);
+func openTile(x, y) {
+    return y >= 0 and y < len(grid) and x >= 0 and x < len(grid[y]) and grid[y][x] != 1;
+}
+export func atGoal(player) {
+    return grid[player[1]][player[0]] == 2;
+}
+export func slide(player, key) {
+    local dx = 0;
+    local dy = 0;
+    if (key == "w") {
+        dy = -1;
+    } else if (key == "s") {
+        dy = 1;
+    } else if (key == "a") {
+        dx = -1;
+    } else if (key == "d") {
+        dx = 1;
+    } else {
+        return false;
+    }
+    local moved = false;
+    while (openTile(player[0] + dx, player[1] + dy)) {
+        player[0] = player[0] + dx;
+        player[1] = player[1] + dy;
+        moved = true;
+    }
+    return moved;
+}
+export func draw(player) {
+    local symbols = [".", "#", "*"];
+    local board = "";
+    for (y = 0; y < len(grid); y = y + 1) {
+        for (x = 0; x < len(grid[y]); x = x + 1) {
+            if (x == player[0] and y == player[1]) {
+                board = board + "@ ";
+            } else {
+                board = board + symbols[grid[y][x]] + " ";
+            }
+        }
+        board = board + "\n";
+    }
+    return board;
+}

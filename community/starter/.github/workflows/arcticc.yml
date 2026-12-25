@@ -1,0 +1,33 @@
+name: Check ArcticC
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install the pinned ArcticC CLI
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          mkdir feed
+          package=feed/ArcticC.1.0.1.nupkg
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --output "$package" https://github.com/zannx/ArcticC/releases/download/v1.0.1/ArcticC.1.0.1.nupkg
+          echo "8acc5416baa824acb1ed6fe8121fa0b49539bab7d71bf96dd9907dba13443e1a  $package" | sha256sum --check
+          dotnet tool install ArcticC --version 1.0.1 --source "$PWD/feed" --tool-path "$PWD/tools"
+          test "$("$PWD/tools/arcticc" --version)" = "ArcticC 1.0.1"
+          echo "$PWD/tools" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: arcticc check --strict main.arcticc
+      - run: arcticc test tests

@@ -203,10 +203,7 @@ internal sealed class ProjectStartForm : Form
 
 internal sealed class NewProjectForm : Form
 {
-    private readonly RadioButton consoleTemplate = new() { Text = "Konzolna aplikacija", AutoSize = true, Checked = true };
-    private readonly RadioButton emptyTemplate = new() { Text = "Prazen projekt", AutoSize = true };
-    private readonly RadioButton visualTemplate = new() { Text = "Vizualna aplikacija", AutoSize = true };
-    private readonly RadioButton systemTemplate = new() { Text = "Operacijski sistem", AutoSize = true };
+    private ProjectTemplate selectedTemplate = ProjectTemplate.ConsoleApplication;
     private readonly TextBox nameInput = ProjectDialogStyle.Input("Ime projekta");
     private readonly TextBox directoryInput = ProjectDialogStyle.Input("Nadrejena mapa");
     private readonly Label error = ProjectDialogStyle.Message(string.Empty);
@@ -215,8 +212,8 @@ internal sealed class NewProjectForm : Form
     {
         ProjectDialogStyle.Apply(this);
         Text = "Ustvari projekt ArcticC";
-        ClientSize = new Size(598, 452);
-        MinimumSize = new Size(540, 474);
+        ClientSize = new Size(598, 504);
+        MinimumSize = new Size(540, 526);
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         directoryInput.Text = ProjectDialogStyle.DefaultLocation;
@@ -230,7 +227,7 @@ internal sealed class NewProjectForm : Form
         };
         layout.RowStyles.Add(new(SizeType.Absolute, 58));
         layout.RowStyles.Add(new(SizeType.Absolute, 26));
-        layout.RowStyles.Add(new(SizeType.Absolute, 56));
+        layout.RowStyles.Add(new(SizeType.Absolute, 108));
         layout.RowStyles.Add(new(SizeType.Absolute, 32));
         layout.RowStyles.Add(new(SizeType.Absolute, 26));
         layout.RowStyles.Add(new(SizeType.Absolute, 39));
@@ -248,29 +245,41 @@ internal sealed class NewProjectForm : Form
             Margin = Padding.Empty,
             WrapContents = true,
         };
-        consoleTemplate.Margin = new Padding(0, 4, 20, 0);
-        emptyTemplate.Margin = new Padding(0, 4, 20, 0);
-        visualTemplate.Margin = new Padding(0, 4, 20, 0);
-        systemTemplate.Margin = new Padding(0, 4, 0, 0);
-        templates.Controls.Add(consoleTemplate);
-        templates.Controls.Add(emptyTemplate);
-        templates.Controls.Add(visualTemplate);
-        templates.Controls.Add(systemTemplate);
-        layout.Controls.Add(templates, 0, 2);
+        Label templateDescription = ProjectDialogStyle.Label(string.Empty);
+        void AddTemplate(ProjectTemplate template, string title, string description)
+        {
+            var option = new RadioButton
+            {
+                Text = title,
+                AutoSize = true,
+                Margin = new Padding(0, 4, 16, 0),
+                AccessibleDescription = description,
+            };
+            option.CheckedChanged += (_, _) =>
+            {
+                if (!option.Checked)
+                    return;
+                selectedTemplate = template;
+                templateDescription.Text = description;
+            };
+            templates.Controls.Add(option);
+            option.Checked = template == selectedTemplate;
+        }
 
-        const string consoleDescription = "Ustvari arcticc.json in main.arcticc za zagon s tipko F5.";
-        const string emptyDescription = "Ustvari samo arcticc.json.";
-        const string visualDescription = "Ustvari postavitev in kodo ArcticC za dogodke v brskalniku.";
-        const string systemDescription = "Ustvari zagonski zaslon, namizje in sistemske aplikacije za QEMU.";
-        consoleTemplate.AccessibleDescription = consoleDescription;
-        emptyTemplate.AccessibleDescription = emptyDescription;
-        visualTemplate.AccessibleDescription = visualDescription;
-        systemTemplate.AccessibleDescription = systemDescription;
-        Label templateDescription = ProjectDialogStyle.Label(consoleDescription);
-        consoleTemplate.CheckedChanged += (_, _) => { if (consoleTemplate.Checked) templateDescription.Text = consoleDescription; };
-        emptyTemplate.CheckedChanged += (_, _) => { if (emptyTemplate.Checked) templateDescription.Text = emptyDescription; };
-        visualTemplate.CheckedChanged += (_, _) => { if (visualTemplate.Checked) templateDescription.Text = visualDescription; };
-        systemTemplate.CheckedChanged += (_, _) => { if (systemTemplate.Checked) templateDescription.Text = systemDescription; };
+        AddTemplate(ProjectTemplate.ConsoleApplication, "Konzolna aplikacija",
+            "Ustvari arcticc.json in main.arcticc za zagon s tipko F5.");
+        AddTemplate(ProjectTemplate.Empty, "Prazen projekt", "Ustvari samo arcticc.json.");
+        AddTemplate(ProjectTemplate.VisualApplication, "Vizualna aplikacija",
+            "Ustvari postavitev in kodo ArcticC za dogodke v brskalniku.");
+        AddTemplate(ProjectTemplate.FreestandingSystem, "Operacijski sistem",
+            "Ustvari zagonski zaslon, namizje in sistemske aplikacije za QEMU.");
+        AddTemplate(ProjectTemplate.Game, "Igra",
+            "Ustvari igro Ice Run. Po ledu drsiš s tipkami W, A, S in D.");
+        AddTemplate(ProjectTemplate.Desktop, "Namizna aplikacija",
+            "Ustvari pretvornik temperatur s predogledom v brskalniku.");
+        AddTemplate(ProjectTemplate.Microcontroller, "Mikrokrmilnik",
+            "Simuliraj utripanje LED in ustvari kodo za Arduino Uno.");
+        layout.Controls.Add(templates, 0, 2);
         layout.Controls.Add(templateDescription, 0, 3);
         layout.Controls.Add(ProjectDialogStyle.Label("Ime projekta"), 0, 4);
         layout.Controls.Add(nameInput, 0, 5);
@@ -327,10 +336,7 @@ internal sealed class NewProjectForm : Form
     {
         try
         {
-            ProjectTemplate template = systemTemplate.Checked ? ProjectTemplate.FreestandingSystem :
-                visualTemplate.Checked ? ProjectTemplate.VisualApplication :
-                emptyTemplate.Checked ? ProjectTemplate.Empty : ProjectTemplate.ConsoleApplication;
-            Project = ProjectWorkspace.Create(directoryInput.Text, nameInput.Text, template);
+            Project = ProjectWorkspace.Create(directoryInput.Text, nameInput.Text, selectedTemplate);
             DialogResult = DialogResult.OK;
         }
         catch (Exception exception) when (ProjectDialogStyle.IsProjectError(exception))
