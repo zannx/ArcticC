@@ -1,0 +1,33 @@
+import "std:game" as game;
+world = game.grid([[".", ".", "#", ".", "*"], ["#", ".", "#", ".", "#"], [".", ".", ".", ".", "#"], [".", "#", "#", ".", "."]]);
+player = [0, 0];
+exitTile = [4, 0];
+moves = 0;
+print("Find the star (*) from @. Type w/a/s/d and Enter, ? for a hint or q to quit.\n");
+while (true) {
+    print(game.render(world, player));
+    if (player[0] == exitTile[0] and player[1] == exitTile[1]) {
+        print($"Star found in {moves} moves!\n");
+        break;
+    }
+    key = readLine();
+    if (key == null or key == "q") {
+        break;
+    }
+    if (key == "?") {
+        path = game.route(world, player, exitTile);
+        if (path == null) {
+            print("No path to the star.\n");
+        } else {
+            print($"Try {path[0]}. Shortest route: {len(path)} moves.\n");
+        }
+    } else {
+        next = game.move(world, player, key);
+        if (next != null) {
+            player = next;
+            moves = moves + 1;
+        } else {
+            print("Blocked or unknown direction.\n");
+        }
+    }
+}

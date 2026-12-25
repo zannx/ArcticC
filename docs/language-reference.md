@@ -1,6 +1,6 @@
 # ArcticC language reference
 
-This document describes ArcticC 1.1. The
+This document describes ArcticC 1.2. The
 interpreter and hosted GCC target support the language below. The freestanding
 target has its own [boot profile](#freestanding-target).
 

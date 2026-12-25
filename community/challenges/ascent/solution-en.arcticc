@@ -1,0 +1,19 @@
+import "std:json" as json;
+local data = json.parse(readLine());
+
+local gain = 0;
+local loss = 0;
+local previous = 0;
+local count = 0;
+for (height : data) {
+    if (count > 0) {
+        if (height > previous) {
+            gain = gain + height - previous;
+        } else {
+            loss = loss + previous - height;
+        }
+    }
+    previous = height;
+    count = count + 1;
+}
+print($"{gain}/{loss}");

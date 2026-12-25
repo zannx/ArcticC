@@ -1,0 +1,9 @@
+<Window Title="Battery history" Width="520">
+    <StackPanel>
+        <TextBlock Text="Battery history" FontSize="24" />
+        <TextBlock Text="Enter up to 16 readings in order, from oldest to newest." />
+        <TextBox Name="input" Label="Battery percentages" Placeholder="12, 38, 64, 82, 100" />
+        <Button Text="Plot readings" Click="History" />
+        <Button Text="Latest charge" Click="Latest" />
+    </StackPanel>
+</Window>

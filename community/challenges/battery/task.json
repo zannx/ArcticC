@@ -1,0 +1,43 @@
+{
+  "id": "battery",
+  "en": {
+    "title": "Off-grid battery",
+    "intro": "Read one JSON array of hourly energy changes in Wh. Positive integers charge a battery, negative integers discharge it. Surplus energy may never be discarded.",
+    "task": "Find the smallest initial charge that keeps the battery at or above zero, and the smallest capacity for that charge. Print charge/capacity. With no readings print 0/0.",
+    "hint": "Start at zero and follow the running total. Include the starting point when finding the lowest and highest levels.",
+    "starter": "import \"std:json\" as json;\nlocal data = json.parse(readLine());\n° Replace the length calculation with your solution. °\nprint(len(data));"
+  },
+  "sl": {
+    "title": "Baterija v koči",
+    "intro": "Preberi polje urnih sprememb energije v Wh v zapisu JSON. Pozitivna cela števila pomenijo polnjenje, negativna praznjenje. Vso presežno energijo moraš shraniti.",
+    "task": "Poišči najmanjšo začetno zalogo, da energija nikoli ne pade pod nič, in najmanjšo potrebno kapaciteto pri tej zalogi. Izpiši zaloga/kapaciteta. Za prazno polje izpiši 0/0.",
+    "hint": "Začni pri nič in spremljaj sprotno vsoto. Pri iskanju najnižje in najvišje ravni upoštevaj tudi začetno stanje.",
+    "starter": "#jezik sl\nuvozi \"std:json\" kot json;\nlokalno podatki = json.parse(preberi());\n° Zamenjaj izpis dolžine s svojo rešitvijo. °\nizpiši(len(podatki));"
+  },
+  "cases": [
+    {
+      "input": "[-3,8,-2,-7,4]",
+      "output": "4/9"
+    },
+    {
+      "input": "[]",
+      "output": "0/0"
+    },
+    {
+      "input": "[8,-10]",
+      "output": "2/10"
+    },
+    {
+      "input": "[0,0]",
+      "output": "0/0"
+    },
+    {
+      "input": "[4,2,1]",
+      "output": "0/7"
+    },
+    {
+      "input": "[-5,-2,-3]",
+      "output": "10/10"
+    }
+  ]
+}

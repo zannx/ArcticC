@@ -1,0 +1,55 @@
+.hub { max-width: 1152px; padding-bottom: 48px; overflow-wrap: anywhere }
+.hub .hero { padding-block: 48px 40px }
+.hub .hero::before { inset: 0 0 auto auto; width: 100%; height: 100%; mask-image: linear-gradient(90deg, transparent 22%, black 70%) }
+.hub .hero p { max-width: 540px; text-shadow: 0 1px 5px #080f1c }
+.hub #lang { width: auto; height: auto; position: absolute; right: 0; top: 28px }
+.hub section { margin-bottom: 40px; scroll-margin-top: 20px }
+.hub h2, .hub h3 { margin: 0; line-height: 1.3; letter-spacing: -.03em }
+.hub h2 { font-size: clamp(24px, 3vw, 29px); font-weight: 640 }
+.hub h3 { font-weight: 620; font-size: 20px }
+.hub .actions, .hub .heading, .card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px }
+.hub .actions { margin-top: 20px; font-size: 15px }
+.hub a, .hub button { color: var(--accent); font-weight: 560 }
+.hub a:hover, .hub button:hover { color: white; text-decoration: underline; text-underline-offset: 4px }
+.hub .primary { display: inline-block; padding: 10px 19px; border-radius: 9px; color: #04222e; background: var(--accent); font-weight: 690 }
+.hub .primary:hover { color: #04222e; background: #adfff1; text-decoration: none }
+.hub .heading, .card-top { justify-content: space-between; color: var(--muted); font-size: 15px }
+.hub h2 { color: var(--text) }
+.hub .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 18px }
+.hub #modules, .hub #counts { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.hub article, .hub .strip { padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 15px; min-width: 0 }
+.hub article { display: flex; flex-direction: column; font-size: 15px; align-items: stretch }
+.hub article > p { flex: 1 0 auto; margin-bottom: 15px }
+.hub .strip { background: linear-gradient(110deg, #102639, #0b182a); border-color: #24455a; padding: 27px }
+.hub .strip p { max-width: 80ch }
+.hub .card-top { margin-bottom: 14px; color: var(--tone, var(--accent)); font: 14px var(--mono) }
+.hub article svg { width: 32px; height: 32px; stroke-width: 1.55 }
+.hub progress { appearance: none; width: 100%; height: 5px; background: var(--line); border: none; margin: 5px auto 18px }
+.hub progress::-webkit-progress-bar { background: var(--line) }
+.hub progress::-webkit-progress-value { background: var(--tone) }
+.hub progress::-moz-progress-bar { background: var(--tone) }
+.hub summary { margin-top: 10px; font-size: 14px; color: var(--muted) }
+.hub details a { display: block; margin-top: 10px; font-size: 14px }
+.hub #filter { background: var(--panel); font: inherit; color: var(--text); border-radius: 8px; border: 1px solid #354969; padding: 9px 14px; max-width: 100% }
+.hub code { font: 13px/1.6 var(--mono); display: block; border-radius: 6px; background: #071020; padding: 11px; user-select: all; word-break: break-word }
+.hub #catalog small { color: var(--muted); display: block; margin-top: 9px }
+.hub #catalog details { min-width: 0; font-size: 13px; font-family: var(--mono) }
+.hub #counts strong { font-size: 34px; font-weight: 600; color: var(--accent) }
+.hub #statistics p, .hub #note { margin-top: 14px; font-size: 15px }
+.hub #more { border-top: 1px solid var(--line); padding-top: 22px }
+@media (max-width: 1020px) {
+    .hub #modules, .hub #counts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .hub .hero::before { opacity: .56 }
+}
+@media (max-width: 700px) {
+    .hub .hero { padding-block: 18px 26px }
+    .hub #lang { position: static; margin-bottom: 12px }
+    .hub .hero::before { mask-image: linear-gradient(90deg, transparent, black); opacity: .38 }
+    .hub .hero h1 { font-size: 34px }
+    .hub article, .hub .strip { padding: 17px }
+    .hub #modules { grid-template-columns: 1fr }
+    .hub #start { gap: 12px 15px }
+    .hub .grid { gap: 12px }
+    .hub #filter { width: 100% }
+    .hub .heading { gap: 8px }
+}

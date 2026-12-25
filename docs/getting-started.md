@@ -30,7 +30,7 @@ Use **Run** to experiment with your own input. **Check** tests your
 program against the lesson's examples. If the result differs, compare the
 first failed case with the expected output. Open **Hint** for a clue.
 
-The [course](course.md) ends with a frost report. The interpreter runs
+The first module of the [course](course.md) ends with a frost report. Continue with a trail planner, a rover and a sensor network. The interpreter runs
 in your browser. Completion is stored locally for each language. Download
 a copy of your code before closing the page.
 
@@ -41,7 +41,7 @@ and open a trusted folder. Save one example as `weather.arcticc`. With
 .NET 10 installed, set a breakpoint on the print statement with **F9**,
 start the debugger with **F5**, then inspect the two readings in Variables.
 
-The [released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.1.0)
+The [released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.2.0)
 can also check and run that file from the terminal.
 
 ~~~sh
@@ -51,7 +51,7 @@ arcticc run weather.arcticc
 
 ## Start a project
 
-[Install ArcticC 1.1.0](https://github.com/zannx/ArcticC/releases/tag/v1.1.0) and choose a directory that does not exist yet.
+[Install ArcticC 1.2.0](https://github.com/zannx/ArcticC/releases/tag/v1.2.0) and choose a directory that does not exist yet.
 
 ~~~sh
 arcticc new game ice

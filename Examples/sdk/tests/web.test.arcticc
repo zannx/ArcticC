@@ -1,0 +1,11 @@
+import "std:web" as web;
+import "std:test" as test;
+import "std:string" as text;
+test.equal(web.escapeHtml("<&>\"'&"), "&lt;&amp;&gt;&quot;&#39;&amp;");
+test.equal(web.escapeHtml(""), "");
+test.equal(web.escapeHtml("Čaj"), "Čaj");
+fields = dict();
+fields["<key>"] = "a & b";
+page = web.report("Read <me>", fields);
+test.equal(len(text.split(page, "<title>Read &lt;me&gt;</title>")), 2);
+test.equal(len(text.split(page, "<dt>&lt;key&gt;</dt><dd>a &amp; b</dd>")), 2);

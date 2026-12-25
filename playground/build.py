@@ -17,6 +17,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "community"))
+from challenges import build_challenges
+from metrics import read_snapshot
 from showcase import build_starter, load_projects, starter_files
 
 REGISTRY = ROOT / "artifacts/community-registry"
@@ -78,6 +80,7 @@ def sources(site):
              "playground/manual/Program.cs", "playground/manual/page.html")]
     paths.extend(select(ROOT / "docs", {".md"}))
     paths.extend(select(ROOT / "Examples/starters", {".arcticui", ".arcticc"}, {"arcticc.json", "README.md"}))
+    paths.extend(sdk_sources())
     paths.extend(select(ROOT / "ArcticC", {".cs", ".s", ".c"}))
     paths.extend(select(ROOT / "Lib", {".arcticc"}, {"LICENSE"}))
     paths.extend(select(ROOT / "Examples/freestanding-os", {".png", ".svg", ".arcticui", ".arcticc"},
@@ -88,6 +91,33 @@ def sources(site):
     if (HERE / "README.md").is_file():
         paths.append(HERE / "README.md")
     return {p.relative_to(ROOT).as_posix(): regular(p) for p in paths}
+
+
+def sdk_sources():
+    yield from select(ROOT / "Examples/sdk", {".arcticc", ".arcticui", ".md"}, {"arcticc.json", "verify.py"})
+
+
+def portable_sdk(stage, destination):
+    # The published 1.1.0 CLI predates these built-ins. Ship ordinary local
+    # imports with the same implementation for the standalone download.
+    modules = ("game", "ui", "web", "board")
+    readme = stage / "sdk-readme.md"
+    readme.write_text(regular(ROOT / "docs/sdk.md").read_text(encoding="utf-8").replace("](../", "]("),
+                      encoding="utf-8", newline="\n")
+    entries = {"LICENSE": ROOT / "LICENSES/MIT.txt", "README.md": readme}
+    for module in modules:
+        entries[f"Lib/{module}.arcticc"] = ROOT / f"Lib/{module}.arcticc"
+    for path in sdk_sources():
+        name = path.relative_to(ROOT).as_posix()
+        if path.suffix == ".arcticc":
+            text = path.read_text(encoding="utf-8")
+            for module in modules:
+                text = text.replace(f'import "std:{module}"', f'import "../../../Lib/{module}.arcticc"')
+            path = stage / "sdk" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+        entries[name] = path
+    archive(destination, entries)
 
 
 def archive(destination, entries, comment=b""):
@@ -131,7 +161,8 @@ def build(stage):
                     "-p:DebugType=none", "-p:DebugSymbols=false", "-p:EnableDefaultContentItems=false",
                     "--artifacts-path", intermediate, "-o", published], cwd=ROOT, check=True)
     notices = runtime_notices(intermediate / "obj/ArcticC.Playground/project.assets.json")
-    subprocess.run([sys.executable, "community/build_registry.py"], cwd=ROOT, check=True)
+    registry = stage / "registry"
+    subprocess.run([sys.executable, "community/build_registry.py", "--output", registry], cwd=ROOT, check=True)
 
     result = stage / "site"
     result.mkdir()
@@ -159,6 +190,10 @@ def build(stage):
     subprocess.run(["dotnet", intermediate / "bin/Manual/release/Manual.dll", result], cwd=ROOT, check=True)
     (result / "projects.json").write_text(json.dumps(load_projects(), ensure_ascii=False), encoding="utf-8")
     build_starter(result / "arcticc-starter.zip")
+    build_challenges(result)
+    portable_sdk(stage, result / "sdk.zip")
+    (result / "ecosystem.json").write_text(json.dumps(read_snapshot(), ensure_ascii=False, indent=2) + "\n",
+                                           encoding="utf-8", newline="\n")
     for template in ("game", "desktop", "microcontroller"):
         directory = ROOT / "Examples/starters" / template
         assets = ["README.md", "arcticc.json", "main.arcticc", "logic.arcticc", "tests/logic.test.arcticc"]
@@ -172,8 +207,8 @@ def build(stage):
             shutil.copyfile(regular(path), plain)
         archive(result / f"{template}.zip", entries)
 
-    for path in files(REGISTRY):
-        target = result / "registry" / path.relative_to(REGISTRY)
+    for path in files(registry):
+        target = result / "registry" / path.relative_to(registry)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
     community = {p.relative_to(ROOT).as_posix(): p for p in select(
@@ -182,6 +217,11 @@ def build(stage):
     community["community/.gitattributes"] = ROOT / "community/.gitattributes"
     for name in ("SHOWCASE.md", "showcase.py", "test_showcase.py", "projects.json"):
         community["community/" + name] = ROOT / "community" / name
+    for name in ("challenges.py", "metrics.py", "test_metrics.py", "ecosystem.json", "registry.py", "test_registry.py"):
+        community["community/" + name] = ROOT / "community" / name
+    for folder in ("registry", "challenges", "education"):
+        for path in select(ROOT / "community" / folder, {".json", ".md"}, {"check.py", "LICENSE"}):
+            community[path.relative_to(ROOT).as_posix()] = path
     community.update({p.relative_to(ROOT).as_posix(): p for p in starter_files()})
     archive(result / "community.zip", community)
     archive(result / "source.zip", sources(site) | community | notices, fingerprint(result))

@@ -1,0 +1,21 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno podatki = json.parse(preberi());
+
+lokalno minuta = 0;
+lokalno nizNičel = 0;
+lokalno največ = 0;
+lokalno začetek = 0;
+za (paketi : podatki) {
+    minuta = minuta + 1;
+    če (paketi == 0) {
+        nizNičel = nizNičel + 1;
+        če (nizNičel > največ) {
+            največ = nizNičel;
+            začetek = minuta - največ + 1;
+        }
+    } sicer {
+        nizNičel = 0;
+    }
+}
+izpiši($"{začetek}/{največ}");

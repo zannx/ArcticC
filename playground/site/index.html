@@ -24,7 +24,7 @@
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
       <a id="editor-link" class="active" href="./" aria-current="page">Playground</a>
-      <a id="learn-link" href="?lesson=signal&amp;lang=en">Course</a>
+      <a id="learn-link" href="academy.html">Academy</a>
       <a href="docs.html">Docs</a>
       <a href="projects.html">Projects</a>
       <button id="libraries">Libraries</button>
@@ -81,7 +81,7 @@
             <textarea wrap="off" autocapitalize="off" spellcheck="false" autocomplete="off" autocorrect="off" maxlength="32768" id="source" aria-label="ArcticC code"></textarea>
           </div>
         </div>
-        <div class="base"><span id="cursor"></span><span>ArcticC 1.1</span></div>
+        <div class="base"><span id="cursor"></span><span>ArcticC 1.2</span></div>
       </section>
       <section class="pane console" aria-label="Console">
         <div class="bar">
@@ -100,13 +100,14 @@
   <dialog id="library-info">
     <form method="dialog"><button aria-label="Close">×</button></form>
     <h2>ArcticC libraries</h2>
-    <p>With <a href="https://github.com/zannx/ArcticC/releases/tag/v1.1.0">ArcticC CLI 1.1.0</a>, use <code>arcticc install telemetry --bundled</code> offline. With CLI 1.0.1, use the commands below from a project directory with a public registry or a local server.</p>
+    <p>With <a href="https://github.com/zannx/ArcticC/releases/tag/v1.2.0">ArcticC CLI 1.2.0</a>, use <code>arcticc install telemetry --bundled</code> offline. With CLI 1.0.1, use the commands below from a project directory with a public registry or a local server.</p>
     <h3>series <small>1.0.0</small></h3>
     <p>Summarize measurements and compare benchmark samples.</p>
     <pre id="series"></pre>
     <h3>telemetry <small>1.0.0</small></h3>
     <p>Track sensor readings and detect threshold crossings with hysteresis.</p>
     <pre id="telemetry"></pre>
+    <p><a href="community.html">Browse all libraries, submit your own and view project statistics →</a></p>
     <a href="docs-packages.html">Package guide</a> · <a href="registry/index.json">Registry index</a> · <a href="community.zip" download>Libraries and sample projects</a>
   </dialog>
   <dialog id="guide">
@@ -115,7 +116,7 @@
     <p>Pick an example or type your own program. Press Ctrl / ⌘ + Enter to run. Use the Input tab for standard input. Click an error to jump to its location.</p>
     <p>Share copies a link that includes your code. Anyone with the link can read it. Leave out secrets. Standard input stays in your tab.</p>
     <p>Each run gets four seconds, 32,768 characters of code and input each, and 65,536 characters of output. Download your file to keep it.</p>
-    <p>Built-in modules include math, collections, string, io, test, json, csv and diff. Use the CLI for files, networking, package imports and native builds.</p>
+    <p>Built-in modules include math, collections, string, io, test, json, csv, diff, game, ui and board. Use the CLI for files, networking, package imports and native builds.</p>
     <a href="https://github.com/zannx/ArcticC#readme" target="_blank" rel="noopener">Language guide</a>
   </dialog>
   <dialog id="copy-link"><form method="dialog"><button aria-label="Close">×</button></form><h2>Copy manually</h2><textarea readonly aria-label="Text to copy"></textarea></dialog>

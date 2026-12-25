@@ -12,7 +12,7 @@ Use `name@x.y.z` to select an exact version. With no name, the command
 restores the project's dependencies. It uses the same package resolver,
 integrity checks and file formats as `arcticc pkg install`.
 
-ArcticC 1.1 includes two libraries for offline use. Try them in
+ArcticC 1.2 includes two libraries for offline use. Try them in
 a fresh directory, even if you have no registry or network connection.
 
 ~~~sh
@@ -27,6 +27,10 @@ Use `arcticc install series --bundled --project station` to import
 `dep:series` directly. Both libraries have the same hashes as the
 [community registry](../community/README.md). Use `--locked` only for
 restoring an existing lock file without changing it.
+
+The [community registry guide](registry.md) covers the additional
+`sensor-units` package and the review process for independent maintainers.
+Build a static registry locally or use its deployed URL with `--registry`.
 
 Select one source for the entire dependency graph. An explicit `--registry`
 or `--bundled` takes precedence over `ARCTICC_REGISTRY`. Without any of

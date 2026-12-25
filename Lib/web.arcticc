@@ -1,0 +1,35 @@
+import "std:http" as http;
+import "std:json" as json;
+import "std:string" as text;
+func replaceLiteral(input, separator, replacement) {
+    local parts = text.split(input, separator);
+    local output = parts[0];
+    for (local i = 1; i < len(parts); i = i + 1) {
+        output = output + replacement + parts[i];
+    }
+    return output;
+}
+° Escape plain values for HTML text nodes. °
+export func escapeHtml(value) {
+    local output = replaceLiteral("" + value, "&", "&amp;");
+    output = replaceLiteral(output, "<", "&lt;");
+    output = replaceLiteral(output, ">", "&gt;");
+    output = replaceLiteral(output, "\"", "&quot;");
+    return replaceLiteral(output, "'", "&#39;");
+}
+export func report(title, fields) {
+    local heading = escapeHtml(title);
+    local page = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">";
+    page = page + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
+    page = page + $"<title>{heading}</title><main><h1>{heading}</h1><dl>";
+    for (key : keys(fields)) {
+        page = page + $"<dt>{escapeHtml(key)}</dt><dd>{escapeHtml(fields[key])}</dd>";
+    }
+    return page + "</dl></main></html>";
+}
+export func serveReport(port, title, fields, timeoutMs = 10000) {
+    return http.serveOnce(port, "text/html; charset=utf-8", report(title, fields), timeoutMs);
+}
+export func serveJson(port, value, timeoutMs = 10000) {
+    return http.serveOnce(port, "application/json; charset=utf-8", json.stringify(value), timeoutMs);
+}

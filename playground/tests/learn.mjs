@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { lessons } from '../site/course.js';
+import { lessons, modules, progressKey } from '../site/course.js';
 
 export async function testCourse(page, url) {
     const feedback = page.locator('#feedback');
@@ -15,6 +15,13 @@ export async function testCourse(page, url) {
 
     await page.goto(url + '?lesson=signal&lang=en');
     await ready();
+    assert.equal(await page.locator('#example optgroup').count(), modules.length);
+    assert.equal(await page.locator('#example option').count(), lessons.length);
+    assert.equal(await page.locator('#progress button').count(), modules[0].lessons.length);
+    await page.locator('#progress button').nth(1).click();
+    assert.equal(await page.inputValue('#example'), '1');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-current')), 'step');
+    await page.selectOption('#example', '0');
     assert.equal(await page.textContent('#output'), '');
     assert.equal(await page.inputValue('#source'), lessons[0].en.starter);
     await check('error');
@@ -55,8 +62,12 @@ export async function testCourse(page, url) {
         for (const [index, lesson] of lessons.entries()) {
             const params = new URL(page.url()).searchParams;
             const content = lesson[lang];
+            const group = modules.find(m => m.lessons.includes(lesson));
             assert.equal(params.get('lesson'), lesson.id);
             assert.equal(params.get('lang'), lang);
+            assert.ok((await page.textContent('#level')).startsWith(group[lang]));
+            assert.equal(await done.count(), group.lessons.indexOf(lesson));
+            assert.equal(await page.getAttribute('#learn-link', 'href'), 'academy.html?lang=' + lang);
             assert.equal(await page.inputValue('#example'), String(index));
             assert.equal(await page.textContent('#lesson-title'), content.title);
             assert.equal(await page.inputValue('#source'), content.starter);
@@ -74,7 +85,7 @@ export async function testCourse(page, url) {
                 assert.equal(await page.inputValue('#source'), 'print("[Bled]");', 'Keep drafts between lessons');
                 assert.equal(await feedback.textContent(), '');
             }
-            if (lang === 'sl' && lesson.id === 'report') {
+            if (lang === 'sl' && lesson === group.lessons.at(-1)) {
                 const previous = page.viewportSize();
                 await page.click('#hint-label');
                 await page.click('#answer-label');
@@ -92,17 +103,22 @@ export async function testCourse(page, url) {
 
             await page.fill('#source', content.solution);
             await check('success');
+            assert.equal(await page.evaluate(key => localStorage.getItem(key), progressKey(lang, lesson)), 'ok');
             assert.equal(await page.textContent('#error'), '');
             const last = index === lessons.length - 1;
             assert.equal(await page.isVisible('#next'), !last);
             assert.equal(await page.isVisible('#finish'), last);
             if (!last) await page.click('#next');
         }
-        assert.equal(await done.count(), lessons.length);
+        assert.equal(await done.count(), modules.at(-1).lessons.length);
+        assert.equal(await page.locator('#example option').evaluateAll(options =>
+            options.filter(o => o.textContent.startsWith('✓')).length), lessons.length);
         assert.equal(new URL(await page.getAttribute('#finish', 'href'), url).href, url + 'projects.html');
         await page.reload();
         await ready();
-        assert.equal(await done.count(), lessons.length);
+        assert.equal(await done.count(), modules.at(-1).lessons.length);
+        await page.selectOption('#example', '0');
+        assert.equal(await done.count(), modules[0].lessons.length);
         assert.equal(await page.textContent('#output'), '');
     }
 

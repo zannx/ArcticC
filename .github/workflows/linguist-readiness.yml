@@ -104,6 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -119,13 +120,25 @@ jobs:
           dotnet build ArcticC/ArcticC.csproj -c Release
           python3 -B -m unittest discover -s linguist -p 'test_*.py' -v
           python3 -B linguist/stage.py --compiler ArcticC/bin/Release/net10.0/ArcticC.dll
+      - name: Protect published packages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B community/registry.py check-history "$BASE_SHA"
+      - name: Verify the SDK and challenge projects
+        run: |
+          python3 -B Examples/sdk/verify.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll
+          python3 -B community/challenges.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll
       - name: Run the course and verify the project directory and starter
         run: |
           node playground/tests/course.mjs
           python3 -B -m unittest discover -s community -p 'test_*.py'
           python3 -B community/showcase.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll
       - name: Build the playground and test community packages and consumers
-        run: python3 playground/build.py
+        run: |
+          python3 playground/build.py
+          python3 -m zipfile -e playground/dist/sdk.zip "$RUNNER_TEMP/portable"
+          python3 -B "$RUNNER_TEMP/portable/Examples/sdk/verify.py" --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll
       - name: Test the generated site in Chromium
         working-directory: playground/tests
         run: |

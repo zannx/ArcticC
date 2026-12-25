@@ -1,0 +1,43 @@
+import "std:string" as text;
+import "std:math" as math;
+° A visual handler receives one text field. Reject the entire series on bad input. °
+export func numbers(input, low, high, limit = 32) {
+    assert(low <= high and limit >= 1 and limit == floor(limit));
+    local parts = text.split(input, ",");
+    if (len(parts) > limit) {
+        return null;
+    }
+    local values = list();
+    for (part : parts) {
+        local value = text.parseNumber(text.trim(part));
+        if (value == null or value < low or value > high) {
+            return null;
+        }
+        push(values, value);
+    }
+    return values;
+}
+° Use fixed bounds to keep several charts visually comparable. °
+export func sparkline(values, low, high) {
+    assert(low < high);
+    local bars = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+    local chart = "";
+    for (value : values) {
+        local scaled = (math.clamp(value, low, high) - low) / (high - low);
+        chart = chart + bars[floor(scaled * 7 + 0.5)];
+    }
+    return chart;
+}
+export func progress(value, total, width = 10) {
+    assert(total > 0 and width >= 1 and width <= 80 and width == floor(width));
+    local filled = floor(math.clamp(value, 0, total) / total * width);
+    local bar = "";
+    for (local i = 0; i < width; i = i + 1) {
+        if (i < filled) {
+            bar = bar + "█";
+        } else {
+            bar = bar + "░";
+        }
+    }
+    return bar;
+}

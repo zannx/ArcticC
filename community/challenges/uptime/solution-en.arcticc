@@ -1,0 +1,20 @@
+import "std:json" as json;
+local data = json.parse(readLine());
+
+local minute = 0;
+local streak = 0;
+local best = 0;
+local start = 0;
+for (packets : data) {
+    minute = minute + 1;
+    if (packets == 0) {
+        streak = streak + 1;
+        if (streak > best) {
+            best = streak;
+            start = minute - best + 1;
+        }
+    } else {
+        streak = 0;
+    }
+}
+print($"{start}/{best}");

@@ -1,0 +1,20 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno podatki = json.parse(preberi());
+
+lokalno dvig = 0;
+lokalno spust = 0;
+lokalno prejšnja = 0;
+lokalno število = 0;
+za (višina : podatki) {
+    če (število > 0) {
+        če (višina > prejšnja) {
+            dvig = dvig + višina - prejšnja;
+        } sicer {
+            spust = spust + prejšnja - višina;
+        }
+    }
+    prejšnja = višina;
+    število = število + 1;
+}
+izpiši($"{dvig}/{spust}");

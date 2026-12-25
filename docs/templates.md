@@ -10,7 +10,7 @@ With a source checkout, use the .NET 10 SDK and replace `arcticc` in the
 examples with `dotnet run --project ArcticC --` from the repository root.
 The templates work offline once the CLI is built.
 
-In the ArcticC 1.1 Windows IDE, choose **Ustvari projekt**.
+In the ArcticC 1.2 Windows IDE, choose **Ustvari projekt**.
 Select **Igra** for the game, **Namizna aplikacija** for the converter or
 **Mikrokrmilnik** for the LED simulator. These options use the same files
 as the CLI and the project downloads on the documentation site.

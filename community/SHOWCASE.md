@@ -8,7 +8,7 @@ this repository. Their entries are separate from community submissions.
 
 ## Start a project
 
-1. Install the [ArcticC 1.0.1 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.0.1)
+1. Install the [ArcticC 1.1.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.1.0)
    and .NET 10. Run `arcticc --version` to check your setup.
 2. Extract `arcticc-starter.zip` from the playground build, or copy
    [starter/](starter/) from this checkout, including its hidden
@@ -29,7 +29,7 @@ To reuse the [workflow](starter/.github/workflows/arcticc.yml), put it
 under `.github/workflows/` **at your project root**. Keep the
 [MIT notice](starter/LICENSE) with copied code. Adjust the main and test
 paths if you reorganize the project. The workflow downloads the pinned
-CLI and checks its SHA-256 against the [release checksums](https://github.com/zannx/ArcticC/releases/download/v1.0.1/SHA256SUMS).
+CLI and checks its SHA-256 against the [release checksums](https://github.com/zannx/ArcticC/releases/download/v1.1.0/SHA256SUMS).
 Projects using packages should restore their committed lock file with
 `arcticc pkg restore --locked --registry <registry-url>` before checking.
 See [package management](../docs/packages.md).

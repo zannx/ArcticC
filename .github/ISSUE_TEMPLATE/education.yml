@@ -1,0 +1,56 @@
+name: Classroom pilot / Poskusna izvedba
+description: Suggest a lesson or share anonymous group feedback / Predlog izvedbe ali skupne ugotovitve
+title: "[Education] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This optional form is public and shows your GitHub account. Do not include names, contact details, school names, dates, student information, submissions, logs or attachments. See the [teacher guide](https://github.com/zannx/ArcticC/blob/master/docs/education.md).
+        Obrazec je prostovoljen in javen. Viden bo vaš račun GitHub. Izpustite imena, kontakte, ustanove, datume, podatke in izdelke udeležencev, dnevnike ter priloge.
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Purpose / Namen
+      options:
+        - Planning a pilot / Načrtujem izvedbo
+        - Feedback after a lesson / Ugotovitve po izvedbi
+    validations:
+      required: true
+  - type: dropdown
+    id: session
+    attributes:
+      label: Session / Izvedba
+      options:
+        - High school, 45 minutes / Srednja šola, 45 minut
+        - University, 90 minutes / Fakulteta, 90 minut
+    validations:
+      required: true
+  - type: dropdown
+    id: materials
+    attributes:
+      label: Materials / Gradiva
+      options:
+        - English
+        - Slovenščina
+        - Both / Oboje
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Learning goal or group observation / Učni cilj ali skupna ugotovitev
+      description: Describe the skill you want to teach or a pattern you observed. Opišite želeno spretnost ali pogosto opažanje.
+    validations:
+      required: true
+  - type: textarea
+    id: improvement
+    attributes:
+      label: One improvement or question / Ena izboljšava ali vprašanje
+      description: Mention a task or setup step that needs attention. Navedite nalogo ali korak priprave, ki ga je treba izboljšati.
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Public feedback / Javna povratna informacija
+      options:
+        - label: I am sharing only non-identifying classroom observations or plans. Delim samo neosebne ugotovitve ali načrte pouka.
+          required: true

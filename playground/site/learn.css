@@ -6,16 +6,20 @@ nav.wrap { gap: clamp(16px, 2.8vw, 40px) }
     mask-image: linear-gradient(90deg, transparent, #000 90%); opacity: .7;
 }
 .course-head, #progress, .assist, .verdict { display: flex; align-items: center; gap: 16px }
-.course-head { color: var(--accent); font-weight: 600; font-size: 14px }
+.course-head { color: var(--accent); font-weight: 600; font-size: 14px; flex-wrap: wrap }
+.learning .picker { flex: 1; min-width: 0 }
+.learning optgroup { background: var(--panel); color: var(--text) }
+#level { text-wrap: balance }
 .course-head label { margin-left: auto }
 #lang {
     padding: 6px 12px; color: var(--text); border-radius: 7px; appearance: auto;
     border: 1px solid #354969; background: var(--panel);
 }
 #progress { gap: 5px }
-#progress button { width: 23px; height: 28px }
+#progress button { width: 28px; height: 32px }
 #progress button::before { content: ''; background: #394d69; height: 5px; width: 100%; border-radius: 4px }
-#progress button[aria-current]::before { background: #f0f8ff }
+#progress button[aria-current]::before { height: 10px; background: #f0f8ff }
+#progress button.done[aria-current]::before { background: var(--accent) }
 #progress .done::before { background: var(--accent) }
 #progress button:hover::before { background: #7ed3ff }
 #lesson-title { margin: 8px 0 10px; font-size: clamp(29px, 3vw, 38px); letter-spacing: -.04em }
@@ -25,6 +29,7 @@ nav.wrap { gap: clamp(16px, 2.8vw, 40px) }
 .assist details { min-width: 0 }
 .assist details[open] { flex: 1 }
 summary { color: #96deff; cursor: pointer; width: fit-content }
+#project-download { color: #96deff; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
 #answer { background: #0b1423; border: 1px solid var(--line); padding: 14px; margin-top: 8px; border-radius: 8px; font-size: 14px; overflow-x: auto }
 .verdict { font-size: 15px; flex-wrap: wrap; gap: 6px 22px; background: #080f1cc4; width: fit-content; max-width: 100% }
 .verdict:has([data-state]) { margin-top: 12px }
@@ -51,7 +56,7 @@ summary { color: #96deff; cursor: pointer; width: fit-content }
     nav.wrap .brand { flex-basis: 100%; margin-right: 0 }
     nav.wrap .github { position: absolute; right: 0; top: 10px }
     #progress { order: 2; width: 100%; gap: 7px }
-    #progress button { flex: 1; height: 17px }
+    #progress button { flex: 1; min-width: 0; height: 32px }
     #course { padding-top: 12px; font-size: 15px }
     .learning .tools { display: grid; grid-template-columns: auto auto auto 1fr auto }
     .learning .picker { grid-column: 1/-1; grid-row: 1; height: 37px }

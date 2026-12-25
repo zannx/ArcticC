@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/zannx/ArcticC",
+  "revision": null,
+  "summary": "Convert temperature and speed readings and calibrate a sensor from two reference points.",
+  "summary_sl": "Pretvori meritve temperature in hitrosti ter umeri senzor z dvema referenčnima točkama.",
+  "license": "MIT",
+  "sha256": "51da93f855f24cf5a941b7ad0877fef7a5ead66c2a0e9e2e9e0e8d4a1efbb48f"
+}

@@ -1,0 +1,43 @@
+{
+  "id": "uptime",
+  "en": {
+    "title": "Radio silence",
+    "intro": "A receiver logs packets per minute as one JSON array of non-negative integers.",
+    "task": "Print the starting minute and length of the longest uninterrupted run of zeros, separated by a slash. Count minutes from 1. In a tie take the first run. With no zeros print 0/0.",
+    "hint": "Track the current and best lengths. When a record is broken, compute the start from the current minute.",
+    "starter": "import \"std:json\" as json;\nlocal data = json.parse(readLine());\n° Replace the length calculation with your solution. °\nprint(len(data));"
+  },
+  "sl": {
+    "title": "Radijska tišina",
+    "intro": "Sprejemnik beleži število paketov na minuto v polju nenegativnih celih števil v zapisu JSON.",
+    "task": "Izpiši začetno minuto in dolžino najdaljšega zaporedja ničel, ločeni s poševnico. Minute štej od 1. Ob izenačenju izberi prvo zaporedje. Če ni ničel, izpiši 0/0.",
+    "hint": "Sledi trenutni in najdaljši dolžini. Ob novem rekordu izračunaj začetek iz trenutne minute.",
+    "starter": "#jezik sl\nuvozi \"std:json\" kot json;\nlokalno podatki = json.parse(preberi());\n° Zamenjaj izpis dolžine s svojo rešitvijo. °\nizpiši(len(podatki));"
+  },
+  "cases": [
+    {
+      "input": "[4,0,0,3,0]",
+      "output": "2/2"
+    },
+    {
+      "input": "[]",
+      "output": "0/0"
+    },
+    {
+      "input": "[7,2]",
+      "output": "0/0"
+    },
+    {
+      "input": "[0,0,1,0,0]",
+      "output": "1/2"
+    },
+    {
+      "input": "[0,2,0,0,0]",
+      "output": "3/3"
+    },
+    {
+      "input": "[0]",
+      "output": "1/1"
+    }
+  ]
+}

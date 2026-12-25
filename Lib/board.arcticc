@@ -1,0 +1,52 @@
+type Button {
+    debounceMs;
+    pressed;
+    candidate;
+    changedAt;
+}
+func checkInterval(ms) {
+    assert(ms >= 1 and ms <= 60000 and ms == floor(ms));
+}
+func checkTick(tick) {
+    assert(tick >= 0 and tick < 4294967296 and tick == floor(tick));
+}
+° Elapsed time across one wrap of the Arduino Uno millis() counter. °
+export func elapsed(now, since) {
+    checkTick(now);
+    checkTick(since);
+    return(now - since + 4294967296) % 4294967296;
+}
+export func button(debounceMs = 25) {
+    checkInterval(debounceMs);
+    return Button(debounceMs, false, false, 0);
+}
+° Accept a new state after a stable interval. Return +1 on press and -1 on release. °
+export func sample(buttonState, now, pressed) {
+    checkTick(now);
+    assert(pressed == true or pressed == false);
+    if (pressed != buttonState.candidate) {
+        buttonState.candidate = pressed;
+        buttonState.changedAt = now;
+    }
+    if (pressed != buttonState.pressed and elapsed(now, buttonState.changedAt) >= buttonState.debounceMs) {
+        buttonState.pressed = pressed;
+        if (pressed) {
+            return 1;
+        }
+        return -1;
+    }
+    return 0;
+}
+° Emit a standalone Arduino Uno sketch with the same stable-interval filter. °
+export func toggleSketch(pin, debounceMs = 25) {
+    checkInterval(debounceMs);
+    assert(pin >= 2 and pin <= 12 and pin == floor(pin));
+    local code = $"const byte buttonPin = {floor(pin)};\nconst unsigned long debounceMs = {floor(debounceMs)}UL;\n";
+    code = code + "bool pressed = false, candidate = false, led = false;\nunsigned long changedAt = 0;\n\n";
+    code = code + "void setup() {\n  pinMode(buttonPin, INPUT_PULLUP);\n  pinMode(LED_BUILTIN, OUTPUT);\n  digitalWrite(LED_BUILTIN, LOW);\n}\n\n";
+    code = code + "void loop() {\n  const unsigned long now = millis();\n  const bool reading = digitalRead(buttonPin) == LOW;\n";
+    code = code + "  if (reading != candidate) {\n    candidate = reading;\n    changedAt = now;\n  }\n";
+    code = code + "  if (reading != pressed && now - changedAt >= debounceMs) {\n    pressed = reading;\n";
+    code = code + "    if (pressed) {\n      led = !led;\n      digitalWrite(LED_BUILTIN, led ? HIGH : LOW);\n    }\n  }\n}\n";
+    return code;
+}

@@ -6,11 +6,13 @@ or a [VS Code build](docs/lsp.md). English and Slovenian examples are welcome.
 ## Your first project
 
 Try the [table planner starter](community/starter/README.md) with the
-[released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.0.1). Its
+[released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.1.0). Its
 small test suite and GitHub Actions workflow can move with you to another
 repository. See [the project directory guide](community/SHOWCASE.md) for
 setup, first tasks and review criteria. If you have never used ArcticC,
-start with [the exercises](docs/course.md).
+start with [the exercises](docs/course.md). You can also [start a challenge](docs/challenges.md),
+[submit a library](docs/registry.md#submit-a-library) or [pilot a lesson](docs/education.md).
+After reviewing external projects, [refresh the dated inventory](docs/ecosystem.md#refresh-the-snapshot).
 
 1. Choose a problem you can check with a small input. For example, compare
    the run times of your own program or measure a sensor's time above a limit.

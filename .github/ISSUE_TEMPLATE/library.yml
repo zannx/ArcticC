@@ -1,0 +1,44 @@
+name: Library proposal
+description: Propose a source library for review / Predlagaj pregled knjižnice
+title: "[Library] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        See the [submission guide](https://github.com/zannx/ArcticC/blob/master/docs/registry.md). This public form starts a manual review. Leave out personal data and secrets.
+        Preberi navodila za oddajo knjižnice. Obrazec je javen in sproži ročni pregled. Izpusti osebne podatke in skrivnosti.
+  - type: input
+    id: package
+    attributes:
+      label: Library and exact version / Knjižnica in različica
+      placeholder: my-library@1.0.0
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Public source at a specific commit / Koda v izbrani reviziji
+      placeholder: https://github.com/owner/repository/tree/full-commit-id
+    validations:
+      required: true
+  - type: textarea
+    id: usage
+    attributes:
+      label: What does it do? / Kaj knjižnica omogoča?
+      description: Include an example, expected result and tests. Dodaj primer, pričakovani rezultat in preizkuse.
+    validations:
+      required: true
+  - type: textarea
+    id: permissions
+    attributes:
+      label: Dependencies and resource access / Odvisnosti in dostop do virov
+      description: Mention files, network, devices and processes. Navedi dostop do datotek, omrežja, naprav in procesov.
+    validations:
+      required: true
+  - type: checkboxes
+    id: permission
+    attributes:
+      label: Publication rights / Pravice za objavo
+      options:
+        - label: I have permission to submit this library under MIT. Knjižnico smem predlagati za objavo pod licenco MIT.
+          required: true

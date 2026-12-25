@@ -1,0 +1,15 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno podatki = json.parse(preberi());
+
+lokalno stanje = 0;
+lokalno minimum = 0;
+lokalno maksimum = 0;
+za (razlika : podatki) {
+    stanje = stanje + razlika;
+    če (stanje < minimum) { minimum = stanje; }
+    če (stanje > maksimum) { maksimum = stanje; }
+}
+lokalno zaloga = 0 - minimum;
+lokalno kapaciteta = maksimum - minimum;
+izpiši($"{zaloga}/{kapaciteta}");
