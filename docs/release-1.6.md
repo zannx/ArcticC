@@ -7,8 +7,8 @@ Playground.
 
 ## Start a project
 
-Use a local 1.6 build and a new directory name. Run the following from the
-parent directory.
+Use the [1.6.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.6.0)
+and a new directory name. Run the following from the parent directory.
 
 ~~~sh
 arcticc new modular Trip
@@ -74,8 +74,8 @@ entry, run `arcticc graph Trip/tests/trip.test.arcticc`.
   Repeat with a new output name. The report shows cached and rebuilt objects.
   This mode applies to [native GCC builds](incremental.md). It still checks
   the whole program and links a fresh executable.
-- **Open Project files** in the local Playground, or append `?project=1&lang=sl`
-  to its home page. Import the starter ZIP or the project folder. Run from
+- **Open [Project files](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?project=1)** in the Playground.
+  Import the starter ZIP or the project folder. Run from
   any tab, follow a diagnostic into its file and download the source tree
   as a ZIP. Keep the original local project for the manifest, assets and
   workflow. The browser retains one local project draft and imports only

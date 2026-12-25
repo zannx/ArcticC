@@ -143,7 +143,7 @@ jobs:
           test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"
           test "$("$tool_dir/arcticc" run Examples/workers.arcticc)" = "338350,2686700"
           python3 -B Examples/sdk/verify.py --arcticc "$tool_dir/arcticc"
-          for template in game desktop microcontroller; do
+          for template in game desktop microcontroller modular; do
             project="$RUNNER_TEMP/$template"
             "$tool_dir/arcticc" new "$template" "$project" --github
             cmp community/starter/.github/workflows/arcticc.yml "$project/.github/workflows/arcticc.yml"
