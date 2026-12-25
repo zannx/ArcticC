@@ -21,7 +21,7 @@ Start with [your first program](https://arcticc-playground.clean-gecko-7746.chat
 [English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or [Slovenščina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
 Browse [projects to download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) or [run the site locally](playground/README.md#run-locally).
 
-With [ArcticC CLI 1.1.0](docs/release-1.1.md), try these commands in a new directory.
+With [ArcticC CLI 1.2.0](docs/release-1.2.md), try these commands in a new directory.
 
 ~~~sh
 arcticc new game ice
@@ -34,7 +34,7 @@ Choose another [template](docs/templates.md), learn how to
 [install packages offline](docs/packages.md#install-a-library)
 or [start an independent project with automated tests](community/SHOWCASE.md).
 
-### Explore the ecosystem in this checkout
+### Explore the ArcticC ecosystem
 
 | Want to… | Start here |
 | --- | --- |
@@ -45,13 +45,13 @@ or [start an independent project with automated tests](community/SHOWCASE.md).
 | Teach a class | [School and university kit](docs/education.md) with printable worksheets |
 | Verify public adoption | [Snapshot and counting method](docs/ecosystem.md) |
 
-Use the [local site build](playground/README.md#run-locally) to preview these
-pages before deployment. The standalone SDK ZIP works with the released CLI.
-The new `std:` imports require the CLI built from this checkout.
+Start in [Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html)
+or [browse libraries, SDK downloads and project statistics](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html).
+ArcticC 1.2 includes the four SDK modules. The portable SDK ZIP also works with CLI 1.1.0.
 
-## ArcticC 1.1.0
+## ArcticC 1.2.0
 
-[Download ArcticC 1.1.0](https://github.com/zannx/ArcticC/releases/tag/v1.1.0)
+[Download ArcticC 1.2.0](https://github.com/zannx/ArcticC/releases/tag/v1.2.0)
 for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 uses the installed CLI for diagnostics and completion.
 
@@ -70,7 +70,7 @@ can keep using dynamic values.
 | Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
-See the [release notes](docs/release-1.1.md) for platform limits and verification steps.
+See the [release notes](docs/release-1.2.md) for platform limits and verification steps.
 
 ## Features
 

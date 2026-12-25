@@ -12,7 +12,7 @@ Use `name@x.y.z` to select an exact version. With no name, the command
 restores the project's dependencies. It uses the same package resolver,
 integrity checks and file formats as `arcticc pkg install`.
 
-ArcticC 1.1 includes two libraries for offline use. Try them in
+ArcticC 1.2 includes two libraries for offline use. Try them in
 a fresh directory, even if you have no registry or network connection.
 
 ~~~sh
