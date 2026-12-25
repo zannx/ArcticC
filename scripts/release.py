@@ -96,7 +96,7 @@ def main():
     shutil.copyfile(out / "web/browser-kit.zip", kit)
     editor = src / "editors/vscode"
     meta = json.loads((editor / "package.json").read_text(encoding="utf-8"))
-    run(editor, "node", "package.js")
+    run(editor, "npm.cmd", "run", "package")
     vsix = assets / f"{meta['name']}-{meta['version']}.vsix"
     shutil.copyfile(src / "artifacts" / ("ArcticC-" + meta["version"]) / vsix.name, vsix)
     for rid, project, compiler, other in (
