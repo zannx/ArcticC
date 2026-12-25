@@ -7,7 +7,7 @@ errors to standard error. It checks source code without running the program.
 
 ## VS Code
 
-The [VS Code extension](../editors/vscode) version 1.1.1 includes the
+The [VS Code extension](../editors/vscode) version 1.2.0 includes the
 [standalone TextMate grammar](../editors/grammar) version 1.0.1. It recognizes English
 and Slovenian syntax in `.arcticc` files. Highlighting works in Restricted
 Mode and without a compiler. To use highlighting alone, set
@@ -15,16 +15,21 @@ Mode and without a compiler. To use highlighting alone, set
 
 Install [ArcticC from the Marketplace](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 with the VS Code command or choose **Extensions → Install from VSIX…** for
-the offline package from the [release](https://github.com/zannx/ArcticC/releases/tag/v1.0.1).
+a local build. The VSIX in the ArcticC 1.0.1 release is extension 1.1.1 and
+requires a separate CLI installation.
 
 ~~~sh
 code --install-extension arcticc.arcticc-language
 ~~~
 
-For code assistance, install the ArcticC CLI separately and check that
-`arcticc --version` reports 1.0.1 or later. Open a trusted workspace
-and an `.arcticc` file. For a CLI outside PATH, set **ArcticC: Executable**
-in user settings to the full executable path and reload the window. For
+Version 1.2.0 installs the latest stable CLI when activated in a trusted window.
+It checks GitHub again on activation after 24 hours. Run **ArcticC: Install or
+Update CLI** to check immediately. Open a new integrated terminal and check
+`arcticc --version`. The extension uses .NET 10 on PATH or requests it through
+Microsoft's .NET Install Tool. System PATH and global tools stay unchanged.
+
+To opt out, set `arcticc.cli.autoInstall` to `false` for the CLI on PATH or
+set **ArcticC: Executable** to a specific executable. Reload the window. For
 example, after `dotnet build ArcticC/ArcticC.csproj -c Release`, select
 `ArcticC/bin/Release/net10.0/ArcticC.exe` on Windows or
 `ArcticC/bin/Release/net10.0/ArcticC` on Linux.
@@ -77,6 +82,8 @@ cd editors/grammar
 npm ci --ignore-scripts
 npm test
 cd ../vscode
+npm ci --ignore-scripts
+npm test
 npm run package
 cd ../..
 ~~~
@@ -86,7 +93,7 @@ the grammar and its MIT license directly from `editors/grammar`, installs
 the locked runtime dependencies with `npm ci`, includes the GPL project
 license and generates `THIRD-PARTY-NOTICES.txt` from every dependency's license.
 It uses `@vscode/vsce@3.6.2` to create
-`artifacts/ArcticC-1.1.1/arcticc-language-1.1.1.vsix`. The client JavaScript
+`artifacts/ArcticC-1.2.0/arcticc-language-1.2.0.vsix`. The client JavaScript
 and dependencies are included as source files. The script does not install
 or publish the extension.
 
@@ -96,8 +103,8 @@ For protocol tests including a real subprocess, run
 dotnet test ArcticC.Tests --filter "FullyQualifiedName~LanguageServerLspTests|FullyQualifiedName~ModuleCompletionTests"
 ~~~
 
-For a VS Code extension development session, put the new CLI on PATH
-and run the following in PowerShell from the repository root.
+For a VS Code extension development session, run the following in PowerShell
+from the repository root. Set `arcticc.executable` to test a specific build.
 
 ~~~powershell
 Push-Location editors/vscode
@@ -105,6 +112,7 @@ npm ci --ignore-scripts
 npm run sync-grammar
 $extension = (Get-Location).Path
 Pop-Location
+code --install-extension ms-dotnettools.vscode-dotnet-runtime
 code --extensionDevelopmentPath="$extension" --extensionTestsPath="$extension/test/integration.js"
 ~~~
 
@@ -140,5 +148,5 @@ grammar during extension development. Packaging always copies the source.
    with the verified identity. This command makes the release public.
 
    ~~~sh
-   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath ../../artifacts/ArcticC-1.1.1/arcticc-language-1.1.1.vsix
+   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath ../../artifacts/ArcticC-1.2.0/arcticc-language-1.2.0.vsix
    ~~~

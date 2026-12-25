@@ -69,15 +69,21 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm test
-      - name: Package the VS Code extension
+      - name: Test CLI installation and package the VS Code extension
         working-directory: editors/vscode
-        run: npm run package
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          npm run package
       - name: Verify the licenses and test the packaged grammar
         shell: bash
         run: |
           version=$(node -p "require('./editors/vscode/package.json').version")
           vsix="artifacts/ArcticC-$version/arcticc-language-$version.vsix"
           unzip -tq "$vsix"
+          for file in cli.js releases.js unpack.js extension.js; do
+            unzip -p "$vsix" "extension/$file" | cmp "editors/vscode/$file" -
+          done
           unzip -p "$vsix" extension/LICENSE.txt | cmp LICENSE -
           unzip -p "$vsix" extension/syntaxes/LICENSE.txt | cmp editors/grammar/LICENSE -
           unzip -p "$vsix" extension/THIRD-PARTY-NOTICES.txt > "$RUNNER_TEMP/notices.txt"

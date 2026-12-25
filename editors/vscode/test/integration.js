@@ -21,8 +21,17 @@ async function run() {
     });
     const pos = new vscode.Position(1, 3);
     const execute = vscode.commands.executeCommand;
-    const completion = await execute('vscode.executeCompletionItemProvider', document.uri, pos);
-    assert.ok(completion.items.some(item => item.label === 'seštej' && item.detail.includes('seštej(a, b)')));
+    // The first ArcticC document starts the server asynchronously after installation.
+    let ready = false;
+    for (let i = 0; i < 100 && !ready; i++) {
+        const completion = await execute('vscode.executeCompletionItemProvider', document.uri, pos);
+        ready = completion?.items.some(item => item.label === 'seštej' && item.detail?.includes('seštej(a, b)'));
+        if (!ready) await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.ok(ready, 'ArcticC language server did not start');
+    const sl = await vscode.workspace.openTextDocument({ language: 'arcticc', content: '#jezik sl\nizpis' });
+    const aliases = await execute('vscode.executeCompletionItemProvider', sl.uri, new vscode.Position(1, 5));
+    assert.ok(aliases.items.some(item => item.label === 'izpiši'));
     const definitions = await execute('vscode.executeDefinitionProvider', document.uri, pos);
     assert.ok(definitions.some(item => item.range.start.isEqual(new vscode.Position(0, 5))));
     const signature = await execute('vscode.executeSignatureHelpProvider', document.uri, new vscode.Position(1, 10));

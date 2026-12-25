@@ -21,7 +21,8 @@ try {
     // Use a clean staging directory. Never include a developer's untracked
     // files or a previously populated node_modules directory in the VSIX.
     fs.mkdirSync(output, { recursive: true });
-    const files = ['package.json', 'package-lock.json', 'extension.js', 'language-configuration.json', 'README.md', 'CHANGELOG.md', '.vscodeignore'];
+    const files = ['package.json', 'package-lock.json', 'extension.js', 'cli.js', 'releases.js', 'unpack.js',
+        'language-configuration.json', 'README.md', 'CHANGELOG.md', '.vscodeignore'];
     for (const file of files)
         fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
     fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
