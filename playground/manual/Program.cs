@@ -16,7 +16,7 @@ var topics = new Dictionary<string, string>
 {
     ["getting-started"] = "First steps", ["course"] = "Academy", ["education"] = "Classroom",
     ["challenges"] = "Challenges", ["sdk"] = "SDK", ["designer"] = "Desktop designer",
-    ["release-1.5"] = "1.5 preview", ["web-export"] = "WebAssembly & websites", ["sqlite"] = "SQLite", ["relay-cup"] = "Relay Cup",
+    ["release-1.5"] = "ArcticC 1.5", ["web-export"] = "WebAssembly & websites", ["sqlite"] = "SQLite", ["relay-cup"] = "Relay Cup",
     ["community"] = "Community", ["registry"] = "Library registry",
     ["ecosystem"] = "Project statistics", ["templates"] = "Project templates", ["github"] = "Publish to GitHub",
     ["packages"] = "Packages", ["language-reference"] = "Language", ["standard-library"] = "Standard library",

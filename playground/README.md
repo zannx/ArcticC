@@ -1,8 +1,8 @@
 # ArcticC Playground
 
-## 1.5.0 local preview
+## ArcticC 1.5.0
 
-Build this checkout before trying these changes. Choose **Export app** to
+In the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/), choose **Export app** to
 open a numeric or website example in another tab. Press **Run** and then
 **Preview page** for HTML. [Export a WASM module or a complete app ZIP](../docs/web-export.md).
 Try sound in Frost Relay or open [Relay Cup](../docs/relay-cup.md) at
@@ -11,7 +11,7 @@ generated from reviewed files. No credentials or automatic submissions are invol
 
 ## Public Playground
 
-Run ArcticC 1.4 examples in the [public playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with a WebAssembly build of the
+Run ArcticC 1.5 examples in the [public playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with a WebAssembly build of the
 interpreter. Try **Slovenščina** for Slovenian keywords or **Standard input**
 to supply a city in the Input tab. Change the example and press **Run**
 or **Ctrl / ⌘ + Enter**. Click a source diagnostic to select its location.

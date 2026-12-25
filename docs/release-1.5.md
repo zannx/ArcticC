@@ -1,10 +1,30 @@
-# ArcticC 1.5.0 development preview
+# ArcticC 1.5.0
 
-This checkout contains the CLI, Windows IDE, SDK and Playground changes.
-Public distribution, Marketplace updates and community submissions are
-separate steps. Use a local build for the features below.
+[Download ArcticC 1.5.0](https://github.com/zannx/ArcticC/releases/tag/v1.5.0)
+or try the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) in your browser.
+Verify downloads against `SHA256SUMS`.
 
-## Build and try it
+## Install
+
+On Windows x64, extract `ArcticC-1.5.0-win-x64.zip` to a new folder.
+Install the .NET 10 Desktop Runtime for x64. Launch `ArcticC.Ide.exe` or
+run `.\ArcticC.exe --version` in PowerShell. The Windows archive includes
+the browser kit, example projects, documentation and source.
+
+For the .NET CLI, download `ArcticC.1.5.0.nupkg` into an empty folder.
+Run one command in that folder with the .NET 10 SDK.
+
+~~~sh
+dotnet tool install --global ArcticC --version 1.5.0 --source .
+dotnet tool update --global ArcticC --version 1.5.0 --source .
+~~~
+
+Use the first command for a new installation and the second for an upgrade.
+Run `arcticc --version` and expect `ArcticC 1.5.0`.
+Use the matching `browser-kit.zip` with `export browser --runtime`.
+The VS Code extension remains at 1.4.0 and manages its CLI separately.
+
+## Build from source
 
 From the repository root with .NET 10, Python 3.10+ and Node.js available,
 build the compiler and start the static site.
@@ -22,7 +42,7 @@ Choose empty output paths for exports.
 
 ## Seven things to try
 
-1. **2D games** — Launch [Frost Relay](http://127.0.0.1:8000/frost-relay.html?lang=sl)
+1. **2D games** — Launch [Frost Relay](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html)
    and switch sound on. Collect a crystal and watch the particles rebound.
    [The simulation](../Examples/sdk/orbit/simulation.arcticc) uses keyframes,
    acceleration, wall collisions and sound cues. Playback requires a Web Audio
@@ -48,14 +68,14 @@ Choose empty output paths for exports.
    Compare available versions with `arcticc pkg outdated --project station --registry artifacts/library-preview --json`.
    Use `arcticc pkg upgrade --project station --registry artifacts/library-preview --dry-run` to
    preview sensor-units 1.0.0 → 1.1.0. Exact pins and the lock file stay
-   unchanged during a preview. The [catalog](http://127.0.0.1:8000/community.html)
+   unchanged during a preview. The [catalog](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html)
    supports version selection and dependency navigation.
 6. **WebAssembly** — Compile
    `arcticc export wasm Examples/sdk/wasm/measure.arcticc -o module.wasm`.
    Call `sumSquares(5)` from JavaScript and expect 55. For console or page
    programs choose **Download app · ZIP**. See [the two formats](web-export.md)
    for the numeric subset, browser limits, deployment and source files.
-7. **Relay Cup and gallery** — Open [round 150](http://127.0.0.1:8000/cup.html?lang=sl).
+7. **Relay Cup and gallery** — Open [round 150](https://arcticc-playground.clean-gecko-7746.chatgpt.site/cup.html).
    Each of three tasks has four cases. Save answers locally or prepare a
    GitHub issue. Reviewers rescore the answers without executing submissions.
    The [standings](relay-cup.md) and gallery change after reviewed data is
