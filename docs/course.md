@@ -10,25 +10,25 @@ Začni s prvo ali pa v tabeli izberi temo.
 
 ## Start the playground · Zaženi igrišče
 
-On the documentation site, select any lesson below. If you are reading on
-GitHub, follow the [local setup](../playground/README.md#run-locally) first.
+Choose a lesson below to run it in your browser. You can also
+[host the playground locally](../playground/README.md#run-locally).
 You can append `?lesson=frost&lang=en` to a playground URL on another host.
 
-Na spletni strani dokumentacije izberi vajo v tabeli. Če bereš na GitHubu,
-najprej [zaženi igrišče lokalno](../playground/README.md#run-locally).
+Izberi vajo v tabeli in jo reši v brskalniku. Igrišče lahko
+[zaženeš tudi lokalno](../playground/README.md#run-locally).
 Če igrišče teče na drugem strežniku, dodaj na konec njegovega naslova del
 od vprašaja naprej, na primer `?lesson=frost&lang=sl`.
 
 | # | English | Slovenščina | ArcticC |
 | --- | --- | --- | --- |
-| 1 | [Send a signal](http://127.0.0.1:8000/?lesson=signal&lang=en) | [Pošlji signal](http://127.0.0.1:8000/?lesson=signal&lang=sl) | `print` · `izpiši` |
-| 2 | [Label a station](http://127.0.0.1:8000/?lesson=station&lang=en) | [Označi postajo](http://127.0.0.1:8000/?lesson=station&lang=sl) | `readLine` · `preberi` |
-| 3 | [Plan the readings](http://127.0.0.1:8000/?lesson=samples&lang=en) | [Načrtuj meritve](http://127.0.0.1:8000/?lesson=samples&lang=sl) | `std:string` · `parseNumber` |
-| 4 | [Set a frost alert](http://127.0.0.1:8000/?lesson=frost&lang=en) | [Nastavi opozorilo za mraz](http://127.0.0.1:8000/?lesson=frost&lang=sl) | `if` · `če` |
-| 5 | [Measure downtime](http://127.0.0.1:8000/?lesson=minutes&lang=en) | [Izmeri trajanje izpada](http://127.0.0.1:8000/?lesson=minutes&lang=sl) | `func` · `return` · `vrni` |
-| 6 | [Add up snowfall](http://127.0.0.1:8000/?lesson=snow&lang=en) | [Seštej novozapadli sneg](http://127.0.0.1:8000/?lesson=snow&lang=sl) | `std:json` · `for` · `za` |
-| 7 | [Find the coldest reading](http://127.0.0.1:8000/?lesson=minimum&lang=en) | [Poišči najnižjo temperaturo](http://127.0.0.1:8000/?lesson=minimum&lang=sl) | `std:math` · `min` |
-| 8 | [Build a frost report](http://127.0.0.1:8000/?lesson=report&lang=en) | [Pripravi dnevno poročilo](http://127.0.0.1:8000/?lesson=report&lang=sl) | `len` · `$"{…}"` |
+| 1 | [Send a signal](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) | [Pošlji signal](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl) | `print` · `izpiši` |
+| 2 | [Label a station](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=station&lang=en) | [Označi postajo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=station&lang=sl) | `readLine` · `preberi` |
+| 3 | [Plan the readings](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=samples&lang=en) | [Načrtuj meritve](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=samples&lang=sl) | `std:string` · `parseNumber` |
+| 4 | [Set a frost alert](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=frost&lang=en) | [Nastavi opozorilo za mraz](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=frost&lang=sl) | `if` · `če` |
+| 5 | [Measure downtime](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=minutes&lang=en) | [Izmeri trajanje izpada](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=minutes&lang=sl) | `func` · `return` · `vrni` |
+| 6 | [Add up snowfall](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=snow&lang=en) | [Seštej novozapadli sneg](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=snow&lang=sl) | `std:json` · `for` · `za` |
+| 7 | [Find the coldest reading](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=minimum&lang=en) | [Poišči najnižjo temperaturo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=minimum&lang=sl) | `std:math` · `min` |
+| 8 | [Build a frost report](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=report&lang=en) | [Pripravi dnevno poročilo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=report&lang=sl) | `len` · `$"{…}"` |
 
 ## Learn by changing one thing · Spreminjaj po eno stvar
 

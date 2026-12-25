@@ -15,8 +15,7 @@ Mode and without a compiler. To turn off the background language server, set
 
 Install [ArcticC from the Marketplace](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 with the VS Code command or choose **Extensions → Install from VSIX…** for
-a local build. The VSIX in the ArcticC 1.0.1 release is extension 1.1.1 and
-requires a separate CLI installation.
+a local build. ArcticC 1.1.0 ships with extension 1.4.0.
 
 ~~~sh
 code --install-extension arcticc.arcticc-language
@@ -39,8 +38,8 @@ for variables, input, limitations and optional launch settings.
 
 The adapter runs in a separate process. The VSIX includes its sources
 in `debug/source.zip`. After extraction, build them with
-`dotnet build editors/vscode/adapter/ArcticC.csproj -c Release`. Development
-builds of the CLI also expose `arcticc dap` on standard input and output.
+`dotnet build editors/vscode/adapter/ArcticC.csproj -c Release`. ArcticC CLI
+1.1.0 also exposes `arcticc dap` on standard input and output.
 The published CLI 1.0.1 is still sufficient for Run File and the language server.
 
 ### CLI installation

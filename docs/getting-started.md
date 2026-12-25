@@ -24,8 +24,8 @@ izpiši(popoldne - jutro);
 
 ## Learn with a weather station
 
-[Start in English](http://127.0.0.1:8000/?lesson=signal&lang=en) or
-[začni v slovenščini](http://127.0.0.1:8000/?lesson=signal&lang=sl).
+[Start in English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or
+[začni v slovenščini](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
 Use **Run** to experiment with your own input. **Check** tests your
 program against the lesson's examples. If the result differs, compare the
 first failed case with the expected output. Open **Hint** for a clue.
@@ -41,7 +41,7 @@ and open a trusted folder. Save one example as `weather.arcticc`. With
 .NET 10 installed, set a breakpoint on the print statement with **F9**,
 start the debugger with **F5**, then inspect the two readings in Variables.
 
-The [released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.0.1)
+The [released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.1.0)
 can also check and run that file from the terminal.
 
 ~~~sh
@@ -51,13 +51,12 @@ arcticc run weather.arcticc
 
 ## Start a project
 
-The commands below use the development checkout and the .NET 10 SDK.
-Run them in the repository root. Choose a directory that does not exist yet.
+[Install ArcticC 1.1.0](https://github.com/zannx/ArcticC/releases/tag/v1.1.0) and choose a directory that does not exist yet.
 
 ~~~sh
-dotnet run --project ArcticC -- new game ice
-dotnet run --project ArcticC -- test ice/tests
-dotnet run --project ArcticC -- run ice/main.arcticc
+arcticc new game ice
+arcticc test ice/tests
+arcticc run ice/main.arcticc
 ~~~
 
 See [project templates](templates.md) for a graphical temperature converter
@@ -66,11 +65,11 @@ files directly.
 
 ## Add a library
 
-From the same checkout, install the bundled `series` library into a new
+Install the bundled `series` library into a new
 project without contacting a server.
 
 ~~~sh
-dotnet run --project ArcticC -- install series --bundled --project readings
+arcticc install series --bundled --project readings
 ~~~
 
 Save these two lines as `readings/main.arcticc`.
@@ -80,7 +79,7 @@ import "dep:series" as series;
 print(series.summarize([-1, 3, 7]).mean);
 ~~~
 
-Run `dotnet run --project ArcticC -- run readings/main.arcticc` to see
+Run `arcticc run readings/main.arcticc` to see
 `3`. Keep the manifest and lock file with your source. The
 [package guide](packages.md) explains how to restore a project or publish
 your own library.

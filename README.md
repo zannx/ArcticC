@@ -15,34 +15,29 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
-## Learn and build from this checkout
+## Learn and build
 
-Start with [your first program](docs/getting-started.md). Follow the
-[English and Slovenian course](docs/course.md) to turn sensor readings into a
-frost report. [Build the site locally](playground/README.md#run-locally) for
-searchable documentation, exercises with feedback and downloadable projects.
+Start with [your first program](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs.html). Build a weather station in
+[English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or [Slovenščina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
+Browse [projects to download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) or [run the site locally](playground/README.md#run-locally).
 
-The following commands require the development sources and the .NET 10 SDK.
-Run them from the repository root.
+With [ArcticC CLI 1.1.0](docs/release-1.1.md), try these commands in a new directory.
 
 ~~~sh
-dotnet run --project ArcticC -- new game ice
-dotnet run --project ArcticC -- test ice/tests
-dotnet run --project ArcticC -- run ice/main.arcticc
-dotnet run --project ArcticC -- install telemetry --bundled --project readings
+arcticc new game ice
+arcticc test ice/tests
+arcticc run ice/main.arcticc
+arcticc install telemetry --bundled --project readings
 ~~~
 
 Choose another [template](docs/templates.md), learn how to
-[install packages offline](docs/packages.md#install-from-the-development-cli)
+[install packages offline](docs/packages.md#install-a-library)
 or [start an independent project with automated tests](community/SHOWCASE.md).
-The released 1.0.1 CLI supports `pkg install`. The top-level `install`,
-`--bundled` and `new` commands are available in this checkout.
 
-## ArcticC 1.0.1
+## ArcticC 1.1.0
 
-[Download ArcticC 1.0.1](https://github.com/zannx/ArcticC/releases/tag/v1.0.1)
-for the CLI, Windows IDE and language server. You can now use `izpiši` for
-Slovenian output. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
+[Download ArcticC 1.1.0](https://github.com/zannx/ArcticC/releases/tag/v1.1.0)
+for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 uses the installed CLI for diagnostics and completion.
 
 The [1.x compatibility policy](docs/compatibility.md) describes the supported
@@ -60,7 +55,7 @@ can keep using dynamic values.
 | Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
-See the [release notes](docs/release-1.0.md) for platform limits and verification steps.
+See the [release notes](docs/release-1.1.md) for platform limits and verification steps.
 
 ## Features
 
@@ -797,7 +792,9 @@ During development, prefix each command with `dotnet run --project ArcticC --`:
 | `check [--strict] <source>` | Check syntax, imports and type annotations. Add `--strict` to check names, arguments and fields. |
 | `pkg <command>` | Manage versioned libraries. Use `pkg --help` for commands and registry options. |
 | `lsp` | Start the language server on standard input and output. |
-| `dap` | Start the source debugger on standard input and output (development build). |
+| `dap` | Start the source debugger on standard input and output. |
+| `new <template> <directory>` | Create a game, desktop or microcontroller project. |
+| `install [name[@version]]` | Install a library or restore dependencies. Use `--bundled` offline. |
 | `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable with optional debug symbols and a target architecture. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding operating-system project from the IDE's template. |

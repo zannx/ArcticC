@@ -22,8 +22,8 @@ var topics = new Dictionary<string, string>
 string Page(string name) => name == "getting-started" ? "docs.html" : $"docs-{name}.html";
 string Link(string url)
 {
-    const string local = "http://127.0.0.1:8000/";
-    if (url.StartsWith(local + "?lesson=", StringComparison.Ordinal)) return "./" + url[local.Length..];
+    const string playground = "https://arcticc-playground.clean-gecko-7746.chatgpt.site/";
+    if (url.StartsWith(playground + "?lesson=", StringComparison.Ordinal)) return "./" + url[playground.Length..];
     if (url == "../playground/site/course.js") return "course.js";
     const string starters = "../Examples/starters/";
     if (url.StartsWith(starters, StringComparison.Ordinal)) return "starters/" + url[starters.Length..] + ".txt";

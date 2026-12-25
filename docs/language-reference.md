@@ -1,6 +1,6 @@
 # ArcticC language reference
 
-This document describes the current development version of ArcticC. The
+This document describes ArcticC 1.1. The
 interpreter and hosted GCC target support the language below. The freestanding
 target has its own [boot profile](#freestanding-target).
 
@@ -949,9 +949,10 @@ the `arcticc` .NET tool.
 | `api <source>` | Print public function signatures and type fields declared in the source. |
 | `check [--strict] <source>` | Check syntax, imports and type annotations. Add `--strict` to check names, arguments and fields. |
 | `pkg <command>` | [Manage versioned libraries](packages.md) and lock files. |
-| `install [name[@version]]` | [Install a dependency or restore a project](packages.md#install-from-the-development-cli). Use `--bundled` for offline libraries. |
+| `install [name[@version]]` | [Install a dependency or restore a project](packages.md#install-a-library). Use `--bundled` for offline libraries. |
 | `new <template> <directory>` | [Create a starter project](templates.md). See the choices with `new --list`. |
 | `lsp` | Run the [language server](lsp.md) on standard input and output. |
+| `dap` | Run the source debugger over standard input and output. |
 | `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding project using the operating-system template. |
