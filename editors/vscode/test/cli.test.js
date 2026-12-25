@@ -21,12 +21,11 @@ async function fixture(t) {
         await fs.rm(root, { recursive: true });
     });
 
-    const state = new Map();
+    const state = path.join(root, 'current.json');
     const dotnet = path.join(root, 'Mock .NET', host);
     const calls = [];
     const install = (version = '1.0.1', options = {}) => installCli({
         root, dotnet,
-        state: { get: key => state.get(key), update: async (key, value) => state.set(key, value) },
         source: {
             async latestRelease() { calls.push('latest'); return { version }; },
             async downloadPackage(release) { calls.push('download'); return Buffer.from(release.version); }
@@ -54,12 +53,25 @@ test('installs a verified private CLI and reuses it without a same-day network r
     assert.equal(cli.version, '1.0.1');
     assert.equal(cli.command, dotnet);
     assert.deepEqual(cli.args, [path.join(cli.directory, 'ArcticC.dll')]);
-    assert.equal(state.size, 1);
+    assert.equal(JSON.parse(await fs.readFile(state, 'utf8')).folder, path.basename(cli.directory));
     const script = path.join(cli.directory, launcher);
     assert.match(await fs.readFile(script, 'utf8'), /ArcticC\.dll/);
     if (!windows) assert.ok((await fs.stat(script)).mode & 0o100);
     assert.deepEqual(await install('1.0.2'), cli);
     assert.deepEqual(calls, ['latest', 'download']);
+});
+
+test('a fresh extension host reuses the on-disk CLI and handles a broken record safely', async t => {
+    const { install, state, root, dotnet } = await fixture(t);
+    const cli = await install();
+    const resumed = await installCli({ root, dotnet, source: {
+        latestRelease: () => assert.fail('Unexpected network request after restart')
+    } });
+    assert.deepEqual(resumed, cli);
+    await fs.writeFile(state, '{');
+    const repaired = await install();
+    assert.notEqual(repaired.directory, cli.directory);
+    assert.equal(JSON.parse(await fs.readFile(state, 'utf8')).folder, path.basename(repaired.directory));
 });
 
 test('a new .NET patch can use the verified CLI offline with its new runtime path', async t => {
@@ -86,22 +98,23 @@ test('rejects a mismatched CLI version and cleans up interrupted installs', asyn
         await fs.writeFile(path.join(dir, 'partial'), 'bad');
         throw new Error('incomplete package');
     } }), /incomplete package/);
-    assert.equal(state.size, 0);
+    await assert.rejects(fs.access(state), { code: 'ENOENT' });
     assert.deepEqual(await fs.readdir(root), ['unrelated.txt']);
 });
 
 test('on an offline update or failed verification, keeps the previous working CLI', async t => {
     const { root, state, install } = await fixture(t);
     const current = await install();
-    const record = [...state.values()][0];
+    const record = JSON.parse(await fs.readFile(state, 'utf8'));
     record.checkedAt = 0;
+    await fs.writeFile(state, JSON.stringify(record));
     const source = { latestRelease: async () => { throw new Error('offline'); } };
     assert.deepEqual(await install('1.0.2', { source }), { ...current, updateError: 'offline' });
     const failed = await install('1.0.2', { force: true, execute: async () => 'ArcticC 1.0.0' });
     assert.match(failed.updateError, /version/);
     assert.equal(failed.directory, current.directory);
-    assert.deepEqual(await fs.readdir(root), [path.basename(current.directory)]);
-    assert.equal([...state.values()][0].version, current.version);
+    assert.deepEqual((await fs.readdir(root)).sort(), [path.basename(current.directory), 'current.json']);
+    assert.deepEqual(JSON.parse(await fs.readFile(state, 'utf8')), record);
 });
 
 test('forced checks can upgrade immediately but never downgrade or redownload the same release', async t => {

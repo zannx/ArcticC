@@ -32,7 +32,7 @@ async function activate(context) {
                     version: '10.0', requestingExtensionId: context.extension.id, mode: 'runtime'
                 }));
                 return installCli({
-                    root: context.globalStorageUri.fsPath, state: context.globalState, dotnet, force,
+                    root: context.globalStorageUri.fsPath, dotnet, force,
                     report: message => progress.report({ message })
                 });
             });

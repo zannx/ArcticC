@@ -11,7 +11,26 @@ const { unpackCli } = require('./unpack');
 const day = 24 * 60 * 60 * 1000;
 const windows = process.platform === 'win32';
 const launcher = windows ? 'arcticc.cmd' : 'arcticc';
-const stateKey = 'cli.installation';
+
+// Keep the active version beside its files across restarts and extension hosts.
+// Replace the pointer atomically only after the new installation has passed its checks.
+async function readRecord(root) {
+    try {
+        return JSON.parse(await fs.readFile(path.join(root, 'current.json'), 'utf8'));
+    } catch (error) {
+        if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+    }
+}
+
+async function saveRecord(root, record) {
+    const temp = path.join(root, randomUUID() + '.tmp');
+    await fs.writeFile(temp, JSON.stringify(record), { mode: 0o600, flag: 'wx' });
+    try {
+        await fs.rename(temp, path.join(root, 'current.json'));
+    } finally {
+        await fs.rm(temp, { force: true });
+    }
+}
 
 async function run(command, args) {
     await fs.access(command);
@@ -69,9 +88,9 @@ async function cached(root, record) {
     } catch { /* A missing or damaged private copy needs a fresh install. */ }
 }
 
-async function installCli({ root, state, dotnet, force = false, report = () => {},
+async function installCli({ root, dotnet, force = false, report = () => {},
     source = releases, unpack = unpackCli, execute = run }) {
-    const previous = state.get(stateKey);
+    const previous = await readRecord(root);
     const current = await cached(root, previous);
     // The .NET Install Tool may move dotnet to a new path after a runtime patch.
     // Keep using the verified CLI even when GitHub is unreachable.
@@ -82,7 +101,9 @@ async function installCli({ root, state, dotnet, force = false, report = () => {
         await fs.writeFile(temp, terminalScript(dotnet), { mode: 0o700, flag: 'wx' });
         await fs.rename(temp, path.join(current.directory, launcher));
         current.command = dotnet;
-        await state.update(stateKey, { ...previous, dotnet, fingerprint: await fingerprint(current.directory) });
+        previous.dotnet = dotnet;
+        previous.fingerprint = await fingerprint(current.directory);
+        await saveRecord(root, previous);
     }
     const age = Date.now() - previous?.checkedAt;
     if (current && !force && age >= 0 && age < day) return current;
@@ -90,7 +111,7 @@ async function installCli({ root, state, dotnet, force = false, report = () => {
     try {
         const release = await source.latestRelease();
         if (current && releases.compareVersions(current.version, release.version) >= 0) {
-            await state.update(stateKey, { ...state.get(stateKey), checkedAt: Date.now() });
+            await saveRecord(root, { ...previous, checkedAt: Date.now() });
             return current;
         }
         report('Downloading ArcticC ' + release.version);
@@ -109,7 +130,7 @@ async function installCli({ root, state, dotnet, force = false, report = () => {
             await fs.writeFile(path.join(directory, launcher), terminalScript(dotnet), { mode: 0o700, flag: 'wx' });
             record.fingerprint = await fingerprint(directory);
             record.checkedAt = Date.now();
-            await state.update(stateKey, record);
+            await saveRecord(root, record);
             return cli;
         } catch (error) {
             if ((await fs.lstat(directory)).isDirectory() &&
