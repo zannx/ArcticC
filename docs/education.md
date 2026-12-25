@@ -33,7 +33,7 @@ Za delo več parov z enakimi vhodnimi podatki je na voljo še
 ### Priprava učilnice
 
 1. Prenesite in razširite paket. Na računalnike pred izvedbo namestite
-   [ArcticC CLI 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0),
+   [ArcticC CLI 1.4.0](https://github.com/zannx/ArcticC/releases/tag/v1.4.0),
    .NET 10 in Python 3.10 ali novejši. Po pripravi lahko delate brez povezave.
 2. V mapi izbrane rešitve, denimo `solutions/ascent-sl`, zaženite
    `python check.py` oziroma `python3 check.py`. Pričakovani rezultat je
@@ -77,7 +77,7 @@ To bring pairs together for a common set of inputs, try the
 
 ### Prepare the lab
 
-1. Extract the kit. Install [ArcticC CLI 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0),
+1. Extract the kit. Install [ArcticC CLI 1.4.0](https://github.com/zannx/ArcticC/releases/tag/v1.4.0),
    .NET 10 and Python 3.10+ on each machine in advance. The lesson then runs offline.
 2. Run `python check.py` or `python3 check.py` from each selected solution
    folder, for example `solutions/ascent-en`. Expect `6/6`. The starter

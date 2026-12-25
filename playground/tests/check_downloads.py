@@ -44,7 +44,8 @@ def check_sources(site):
         "playground/runtime/ArcticC.Runtime.csproj", "playground/manual/Manual.csproj",
         "playground/manual/Program.cs", "playground/manual/page.html", "playground/tests/check_downloads.py",
         "playground/site/index.html", "playground/site/academy.js", "playground/site/projects.js",
-        "docs/education.md", "docs/challenges.md", "docs/sdk.md", "docs/github.md",
+        "docs/education.md", "docs/challenges.md", "docs/sdk.md", "docs/github.md", "docs/designer.md", "docs/community.md",
+        "playground/site/people.html", "playground/site/people.js", "playground/tests/people.mjs",
         "playground/site/publish.html", "playground/site/publish.js", "playground/site/publish-starter.js",
         "playground/site/publish.css", "playground/tests/publish.mjs", "playground/tests/catalog.mjs",
         "ArcticC/Tooling/GitHubCommand.cs", "ArcticC/Tooling/GitHubPublisher.cs", "ArcticC/Tooling/PlaygroundTransfer.cs",
@@ -56,7 +57,7 @@ def check_sources(site):
 
     community = read(site / "community.zip")
     for name in ("LICENSE", ".gitattributes", "build_registry.py", "registry.py", "challenges.py", "test_contest.py",
-                 "metrics.py", "ecosystem.json", "projects.json", "showcase.py", "contest/play.py",
+                 "metrics.py", "ecosystem.json", "people.py", "people.json", "projects.json", "showcase.py", "contest/play.py",
                  "contest/score.py", "starter/" + WORKFLOW):
         require("community/" + name in community, f"community.zip missing {name}")
     require(community == {k: v for k, v in source.items() if k.startswith("community/")},
@@ -83,7 +84,8 @@ def check_starters(site, source, workflow):
 
     sdk = read(site / "sdk.zip")
     require(sdk["LICENSE"] == source["LICENSES/MIT.txt"], "Wrong SDK license")
-    require({"Examples/sdk/verify.py", "Examples/sdk/desktop/layout.arcticui",
+    require({"Examples/sdk/orbit/index.html", "Examples/sdk/orbit/player.js", "Examples/sdk/api/main.arcticc",
+             "Examples/sdk/verify.py", "Examples/sdk/desktop/layout.arcticui",
              "Examples/sdk/desktop/arcticc.json", "README.md"} <= sdk.keys(), "Incomplete SDK")
     for module, app in (("board", "microcontroller"), ("game", "game"), ("ui", "desktop"), ("web", "web")):
         path = f"Lib/{module}.arcticc"

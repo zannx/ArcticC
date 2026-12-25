@@ -1,0 +1,27 @@
+° SPDX-License-Identifier: MIT °
+type Parcel {
+    zone: string;
+    grams: number;
+}
+° Bill each zone per started 5 kg in order of its first parcel. °
+func manifest(parcels: array, allowance: number = 5000): list {
+    local weight = dict();
+    local zones = list();
+    for (parcel : parcels) {
+        if (not has(weight, parcel.zone)) {
+            push(zones, parcel.zone);
+            weight[parcel.zone] = 0;
+        }
+        weight[parcel.zone] = weight[parcel.zone] + parcel.grams;
+    }
+    local charges = list();
+    for (zone : zones) {
+        local units: number = floor((weight[zone] + allowance - 1) / allowance);
+        push(charges, $"{zone} x {units}");
+    }
+    return charges;
+}
+local batch = [Parcel("A", 3200), Parcel("B", 900), Parcel("A", 2100)];
+for (line : manifest(parcels: batch)) {
+    print(line + "\n");
+}

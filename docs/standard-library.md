@@ -1,7 +1,8 @@
 # ArcticC standard library
 
 Import a module with an alias, for example `import "std:json" as json;`.
-The modules below run in the interpreter and in hosted executables.
+The modules below run in the interpreter and in hosted executables unless
+otherwise noted. The 1.4 routed HTTP server requires the local interpreter.
 
 | Module | Operations |
 | --- | --- |
@@ -22,6 +23,8 @@ The modules below run in the interpreter and in hosted executables.
 | `std:string`, `std:math` | See the [string](language-reference.md#bundled-string-library) and [math](language-reference.md#bundled-math-library) references. |
 | [`std:game`](sdk.md#games) | `grid(rows, wall = "#")`, `canEnter(world, x, y)`, `move(world, position, direction)`, `route(world, start, goal)`, `render(world, position, marker = "@")` |
 | [`std:ui`](sdk.md#graphical-applications) | `numbers(input, low, high, limit = 32)`, `sparkline(values, low, high)`, `progress(value, total, width = 10)` |
+| [`std:game` scenes](sdk.md#real-time-2d-games) | `scene`, `spawn`, `despawn`, `overlaps`, `clamp`, `contain`, `axis`, `advance`, `ticks`, `snapshot` |
+| [`std:web` routing](sdk.md#routed-applications-and-json-apis) | `route`, `serve`, `kind`, `data`, `html`, `script`, `plain`, `problem`. Use the interpreter for the loopback host. |
 | [`std:web`](sdk.md#local-http-servers) | `escapeHtml(value)`, `report(title, fields)`, `serveReport(port, title, fields, timeoutMs = 10000)`, `serveJson(port, value, timeoutMs = 10000)` |
 | [`std:board`](sdk.md#arduino-uno) | `elapsed(now, since)`, `button(debounceMs = 25)`, `sample(buttonState, now, pressed)`, `toggleSketch(pin, debounceMs = 25)` |
 

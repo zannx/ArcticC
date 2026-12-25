@@ -90,7 +90,7 @@ internal sealed record VisualDesignNode(int Id, VisualWidgetKind Kind, string Te
     internal string? OpenLayout { get; init; }
 }
 
-internal sealed class VisualDesignerLayout
+internal sealed partial class VisualDesignerLayout
 {
     private readonly string source;
     private readonly string path;
@@ -332,6 +332,12 @@ internal sealed class VisualDesignerLayout
 
     private string RemoveLayer(int start, int end)
     {
+        (start, end) = RemovalRange(start, end);
+        return Replace(start, end, string.Empty);
+    }
+
+    private (int Start, int End) RemovalRange(int start, int end)
+    {
         int lineEnd = end;
         while (lineEnd < source.Length && source[lineEnd] is ' ' or '\t')
             lineEnd++;
@@ -339,9 +345,9 @@ internal sealed class VisualDesignerLayout
         {
             if (source[lineEnd++] == '\r' && lineEnd < source.Length && source[lineEnd] == '\n')
                 lineEnd++;
-            return Replace(start - indent.Length, lineEnd, string.Empty);
+            return (start - indent.Length, lineEnd);
         }
-        return Replace(start, end, string.Empty);
+        return (start, end);
     }
 
     internal static bool CanInsertClock(VisualDesignNode container) =>

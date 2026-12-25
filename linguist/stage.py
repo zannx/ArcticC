@@ -13,6 +13,10 @@ LANGUAGES = Path("lib/linguist/languages.yml")
 TEST = Path("test/test_blob.rb")
 SAMPLES = Path("samples/ArcticC")
 EXPECTED = {
+    "alerts.arcticc": "Alarm at 1\nCleared at 4\n",
+    "deliveries.arcticc": "A x 2\nB x 1\n",
+    "pretok.arcticc": "Najdaljše preseganje: 15 min\n",
+    "rezervacije.arcticc": "8-9\n12-14\n15-16\n",
     "inventory.arcticc": "B12 x 2\nR07 x 3\n",
     "poraba.arcticc": "Poraba: 34 kWh\n",
 }
@@ -38,6 +42,8 @@ def local_files():
                         r'  extensions:\n  - "\.arcticc"\n  tm_scope: source\.arcticc\n  ace_mode: text\n', snippet):
         raise ValueError("Review the language entry. Leave language_id to script/update-ids.")
     samples = {}
+    if {path.name for path in (KIT / SAMPLES).glob("*.arcticc")} != set(EXPECTED):
+        raise ValueError("Check that every sample has an expected output.")
     for filename in EXPECTED:
         path = SAMPLES / filename
         source = (KIT / path).read_text(encoding="utf-8")
@@ -111,8 +117,8 @@ def apply(root, edits):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path, nargs="?", help="local github-linguist/linguist checkout")
-    parser.add_argument("--compiler", help="run both samples with an ArcticC 1.0 executable or ArcticC.dll")
-    parser.add_argument("--apply", action="store_true", help="write the four previewed files to a clean checkout")
+    parser.add_argument("--compiler", help="run every sample with an ArcticC executable or ArcticC.dll")
+    parser.add_argument("--apply", action="store_true", help="write the previewed files to a clean checkout")
     args = parser.parse_args()
     if args.apply and not args.checkout:
         parser.error("--apply requires a local Linguist checkout")

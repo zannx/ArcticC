@@ -15,7 +15,8 @@ var pipeline = new MarkdownPipelineBuilder().UsePipeTables()
 var topics = new Dictionary<string, string>
 {
     ["getting-started"] = "First steps", ["course"] = "Academy", ["education"] = "Classroom",
-    ["challenges"] = "Challenges", ["sdk"] = "SDK", ["registry"] = "Library registry",
+    ["challenges"] = "Challenges", ["sdk"] = "SDK", ["designer"] = "Desktop designer",
+    ["community"] = "Community", ["registry"] = "Library registry",
     ["ecosystem"] = "Project statistics", ["templates"] = "Project templates", ["github"] = "Publish to GitHub",
     ["packages"] = "Packages", ["language-reference"] = "Language", ["standard-library"] = "Standard library",
     ["types"] = "Types", ["concurrency"] = "Concurrency", ["lsp"] = "Editor tools",

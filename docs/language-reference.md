@@ -1,6 +1,7 @@
 # ArcticC language reference
 
-This document describes ArcticC 1.2. The
+This document describes ArcticC 1.4. See the [standard library](standard-library.md)
+for interpreter-only hosting features. The
 interpreter and hosted GCC target support the language below. The freestanding
 target has its own [boot profile](#freestanding-target).
 

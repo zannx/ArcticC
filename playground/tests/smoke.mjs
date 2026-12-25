@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { testPeople } from './people.mjs';
 import { testCatalog } from './catalog.mjs';
 import { testPublish } from './publish.mjs';
 import { testEcosystem, testResume } from './ecosystem.mjs';
@@ -146,7 +147,10 @@ try {
     }
     await page.waitForSelector('#example-projects a');
     assert.ok(await page.locator('#example-projects article').count() >= 2);
-    assert.match(await page.locator('#example-projects a').first().getAttribute('href'), /^https:\/\/github\.com\//);
+    for (const project of await page.locator('#example-projects article').all()) {
+        assert.match(await project.locator('a[href^="https://github.com/"]').first().getAttribute('href'), /^https:\/\/github\.com\//);
+        assert.match(await project.locator('.card-top a').getAttribute('href'), /^people\.html\?author=/);
+    }
     for (const path of ['docs.html', 'docs']) {
         await page.goto(url + path);
         assert.equal(await page.locator('a.try').count(), 2, path);
@@ -156,6 +160,7 @@ try {
     }
     await testPublish(page, url);
     await testCatalog(page, url);
+    await testPeople(page, url);
     await testEcosystem(page, url);
     await testCourse(page, url);
     await testResume(page, url);

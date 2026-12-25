@@ -1,0 +1,60 @@
+import "std:web" as web;
+import "std:string" as text;
+
+readings = dict();
+
+func Home(request) {
+    return web.html(web.report("Local weather stations", readings));
+}
+
+func Lookup(request) {
+    local station = request["params"]["station"];
+    if (not has(readings, station)) {
+        return web.problem("Station not found", 404);
+    }
+    local unit = request["query"]["unit"];
+    if (unit == null) { unit = "C"; }
+    if (unit != "C" and unit != "F") {
+        return web.problem("Choose unit C or F");
+    }
+    local value = readings[station];
+    if (unit == "F") { value = value * 1.8 + 32; }
+    local result = dict();
+    result["station"] = station;
+    result["temperature"] = value;
+    result["unit"] = unit;
+    return web.data(result);
+}
+
+func Record(request) {
+    local station = request["params"]["station"];
+    local payload = request["body"];
+    if (web.kind(payload) != "object" or web.kind(payload["temperatureC"]) != "number") {
+        return web.problem("Expected a numeric temperatureC field");
+    }
+    local value = payload["temperatureC"];
+    if (value < -100 or value > 100 or not text.regexIsMatch(station, "^.{1,48}$")) {
+        return web.problem("Use a short station name and a temperature in -100 to 100 C");
+    }
+    local status = 200;
+    if (not has(readings, station)) {
+        if (len(readings) >= 100) {
+            return web.problem("Station limit reached", 409);
+        }
+        status = 201;
+    }
+    readings[station] = value;
+    local result = dict();
+    result["station"] = station;
+    result["temperatureC"] = value;
+    return web.data(result, status);
+}
+
+options = args();
+port = 8082;
+if (len(options) > 0) { port = text.parseNumber(options[0]); }
+web.serve(port, [
+    web.route("GET", "/", "Home"),
+    web.route("GET", "/stations/:station", "Lookup"),
+    web.route("POST", "/stations/:station", "Record")
+]);

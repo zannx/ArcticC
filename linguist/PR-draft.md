@@ -22,7 +22,11 @@ uses the TextMate scope `source.arcticc` and Ace's plain text fallback.
 - [ ] Include representative samples and their provenance.
   - `inventory.arcticc` computes order quantities from reservations and stock.
   - `poraba.arcticc` computes consumption across a meter reset in Slovenian.
-  - These two original fixtures were written for this contribution under MIT.
+  - `alerts.arcticc` reports alarm transitions with hysteresis.
+  - `deliveries.arcticc` groups parcels by zone and computes billable units.
+  - `pretok.arcticc` tracks sustained high flow over a series of measurements.
+  - `rezervacije.arcticc` finds gaps in a booking schedule.
+  - These six original fixtures were written for this contribution under MIT.
     They can be included under Linguist's MIT license. Insert permanent links
     to the files and license at the exact source revision.
 - [x] [Public MIT grammar](https://github.com/zannx/ArcticC-Grammar) at
@@ -36,6 +40,10 @@ uses the TextMate scope `source.arcticc` and Ace's plain text fallback.
 
 ## Verification
 
-Record the current Linguist revision and the actual results of grammar
-registration, ID generation, blob detection tests and classifier checks.
-Identify checks that ran only locally or remain outstanding.
+The [local integration run](README.md#local-140-results) used Linguist
+`ebda35ed17a8c60935e25f0a9845507b1417e479`. The grammar import, MIT
+record, generated ID check, all six blob detections and all six content-only
+predictions passed. The upstream test suite passed all 2,140 tests.
+The default classifier reported 14 errors, within its threshold of 14.
+Before submission, update this section with the latest upstream revision,
+CI results and evidence of public use across independent repositories.

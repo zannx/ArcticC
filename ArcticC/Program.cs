@@ -1245,6 +1245,8 @@ namespace ArcticC
             output.WriteLine("                                   Print guest package transfer commands");
             output.WriteLine("  arcticc serve <project> [--pixels] [--host <IPv4 address>] [--port <port>]");
             output.WriteLine("  arcticc install [name[@version]]  Add a package or restore the project");
+            output.WriteLine("  arcticc pkg search --community   Browse reviewed packages from the public registry");
+            output.WriteLine("  arcticc pkg submit --help        Prepare a library for community review");
             output.WriteLine("  arcticc pkg --help               Publish, install and lock library packages");
             output.WriteLine("  arcticc lsp                      Start the language server on standard I/O");
             output.WriteLine("  arcticc dap                      Start the debug adapter on standard I/O");

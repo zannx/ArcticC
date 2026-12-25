@@ -54,6 +54,10 @@ refuses to overwrite a modified output directory.
   two languages. [The instructor pack](../docs/education.md) separates
   student files from solutions. The [contest kit](../docs/challenges.md)
   includes offline scoring for a 60-minute team session.
+- [Authors and collaboration](http://127.0.0.1:8000/people.html?lang=sl)
+  groups reviewed projects and libraries by owner. Search in either language,
+  filter tasks and open a GitHub issue draft. The [directory guide](../docs/community.md)
+  explains ownership checks. The build rejects orphaned profiles and tasks.
 - [Community](http://127.0.0.1:8000/community.html) displays the
   [reviewed library catalog](../docs/registry.md), portable [SDK](../docs/sdk.md)
   and [project snapshot](../docs/ecosystem.md). To update the snapshot, run

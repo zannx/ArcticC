@@ -7,6 +7,10 @@ GitHub username. The [directory](projects.json) distinguishes examples
 maintained by ArcticC from independently submitted work. Every source,
 guide and license link points at a reviewed commit.
 
+Select an owner's name to see their [profile](../docs/community.md),
+libraries and current collaboration tasks. The profile uses the GitHub
+account that owns the reviewed repository.
+
 - **Open demo** loads the bundled maze or button simulator into the Playground.
   Review the code, then choose **Run**. For the maze, put one movement per
   line in **Input**, or type `?` for a hint.
@@ -23,7 +27,7 @@ po en premik v vsako vrstico. Za namig vpiši `?`.
 
 ## Start a project
 
-1. Install the [ArcticC 1.3.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.3.0)
+1. Install the [ArcticC 1.4.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.4.0)
    and .NET 10. Run `arcticc --version` to check your setup.
 2. Extract `arcticc-starter.zip` from the playground build, or copy
    [starter/](starter/) from this checkout, including its hidden

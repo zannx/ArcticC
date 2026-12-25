@@ -1,0 +1,35 @@
+.people .hero h1 { max-width: 80% }
+.people .hero p { max-width: 58ch }
+.people .heading { border-top: 1px solid var(--line); padding-top: 20px }
+.people .switch, .people .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.people .switch { padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px }
+.people .switch button { padding: 8px 18px; border-radius: 8px; color: var(--muted) }
+.people .switch [aria-pressed=true] { color: var(--accent); background: #193744 }
+.people #area { appearance: auto; width: auto; height: auto; padding: 9px 14px; border: 1px solid #354969; border-radius: 8px; background: var(--panel); color: var(--text) }
+#status-line { font-size: 15px; color: var(--muted); margin-block: 12px 20px }
+.people .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 325px), 1fr)) }
+.people .task { border-top: 3px solid var(--tone); background: linear-gradient(145deg, #14273c, var(--panel) 62%) }
+.people .game { --tone: #c8b1ff }
+.people .ui { --tone: #8ed3ff }
+.people .web { --tone: #ffce90 }
+.people .task .card-top { color: var(--tone,var(--accent)); font-weight: 600 }
+.people .task a, .people .entry a { font-size: 14px }
+.people .task .actions { margin-top: 5px }
+.people .task .actions:last-child { padding-top: 15px; margin-top: 15px; border-top: 1px solid var(--line) }
+.people .profile-top { display: flex; align-items: center; gap: 15px; margin-bottom: 8px }
+.people .monogram { display: grid; place-items: center; width: 48px; height: 48px; flex-shrink: 0;
+    background: linear-gradient(125deg,#a4e0ff,#58dfc5); border-radius: 16px; color:#072034; font: bold 23px var(--mono) }
+.people .profile-top small, .people .entry small { font-size: 14px; color: var(--muted) }
+.people .profile { margin: 20px 0 34px }
+.people .profile .actions { margin-top: 0 }
+.people .profile + h2, .people .grid + h2 { margin-top: 32px }
+.people .profile .monogram { width: 64px; height: 64px; font-size: 32px; border-radius: 20px }
+.people .entry .actions { margin-top: 0 }
+.people .entry h3 { margin-top: 5px }
+@media (max-width: 700px) {
+  .people .hero h1, .people .filters, .people .switch, .people #area, .people #filter { width: 100%; max-width: none }
+  .people .switch button { flex: 1; justify-content: center }
+  .people .filters > * { min-width: 0 }
+  .people .profile { padding: 15px }
+  .people .profile .monogram { width: 44px; height: 44px; border-radius: 13px; font-size: 22px }
+}

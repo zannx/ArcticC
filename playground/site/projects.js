@@ -5,7 +5,7 @@ if (lang === 'sl') {
     for (const el of document.querySelectorAll('[data-sl]')) el.textContent = el.dataset.sl;
     $('nav').setAttribute('aria-label', 'Glavni meni');
     $('#categories').setAttribute('aria-label', 'Vrsta projekta');
-    for (const el of document.querySelectorAll('nav a[href="./"], #create, #challenges, #sdk')) el.search = '?lang=sl';
+    for (const el of document.querySelectorAll('nav a[href="./"], #create, #challenges, #sdk, #people')) el.search = '?lang=sl';
 }
 const search = $('#filter'), status = $('#directory-status'), reset = $('#reset-filter');
 search.placeholder = tr('Search by project or author…', 'Išči po projektu ali avtorju…');
@@ -41,7 +41,7 @@ function card(project) {
     const article = tag('article', null, project.category);
     const top = tag('div', null, 'card-top'), links = tag('div', null, 'actions');
     top.append(icon(project), tag('span', kinds[project.category]),
-        link('@' + project.repository.split('/')[3], project.repository));
+        link('@' + project.repository.split('/')[3], 'people.html?author=' + project.repository.split('/')[3] + '&lang=' + lang));
     article.append(top, tag('h3', tr(project.name, project.name_sl)),
         tag('p', tr(project.summary, project.summary_sl)));
     if (project.demo) {

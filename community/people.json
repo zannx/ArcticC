@@ -1,0 +1,33 @@
+[
+  {
+    "owner": "zannx",
+    "bio": "Maintains the ArcticC language, examples and development tools.",
+    "bio_sl": "Vzdržuje jezik ArcticC, primere programov in razvojna orodja.",
+    "tasks": [
+      {
+        "project": "star-maze",
+        "area": "game",
+        "title": "Design a maze with two shortest paths",
+        "title_sl": "Oblikuj labirint z dvema najkrajšima potema",
+        "detail": "Draw a small grid, give both move sequences and check their length against game.route. Include a test that walks each route.",
+        "detail_sl": "Nariši majhno mrežo, napiši obe zaporedji premikov in primerjaj dolžino z rezultatom game.route. Dodaj preizkus, ki prehodi obe poti."
+      },
+      {
+        "project": "battery",
+        "area": "ui",
+        "title": "Make the battery chart readable without colour",
+        "title_sl": "Izboljšaj berljivost grafa brez barv",
+        "detail": "Add a text summary for rising, falling and constant charge. Include three sets of readings and the expected summaries.",
+        "detail_sl": "Dodaj opis za naraščajočo, padajočo in nespremenjeno napolnjenost. Priloži tri nize meritev in pričakovane opise."
+      },
+      {
+        "project": "weather",
+        "area": "web",
+        "title": "Check the weather service responses",
+        "title_sl": "Preveri odzive vremenskega strežnika",
+        "detail": "Write a client test for GET, HEAD and a missing route on localhost. Compare response headers and verify that HEAD returns an empty body.",
+        "detail_sl": "Napiši preizkus za GET, HEAD in manjkajočo pot na lokalnem strežniku. Primerjaj glave odzivov in preveri, da je telo pri HEAD prazno."
+      }
+    ]
+  }
+]

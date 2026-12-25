@@ -1,0 +1,26 @@
+#jezik sl
+° SPDX-License-Identifier: MIT °
+uvozi "std:json" kot json;
+° Koliko celih intervalov je pretok ostal nad mejo? °
+func nizMeritev(vzorci: polje, meja: število): število {
+    lokalno najdlje = 0;
+    lokalno trajanje = 0;
+    za (pretok : vzorci) {
+        če (pretok > meja) {
+            trajanje = trajanje + 1;
+            če (trajanje > najdlje) {
+                najdlje = trajanje;
+            }
+        } sicer {
+            trajanje = 0;
+        }
+    }
+    vrni najdlje;
+}
+lokalno podatki = json.tryParse(text: "[15, 15, 10, 12, 14, 16, 5]");
+če (podatki.ok) {
+    lokalno minute = 5 * nizMeritev(podatki.value, meja: 10);
+    izpiši($"Najdaljše preseganje: {minute} min\n");
+} sicer {
+    izpiši($"Napaka: {podatki.error}\n");
+}

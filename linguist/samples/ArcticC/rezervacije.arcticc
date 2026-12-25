@@ -1,0 +1,30 @@
+#jezik sl
+° SPDX-License-Identifier: MIT °
+tip Termin {
+    začetek: število;
+    konec: število;
+}
+° Združi prekrivajoče se termine, urejene po začetku. °
+func prosto(urnik: polje, odprto: število, zaprto: število): seznam {
+    lokalno okna = list();
+    lokalno ura = odprto;
+    za (termin : urnik) {
+        če (termin.začetek >= zaprto) {
+            prekini;
+        }
+        če (termin.začetek > ura) {
+            push(okna, Termin(ura, termin.začetek));
+        }
+        če (termin.konec > ura) {
+            ura = termin.konec;
+        }
+    }
+    če (ura < zaprto) {
+        push(okna, Termin(ura, zaprto));
+    }
+    vrni okna;
+}
+lokalno sestanki = [Termin(9, 11), Termin(10, 12), Termin(14, 15)];
+za (okno : prosto(sestanki, odprto: 8, zaprto: 16)) {
+    izpiši($"{okno.začetek}-{okno.konec}\n");
+}
