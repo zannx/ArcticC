@@ -1,8 +1,9 @@
-# ArcticC 1.3.0 development preview
+# ArcticC 1.3.0
 
-This branch prepares the next CLI, Windows IDE and Playground. Use a local
-build to try the changes. The public 1.2.0 CLI can run the teaching projects
-and starter tests. The new GitHub commands require the 1.3 CLI.
+[Download ArcticC 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0)
+or try the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/).
+The CLI and Windows IDE are now at 1.3.0. The teaching projects and starter
+tests still run with CLI 1.2.0. The GitHub commands require the 1.3 CLI.
 
 ## Build and share
 
@@ -35,16 +36,48 @@ maintainer account. Results include missing-data flags. A maintainer
 reviews candidates before adding them to the directory. No metric implies
 automatic acceptance by GitHub Linguist.
 
-## Validation and rollout
+## GitHub setup
 
-1. Build the Release CLI and IDE with .NET 10. Run the managed suite, the
-   community and Linguist tests and the [site checks](../playground/README.md#check-and-deploy).
-2. Exercise an intentionally chosen new private repository with an authorized
-   GitHub login before relying on live uploads. Verify access settings and
-   the starter workflow. Local tests simulate GitHub writes.
-3. After review and merge, publish the CLI and the matching static site.
-   Test loopback access from the deployed site and confirm the file fallback.
-   Inspect the first GitHub Actions usage report on the default branch.
-4. Share the guides with interested educators and participants. Only list
-   real projects submitted for review. The release creates no demonstration
-   repositories and submits no Linguist proposal.
+For live uploads, install [GitHub CLI](https://cli.github.com/) and run
+`gh auth login --hostname github.com`. Confirm the account, visibility and
+files in your terminal. Use the file download option if your browser
+blocks local pairing. The CLI creates new repositories only.
+
+## Windows x64
+
+Verify the downloaded ZIP against `SHA256SUMS`. Extract
+`ArcticC-1.3.0-win-x64.zip` into a fresh folder and install the .NET 10
+Desktop Runtime for x64. Open `ArcticC.Ide.exe` or run these PowerShell
+commands from the folder containing the executables.
+
+~~~powershell
+.\ArcticC.exe --version
+.\ArcticC.exe run Examples/sdk/game/main.arcticc
+~~~
+
+## CLI installation and updates
+
+With the .NET 10 SDK, download `ArcticC.1.3.0.nupkg` into an empty folder.
+Verify its SHA-256 digest and run the following there.
+
+~~~sh
+dotnet tool install --global ArcticC --version 1.3.0 --source .
+arcticc --version
+~~~
+
+For an existing global tool, use
+`dotnet tool update --global ArcticC --version 1.3.0 --source .`.
+Expect `ArcticC 1.3.0`. The [VS Code extension](lsp.md) remains at 1.4.0.
+Its **ArcticC: Install or Update CLI** command manages a separate installation.
+
+## Verify the SDK
+
+From the source archive or Windows folder with Python 3.10+ and the global CLI installed, run
+
+~~~sh
+python -B Examples/sdk/verify.py --arcticc arcticc
+~~~
+
+This runs the module tests, maze, dashboard, HTTP and simulated board examples.
+The web example serves a single request on loopback. Check the [compatibility
+guide](compatibility.md) before targeting a native or freestanding platform.

@@ -15,7 +15,7 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
-## ArcticC 1.3.0 development preview
+## Publish a project with ArcticC 1.3.0
 
 Create your own repository from a game, desktop application or microcontroller
 project. Preview the files offline before connecting to GitHub.
@@ -28,7 +28,7 @@ arcticc github ice-run --starter game --template --dry-run
 The [publishing guide](docs/github.md) covers sharing one program from the
 editor, reviewing the destination and confirming in the terminal. Explore
 [the 1.3.0 changes](docs/release-1.3.md) or [run the new site locally](playground/README.md#run-locally).
-The downloads below are for the published 1.2.0 release.
+[Open the new project wizard](https://arcticc-playground.clean-gecko-7746.chatgpt.site/publish.html).
 
 ## Learn and build
 
@@ -36,7 +36,7 @@ Start with [your first program](https://arcticc-playground.clean-gecko-7746.chat
 [English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or [Slovenščina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
 Browse [projects to download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) or [run the site locally](playground/README.md#run-locally).
 
-With [ArcticC CLI 1.2.0](docs/release-1.2.md), try these commands in a new directory.
+With [ArcticC CLI 1.3.0](docs/release-1.3.md), try these commands in a new directory.
 
 ~~~sh
 arcticc new game ice
@@ -58,15 +58,16 @@ or [start an independent project with automated tests](community/SHOWCASE.md).
 | Use or submit libraries | [Package registry](docs/registry.md) with source, license and version checks |
 | Build an application | [Game, dashboard, local HTTP and microcontroller SDK](docs/sdk.md) |
 | Teach a class | [School and university kit](docs/education.md) with printable worksheets |
+| Host a team contest | [Offline contest kit and scoring](docs/challenges.md#team-contest) |
 | Verify public adoption | [Snapshot and counting method](docs/ecosystem.md) |
 
 Start in [Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html)
 or [browse libraries, SDK downloads and project statistics](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html).
-ArcticC 1.2 includes the four SDK modules. The portable SDK ZIP also works with CLI 1.1.0.
+ArcticC 1.3 includes the four SDK modules. The portable SDK ZIP also works with CLI 1.1.0.
 
-## ArcticC 1.2.0
+## ArcticC 1.3.0
 
-[Download ArcticC 1.2.0](https://github.com/zannx/ArcticC/releases/tag/v1.2.0)
+[Download ArcticC 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0)
 for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 uses the installed CLI for diagnostics and completion.
 
@@ -85,7 +86,7 @@ can keep using dynamic values.
 | Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
-See the [release notes](docs/release-1.2.md) for platform limits and verification steps.
+See the [release notes](docs/release-1.3.md) for platform limits and verification steps.
 
 ## Features
 

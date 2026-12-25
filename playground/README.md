@@ -1,11 +1,11 @@
 # ArcticC Playground
 
-Run ArcticC 1.2 examples in the [public playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with a WebAssembly build of the
+Run ArcticC 1.3 examples in the [public playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with a WebAssembly build of the
 interpreter. Try **Slovenščina** for Slovenian keywords or **Standard input**
 to supply a city in the Input tab. Change the example and press **Run**
 or **Ctrl / ⌘ + Enter**. Click a source diagnostic to select its location.
 
-The 1.3 development build includes a bilingual project catalogue and a
+ArcticC 1.3 includes a bilingual project catalogue and a
 [GitHub publishing guide](../docs/github.md). The editor hands a single
 program to a local ArcticC CLI 1.3 process when the author pairs it.
 The browser receives no GitHub credentials. A live upload requires GitHub
