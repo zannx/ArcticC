@@ -1,13 +1,29 @@
 # ArcticC for VS Code
 
-Open an `.arcticc` file to start the ArcticC language server. The extension
-supports diagnostics, local and module completion, hover, signature help,
-Go to Definition for functions and types, and Format Document.
+Open an `.arcticc` file for syntax highlighting. English keywords work in
+every file. Start a file with `#jezik sl` to enable Slovenian keywords too.
 
-Install the ArcticC CLI with `arcticc lsp` support separately. If the CLI is
-outside your PATH, set **ArcticC: Executable** to the full executable path
-in VS Code user settings, then reload the window. Open a trusted local
-workspace. The extension launches the server over standard input and output.
+~~~arcticc
+#jezik sl
+func seštej(a: število, b: število): število {
+    vrni a + b;
+}
+izpisi($"Vsota je {seštej(3, 4)}.");
+~~~
+
+## Code assistance
+
+Install the [ArcticC CLI](https://github.com/zannx/ArcticC/releases)
+with `arcticc lsp` support to get diagnostics, completion for locals and
+module exports, hover, signature help, Go to Definition and Format Document.
+The extension launches the server over standard input and output in
+trusted workspaces.
+
+If the CLI is outside PATH, set **ArcticC: Executable** to its full path
+in VS Code user settings. For syntax highlighting alone, turn off
+**ArcticC › Language Server: Enabled**. Reload the window after changing
+either setting. In Restricted Mode, highlighting remains available and
+the extension leaves the server off.
 
 Try typing `math.` after the import to explore the module.
 
@@ -17,8 +33,11 @@ print(math.clamp(12, 0, 10));
 ~~~
 
 See the [server and build instructions](https://github.com/zannx/ArcticC/blob/master/docs/lsp.md)
-for other editors and local development.
+for other editors and local development. Report issues in the
+[ArcticC issue tracker](https://github.com/zannx/ArcticC/issues).
+
+## Licenses
 
 Copyright (c) 2020 Žan Luka Artič and respective copyright holders.
-ArcticC is licensed under GPL-2.0-only. The installable extension includes
-the full GPL license and the notices for its dependencies.
+The extension uses GPL-2.0-only. The standalone TextMate grammar uses MIT.
+The VSIX includes both licenses and notices for all runtime dependencies.

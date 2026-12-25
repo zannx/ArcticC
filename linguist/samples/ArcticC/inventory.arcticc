@@ -1,0 +1,26 @@
+° SPDX-License-Identifier: MIT °
+type Item {
+    sku: string;
+    onHand: number;
+    target: number;
+}
+func reorder(items: array, reserved: dict): list {
+    local needed = list();
+    for (item : items) {
+        local available = item.onHand;
+        if (has(reserved, item.sku)) {
+            available = available - reserved[item.sku];
+        }
+        if (available < item.target) {
+            local units: number = item.target - available;
+            push(needed, $"{item.sku} x {units}");
+        }
+    }
+    return needed;
+}
+local inventory = [Item("B12", 8, 8), Item("R07", 2, 5), Item("P40", 7, 4)];
+local held = dict();
+held["B12"] = 2;
+for (line : reorder(reserved: held, items: inventory)) {
+    print(line + "\n");
+}

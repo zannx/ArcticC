@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = fileURLToPath(new URL('../dist/', import.meta.url));
+const mime = { '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml',
+    '.wasm':'application/wasm', '.html':'text/html', '.json':'application/json' };
+const requests = [];
+// Serve at a subpath, as on a GitHub project page.
+const server = createServer(async (req, res) => {
+    try {
+        requests.push(req.url);
+        const url = new URL(req.url, 'http://localhost');
+        assert.ok(url.pathname.startsWith('/ArcticC/'));
+        const path = resolve(root, decodeURIComponent(url.pathname.slice(9)) || 'index.html');
+        assert.ok(!relative(root, path).startsWith('..'));
+        const body = await readFile(path);
+        res.writeHead(200, {'Content-Type': mime[extname(path)] || 'application/octet-stream'});
+        res.end(body);
+    } catch { res.writeHead(404).end(); }
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const url = 'http://127.0.0.1:' + server.address().port + '/ArcticC/';
+let browser;
+try {
+    browser = await chromium.launch();
+    const page = await browser.newPage({viewport:{width:1440, height:900},
+        permissions:['clipboard-read', 'clipboard-write']});
+    page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.type() === 'error') console.error(message.text()); });
+    page.on('dialog', async dialog => dialog.accept());
+    const text = id => page.locator('#' + id).textContent();
+    const status = word => page.waitForFunction(
+        value => document.getElementById('status').textContent.includes(value), word);
+    async function run(code) {
+        if (code !== undefined) await page.fill('#source', code);
+        await page.click('#run');
+        await page.waitForFunction(() => !document.getElementById('run').classList.contains('running'));
+        return text('output');
+    }
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById('status').dataset.state);
+    assert.equal(await text('error'), '');
+    assert.match(await text('output'), /-28 °C  →  -18.4 °F/);
+    await page.waitForSelector('#paint .kw');
+    for (const [width, height] of [[1440,900], [390,844], [320,680], [800,800]]) {
+        await page.setViewportSize({width,height});
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (process.env.PLAYGROUND_SCREENSHOTS)
+            await page.screenshot({path:join(process.env.PLAYGROUND_SCREENSHOTS,'playground-' + width + '.png'), fullPage:true});
+    }
+    await page.setViewportSize({width:1280, height:840});
+    const outputs = ['Hello, ArcticC!', 'Welcome to Tromsø!', 'Najnižja temperatura je -17 °C.', 'Total: 13', '22 °C'];
+    for (const [i, expected] of outputs.entries()) {
+        await page.selectOption('#example', String(i + 1));
+        const result = await run();
+        assert.equal(await text('error'), '');
+        assert.equal(result.trim(), expected);
+    }
+    await page.click('#show-input');
+    await page.fill('#input', 'independent-input');
+    assert.equal(await run('print(readLine());'), 'independent-input');
+    await page.click('#share');
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(link, /#code=/);
+    assert.ok(!link.includes('independent-input'));
+    await page.goto('about:blank');
+    await page.goto(link);
+    await status('Ready');
+    assert.equal(await text('output'), '');
+    assert.equal(await page.inputValue('#source'), 'print(readLine());');
+    assert.ok(requests.every(path => !path.includes('readLine')));
+    await run('local a = 1;\nprint(;\n');
+    assert.match(await text('error'), /Line 2/);
+    await page.click('#error');
+    assert.ok(await page.evaluate(() => document.activeElement.id === 'source'));
+    for (const source of ['import "std:http" as http;', 'import "./hidden.arcticc" as localFile;',
+        '__stdlib("http." + "get", []);', '__fs_readText("private");', 'sleep(1);']) {
+        await run(source);
+        assert.match(await text('error'), /unavailable in the browser/, source);
+    }
+    const literal = '<b>safe</b>';
+    assert.equal(await run('print("' + literal + '");'), literal);
+    assert.equal(await page.locator('#output b, #paint b').count(), 0);
+    const long = await run('while (true) { print("0123456789"); }');
+    assert.equal(long.length, 65536);
+    assert.match(await text('error'), /65,536/);
+    await page.fill('#source', 'while (true) { }');
+    await page.click('#run');
+    await status('Running');
+    await page.click('#run');
+    await status('Stopped');
+    await page.click('#run');
+    await status('4 second limit');
+    assert.equal(await run('print(6 * 7);'), '42');
+    await page.click('#clear');
+    assert.equal(await text('output'), '');
+    await page.click('#libraries');
+    assert.ok((await text('series')).includes(url + 'registry/'));
+    await page.keyboard.press('Escape');
+    for (const path of ['source.zip', 'community.zip', 'registry/index.json',
+        'registry/series/1.0.0.json', 'registry/telemetry/1.0.0.json']) {
+        const response = await page.request.get(url + path);
+        assert.equal(response.status(), 200);
+        assert.ok((await response.body()).length > 100);
+    }
+    assert.deepEqual(errors, []);
+    console.log('Passed: 6 examples, four widths, input, sharing, limits, restart, diagnostics and downloads.');
+} finally {
+    await browser?.close();
+    server.close();
+}

@@ -7,15 +7,21 @@ errors to standard error. It checks source code without running the program.
 
 ## VS Code
 
-The [extension](../editors/vscode) needs a separate ArcticC command-line
-installation that includes `lsp`. Check that `arcticc --help` lists the command.
+The [VS Code extension](../editors/vscode) version 1.1.0 includes the
+[standalone TextMate grammar](../editors/grammar). It recognizes English
+and Slovenian syntax in `.arcticc` files. Highlighting works in Restricted
+Mode and without a compiler. To use highlighting alone, set
+`arcticc.languageServer.enabled` to `false` in user settings.
+
 With the local package available, run this from the repository root.
 
 ~~~sh
-code --install-extension artifacts/ArcticC-1.0.0/arcticc-language-1.0.0.vsix
+code --install-extension artifacts/ArcticC-1.1.0/arcticc-language-1.1.0.vsix
 ~~~
 
-You can also use **Extensions → Install from VSIX…**. Open a trusted workspace
+You can also use **Extensions → Install from VSIX…**. For code assistance,
+install the ArcticC CLI separately and check that `arcticc --help` lists
+`lsp`. The 1.1.0 extension works with the 1.0.0 CLI. Open a trusted workspace
 and an `.arcticc` file. For a CLI outside PATH, set **ArcticC: Executable**
 in user settings to the full executable path and reload the window. For
 example, after `dotnet build ArcticC/ArcticC.csproj -c Release`, select
@@ -57,17 +63,24 @@ to 8 KiB of headers and 16 MiB of JSON. A normal session ends with the
 
 ## Build and test the extension
 
-Use Node.js 20.20 or newer with npm. From the repository root, run
+Use Node.js 20.20 or newer with npm. Run the TextMate and Oniguruma tests
+before packaging. Start at the repository root.
 
 ~~~sh
-npm --prefix editors/vscode run package
+cd editors/grammar
+npm ci --ignore-scripts
+npm test
+cd ../vscode
+npm run package
+cd ../..
 ~~~
 
-The packaging script stages the client in a temporary directory, installs
-the locked runtime dependencies with `npm ci`, includes the project license
-and generates `THIRD-PARTY-NOTICES.txt` from every dependency's license.
+The packaging script stages the client in a temporary directory, copies
+the grammar and its MIT license directly from `editors/grammar`, installs
+the locked runtime dependencies with `npm ci`, includes the GPL project
+license and generates `THIRD-PARTY-NOTICES.txt` from every dependency's license.
 It uses `@vscode/vsce@3.6.2` to create
-`artifacts/ArcticC-1.0.0/arcticc-language-1.0.0.vsix`. The client JavaScript
+`artifacts/ArcticC-1.1.0/arcticc-language-1.1.0.vsix`. The client JavaScript
 and dependencies are included as source files. The script does not install
 or publish the extension.
 
@@ -81,10 +94,45 @@ For a VS Code extension development session, put the new CLI on PATH
 and run the following in PowerShell from the repository root.
 
 ~~~powershell
-npm --prefix editors/vscode ci --ignore-scripts
-$extension = (Resolve-Path editors/vscode).Path
+Push-Location editors/vscode
+npm ci --ignore-scripts
+npm run sync-grammar
+$extension = (Get-Location).Path
+Pop-Location
 code --extensionDevelopmentPath="$extension" --extensionTestsPath="$extension/test/integration.js"
 ~~~
 
-The editor test checks completion, Go to Definition, signature help and
-formatting on an unsaved Unicode document.
+The editor test checks that the installed grammar and license match the
+standalone files byte for byte. It checks completion, Go to Definition,
+signature help and formatting on an unsaved Unicode document. Rerun
+`npm run sync-grammar` in `editors/vscode` after changing the standalone
+grammar during extension development. Packaging always copies the source.
+
+## Marketplace release checklist
+
+1. In [Manage Publishers & Extensions](https://marketplace.visualstudio.com/manage),
+   check that your account can publish under the `arcticc` publisher ID.
+   The manifest declares `arcticc.arcticc-language`. If your actual publisher
+   differs, update `publisher` in `editors/vscode/package.json` and the
+   extension ID in the editor test before building. Check the listing for
+   the latest published extension version and use a new version.
+2. Review [Microsoft's publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
+   For a manual release, sign in to the management page. For command-line
+   publishing, use a Microsoft Entra identity authorized for that publisher.
+   Check its permissions from `editors/vscode` with the following command.
+   Keep credentials out of command arguments, configuration files and logs.
+
+   ~~~sh
+   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce verify-pat arcticc --azure-credential
+   ~~~
+
+3. Run the tests and packaging commands above. Install the exact VSIX
+   locally, check the changelog and licenses, and open an ArcticC file in
+   both keyword modes. Retain the matching source and license notices.
+4. Once authorized to publish, upload the tested VSIX in the publisher
+   portal. Alternatively, publish that same file from `editors/vscode`
+   with the verified identity. This command makes the release public.
+
+   ~~~sh
+   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath ../../artifacts/ArcticC-1.1.0/arcticc-language-1.1.0.vsix
+   ~~~

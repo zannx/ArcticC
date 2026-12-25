@@ -1,0 +1,100 @@
+°
+MIT License
+
+Copyright (c) 2026 ArcticC contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+°
+° Welford's online moments. Only count and total are meaningful before the first sample. °
+export type Summary {
+    count: number;
+    total: number;
+    minimum;
+    maximum;
+    mean;
+    m2: number;
+}
+export func empty(): Summary {
+    return Summary(0, 0, null, null, null, 0);
+}
+export func add(state: Summary, value: number): void {
+    state.count = state.count + 1;
+    state.total = state.total + value;
+    if (state.count == 1) {
+        state.mean = value;
+        state.minimum = value;
+        state.maximum = value;
+        return;
+    }
+    if (value < state.minimum) {
+        state.minimum = value;
+    }
+    if (value > state.maximum) {
+        state.maximum = value;
+    }
+    delta = value - state.mean;
+    state.mean = state.mean + delta / state.count;
+    state.m2 = state.m2 + delta * (value - state.mean);
+}
+export func summarize(values): Summary {
+    state = empty();
+    for (i = 0; i < len(values); i = i + 1) {
+        add(state, values[i]);
+    }
+    return state;
+}
+° Return a fresh summary so further observations cannot change either input. °
+export func merge(left: Summary, right: Summary): Summary {
+    if (left.count == 0) {
+        return Summary(right.count, right.total, right.minimum, right.maximum, right.mean, right.m2);
+    }
+    if (right.count == 0) {
+        return Summary(left.count, left.total, left.minimum, left.maximum, left.mean, left.m2);
+    }
+    count = left.count + right.count;
+    delta = right.mean - left.mean;
+    mean = left.mean + delta * right.count / count;
+    correction = delta * delta * left.count * right.count / count;
+    low = left.minimum;
+    high = left.maximum;
+    if (right.minimum < low) {
+        low = right.minimum;
+    }
+    if (right.maximum > high) {
+        high = right.maximum;
+    }
+    return Summary(count, left.total + right.total, low, high, mean, left.m2 + right.m2 + correction);
+}
+export func variance(state: Summary, sample: bool = true) {
+    divisor = state.count;
+    if (sample) {
+        divisor = divisor - 1;
+    }
+    if (divisor <= 0) {
+        return null;
+    }
+    return state.m2 / divisor;
+}
+export func deviation(state: Summary, sample: bool = true) {
+    value = variance(state, sample);
+    if (value == null) {
+        return null;
+    }
+    return sqrt(value);
+}

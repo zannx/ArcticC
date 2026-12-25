@@ -1,0 +1,7 @@
+case,baseline_ms,current_ms
+"parse, small",10,8
+render,45,51
+"parse, small",12,9
+render,55,59
+"parse, small",8,7
+startup,40,40

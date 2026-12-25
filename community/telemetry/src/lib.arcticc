@@ -1,0 +1,99 @@
+°
+MIT License
+
+Copyright (c) 2026 ArcticC contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+°
+import "dep:series" as series;
+import "std:test" as test;
+export type Channel {
+    trigger: number;
+    reset: number;
+    maxGap: number;
+    samples: series.Summary;
+    lastTime;
+    lastValue;
+    ignored: number;
+    gaps: number;
+    covered: number;
+    weighted: number;
+    high: bool;
+    alarms: number;
+    highSeconds: number;
+}
+export func open(trigger: number, reset: number, maxGap: number): Channel {
+    test.require(reset < trigger, "Reset must be below trigger.");
+    test.require(maxGap > 0, "Maximum gap must be positive.");
+    return Channel(trigger, reset, maxGap, series.empty(), null, null, 0, 0, 0, 0, false, 0, 0);
+}
+° Use the preceding sample for the elapsed interval. Do not extrapolate across outages. °
+export func observe(channel: Channel, second: number, value: number): string {
+    if (channel.lastTime != null) {
+        elapsed = second - channel.lastTime;
+        if (elapsed <= 0) {
+            channel.ignored = channel.ignored + 1;
+            return "ignored";
+        }
+        if (elapsed > channel.maxGap) {
+            channel.gaps = channel.gaps + 1;
+        } else {
+            channel.covered = channel.covered + elapsed;
+            channel.weighted = channel.weighted + elapsed * channel.lastValue;
+            if (channel.high) {
+                channel.highSeconds = channel.highSeconds + elapsed;
+            }
+        }
+    }
+    channel.lastTime = second;
+    channel.lastValue = value;
+    series.add(channel.samples, value);
+    if (!channel.high and value >= channel.trigger) {
+        channel.alarms = channel.alarms + 1;
+        channel.high = true;
+        return "alarm";
+    }
+    if (channel.high and value <= channel.reset) {
+        channel.high = false;
+        return "clear";
+    }
+    return "sample";
+}
+export func timeMean(channel: Channel) {
+    if (channel.covered == 0) {
+        return null;
+    }
+    return channel.weighted / channel.covered;
+}
+° Return a plain dictionary so a snapshot can be serialized independently. °
+export func report(channel: Channel): dict {
+    row = dict();
+    row["count"] = channel.samples.count;
+    row["mean"] = channel.samples.mean;
+    row["minimum"] = channel.samples.minimum;
+    row["maximum"] = channel.samples.maximum;
+    row["timeMean"] = timeMean(channel);
+    row["coveredSeconds"] = channel.covered;
+    row["ignored"] = channel.ignored;
+    row["gaps"] = channel.gaps;
+    row["alarms"] = channel.alarms;
+    row["highSeconds"] = channel.highSeconds;
+    row["high"] = channel.high;
+    return row;
+}

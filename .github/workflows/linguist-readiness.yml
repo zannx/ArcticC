@@ -1,0 +1,142 @@
+name: Linguist and playground checks
+
+on:
+  push:
+    paths:
+      - '.github/workflows/linguist-readiness.yml'
+      - '.gitattributes'
+      - 'global.json'
+      - 'LICENSE'
+      - 'LICENSING.md'
+      - 'LICENSES/**'
+      - 'ArcticC/**'
+      - 'Lib/**'
+      - 'Examples/**'
+      - 'linguist/**'
+      - 'community/**'
+      - 'editors/**'
+      - 'playground/**'
+      - 'README.md'
+      - 'docs/packages.md'
+      - 'docs/lsp.md'
+  pull_request:
+    paths:
+      - '.github/workflows/linguist-readiness.yml'
+      - '.gitattributes'
+      - 'global.json'
+      - 'LICENSE'
+      - 'LICENSING.md'
+      - 'LICENSES/**'
+      - 'ArcticC/**'
+      - 'Lib/**'
+      - 'Examples/**'
+      - 'linguist/**'
+      - 'community/**'
+      - 'editors/**'
+      - 'playground/**'
+      - 'README.md'
+      - 'docs/packages.md'
+      - 'docs/lsp.md'
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the tested playground and community registry to GitHub Pages from master
+        type: boolean
+        default: false
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  editor:
+    name: Test the standalone grammar and the VSIX
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Tokenize English and Slovenian ArcticC
+        working-directory: editors/grammar
+        run: |
+          npm ci --ignore-scripts
+          npm test
+      - name: Package the VS Code extension
+        working-directory: editors/vscode
+        run: npm run package
+      - name: Verify the licenses and test the packaged grammar
+        shell: bash
+        run: |
+          version=$(node -p "require('./editors/vscode/package.json').version")
+          vsix="artifacts/ArcticC-$version/arcticc-language-$version.vsix"
+          unzip -tq "$vsix"
+          unzip -p "$vsix" extension/LICENSE.txt | cmp LICENSE -
+          unzip -p "$vsix" extension/syntaxes/LICENSE.txt | cmp editors/grammar/LICENSE -
+          unzip -p "$vsix" extension/THIRD-PARTY-NOTICES.txt > "$RUNNER_TEMP/notices.txt"
+          grep -q '^vscode-languageclient ' "$RUNNER_TEMP/notices.txt"
+          export ARCTICC_GRAMMAR_PATH="$RUNNER_TEMP/arcticc.tmLanguage.json"
+          unzip -p "$vsix" extension/syntaxes/arcticc.tmLanguage.json > "$ARCTICC_GRAMMAR_PATH"
+          npm --prefix editors/grammar test
+
+  playground:
+    name: Validate Linguist, registry and browser playground
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Build the CLI and check the Linguist kit
+        run: |
+          dotnet build ArcticC/ArcticC.csproj -c Release
+          python3 -B -m unittest discover -s linguist -p 'test_*.py' -v
+          python3 -B linguist/stage.py --compiler ArcticC/bin/Release/net10.0/ArcticC.dll
+      - name: Build the playground and test community packages and consumers
+        run: python3 playground/build.py
+      - name: Test the generated site in Chromium
+        working-directory: playground/tests
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium --only-shell
+          npm test
+      - name: Stage the tested site for a manual deployment
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.deploy
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: playground/dist/
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [editor, playground]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

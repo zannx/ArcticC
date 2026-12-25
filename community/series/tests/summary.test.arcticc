@@ -1,0 +1,32 @@
+° SPDX-License-Identifier: MIT °
+import "../src/lib.arcticc" as series;
+import "std:test" as test;
+nothing = series.empty();
+test.equal(nothing.count, 0);
+test.equal(nothing.mean, null);
+test.equal(series.deviation(nothing, false), null);
+single = series.summarize([-2.5]);
+test.equal(series.variance(single), null);
+test.equal(series.variance(single, false), 0);
+copy = series.merge(nothing, single);
+series.add(copy, 2.5);
+test.equal(single.count, 1);
+test.equal(copy.mean, 0);
+test.equal(copy.minimum, -2.5);
+test.equal(copy.maximum, 2.5);
+test.equal(series.variance(copy), 12.5);
+left = series.summarize([2, 4, 4, 4]);
+right = series.summarize([5, 5, 7, 9]);
+both = series.merge(left, right);
+test.equal(both.count, 8);
+test.equal(both.total, 40);
+test.equal(both.mean, 5);
+test.equal(series.deviation(both, false), 2);
+test.equal(left.count, 4);
+test.equal(right.count, 4);
+unequal = series.merge(series.summarize([1, 2, 3]), series.summarize([10]));
+test.equal(unequal.mean, 4);
+test.equal(series.variance(unequal, false), 12.5);
+° Large offsets can lose all precision in a naive sum of squares. °
+offset = series.summarize([1000000000, 1000000001, 1000000002]);
+test.equal(series.variance(offset), 1);

@@ -1,0 +1,10 @@
+sensor,second,value
+west,0,18
+"east, mezzanine",0,20
+west,5,26
+west,10,24
+"east, mezzanine",10,22
+"east, mezzanine",10,80
+west,15,20
+west,45,27
+west,50,23

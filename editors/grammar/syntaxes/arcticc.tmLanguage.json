@@ -1,0 +1,438 @@
+{
+  "name": "ArcticC",
+  "scopeName": "source.arcticc",
+  "fileTypes": [
+    "arcticc"
+  ],
+  "patterns": [
+    { "include": "#comments" },
+    {
+      "begin": "(#jezik sl)[ \\t]*$",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.directive.arcticc" }
+      },
+      "end": "(?!)",
+      "patterns": [
+        { "include": "#slovenian" }
+      ]
+    },
+    {
+      "begin": "(?=\\S)",
+      "end": "(?!)",
+      "patterns": [
+        { "include": "#english" }
+      ]
+    }
+  ],
+  "repository": {
+    "english": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.interpolated.arcticc",
+          "begin": "\\$\"",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.string.begin.arcticc" }
+          },
+          "end": "\"|$",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.arcticc" }
+          },
+          "patterns": [
+            { "include": "#escapes" },
+            { "include": "#literal-braces" },
+            {
+              "name": "meta.interpolation.arcticc",
+              "begin": "\\{",
+              "beginCaptures": {
+                "0": { "name": "punctuation.section.interpolation.begin.arcticc" }
+              },
+              "end": "\\}",
+              "endCaptures": {
+                "0": { "name": "punctuation.section.interpolation.end.arcticc" }
+              },
+              "contentName": "meta.embedded.inline.arcticc",
+              "patterns": [
+                { "include": "#english" }
+              ]
+            },
+            {
+              "name": "invalid.illegal.unescaped-brace.arcticc",
+              "match": "\\}"
+            }
+          ]
+        },
+        { "include": "#common" }
+      ]
+    },
+    "slovenian": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.interpolated.arcticc",
+          "begin": "\\$\"",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.string.begin.arcticc" }
+          },
+          "end": "\"|$",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.arcticc" }
+          },
+          "patterns": [
+            { "include": "#escapes" },
+            { "include": "#literal-braces" },
+            {
+              "name": "meta.interpolation.arcticc",
+              "begin": "\\{",
+              "beginCaptures": {
+                "0": { "name": "punctuation.section.interpolation.begin.arcticc" }
+              },
+              "end": "\\}",
+              "endCaptures": {
+                "0": { "name": "punctuation.section.interpolation.end.arcticc" }
+              },
+              "contentName": "meta.embedded.inline.arcticc",
+              "patterns": [
+                { "include": "#slovenian" }
+              ]
+            },
+            {
+              "name": "invalid.illegal.unescaped-brace.arcticc",
+              "match": "\\}"
+            }
+          ]
+        },
+        {
+          "name": "storage.modifier.export.arcticc",
+          "match": "\\bexport(?=\\s+tip\\b)"
+        },
+        {
+          "name": "meta.function.arcticc",
+          "begin": "\\b(func)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)",
+          "beginCaptures": {
+            "1": { "name": "storage.type.function.arcticc" },
+            "2": { "name": "entity.name.function.arcticc" }
+          },
+          "end": "(\\))(?:\\s*(:)\\s*(?:([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s*(\\.)\\s*)?([\\p{L}_][\\p{L}\\p{Nd}_]*))?|(?=\\{)",
+          "endCaptures": {
+            "1": { "name": "punctuation.section.group.end.arcticc" },
+            "2": { "name": "punctuation.separator.type.arcticc" },
+            "3": { "name": "entity.name.namespace.arcticc" },
+            "4": { "name": "punctuation.accessor.arcticc" },
+            "5": { "name": "support.type.arcticc" }
+          },
+          "patterns": [
+            { "include": "#sl-values" },
+            { "include": "#parameters" }
+          ]
+        },
+        {
+          "name": "meta.type.arcticc",
+          "begin": "\\b(tip)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)",
+          "beginCaptures": {
+            "1": { "name": "storage.type.arcticc" },
+            "2": { "name": "entity.name.type.arcticc" }
+          },
+          "end": "(?=\\})",
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#annotation" },
+            { "include": "#field" },
+            { "include": "#punctuation" }
+          ]
+        },
+        {
+          "match": "\\b(naštevanje)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)",
+          "captures": {
+            "1": { "name": "storage.type.enum.arcticc" },
+            "2": { "name": "entity.name.type.arcticc" }
+          }
+        },
+        {
+          "match": "\\b(lokalno)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)(?:\\s*(:)\\s*(?:([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s*(\\.)\\s*)?([\\p{L}_][\\p{L}\\p{Nd}_]*))?",
+          "captures": {
+            "1": { "name": "storage.modifier.local.arcticc" },
+            "2": { "name": "variable.other.definition.arcticc" },
+            "3": { "name": "punctuation.separator.type.arcticc" },
+            "4": { "name": "entity.name.namespace.arcticc" },
+            "5": { "name": "punctuation.accessor.arcticc" },
+            "6": { "name": "support.type.arcticc" }
+          }
+        },
+        {
+          "name": "keyword.control.import.arcticc",
+          "match": "\\b(?:uvozi|kot)\\b"
+        },
+        {
+          "name": "keyword.control.arcticc",
+          "match": "\\b(?:če|sicer|dokler|za|izberi|primer|privzeto|prekini|nadaljuj|preidi|vrni)\\b"
+        },
+        { "include": "#sl-values" },
+        {
+          "name": "keyword.operator.logical.arcticc",
+          "match": "\\b(?:in|ali|ne)\\b"
+        },
+        { "include": "#common" }
+      ]
+    },
+    "common": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#literals" },
+        {
+          "name": "storage.modifier.export.arcticc",
+          "match": "\\bexport(?=\\s+(?:func|type)\\b)"
+        },
+        {
+          "name": "meta.function.arcticc",
+          "begin": "\\b(func)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)",
+          "beginCaptures": {
+            "1": { "name": "storage.type.function.arcticc" },
+            "2": { "name": "entity.name.function.arcticc" }
+          },
+          "end": "(\\))(?:\\s*(:)\\s*(?:([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s*(\\.)\\s*)?([\\p{L}_][\\p{L}\\p{Nd}_]*))?|(?=\\{)",
+          "endCaptures": {
+            "1": { "name": "punctuation.section.group.end.arcticc" },
+            "2": { "name": "punctuation.separator.type.arcticc" },
+            "3": { "name": "entity.name.namespace.arcticc" },
+            "4": { "name": "punctuation.accessor.arcticc" },
+            "5": { "name": "support.type.arcticc" }
+          },
+          "patterns": [
+            { "include": "#parameters" }
+          ]
+        },
+        {
+          "name": "meta.type.arcticc",
+          "begin": "\\b(type)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)",
+          "beginCaptures": {
+            "1": { "name": "storage.type.arcticc" },
+            "2": { "name": "entity.name.type.arcticc" }
+          },
+          "end": "(?=\\})",
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#annotation" },
+            { "include": "#field" },
+            { "include": "#punctuation" }
+          ]
+        },
+        {
+          "match": "\\b(enum)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)",
+          "captures": {
+            "1": { "name": "storage.type.enum.arcticc" },
+            "2": { "name": "entity.name.type.arcticc" }
+          }
+        },
+        {
+          "match": "\\b(local)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)(?:\\s*(:)\\s*(?:([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s*(\\.)\\s*)?([\\p{L}_][\\p{L}\\p{Nd}_]*))?",
+          "captures": {
+            "1": { "name": "storage.modifier.local.arcticc" },
+            "2": { "name": "variable.other.definition.arcticc" },
+            "3": { "name": "punctuation.separator.type.arcticc" },
+            "4": { "name": "entity.name.namespace.arcticc" },
+            "5": { "name": "punctuation.accessor.arcticc" },
+            "6": { "name": "support.type.arcticc" }
+          }
+        },
+        {
+          "name": "keyword.control.import.arcticc",
+          "match": "\\b(?:import|as)\\b"
+        },
+        {
+          "name": "keyword.control.arcticc",
+          "match": "\\b(?:if|else|while|for|switch|case|default|break|continue|fallthrough|return)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.arcticc",
+          "match": "\\b(?:and|or|not|xor)\\b"
+        },
+        {
+          "name": "support.function.builtin.arcticc",
+          "match": "(?<!\\.)\\b(?:print|izpisi|abs|floor|sin|cos|sqrt|sleep|pow|len|pop|keys|assert|push|has|remove|args|readLine|preberi|list|dict)(?=\\s*\\()"
+        },
+        {
+          "name": "entity.name.function.call.arcticc",
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}_]*(?=\\s*\\()"
+        },
+        {
+          "name": "variable.other.member.arcticc",
+          "match": "(?<=\\.)[\\p{L}_][\\p{L}\\p{Nd}_]*"
+        },
+        {
+          "name": "variable.other.readwrite.arcticc",
+          "match": "[\\p{L}_][\\p{L}\\p{Nd}_]*"
+        },
+        { "include": "#operators" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "comments": {
+      "name": "comment.block.arcticc",
+      "begin": "°",
+      "end": "°",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.comment.begin.arcticc" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.comment.end.arcticc" }
+      }
+    },
+    "annotation": {
+      "match": "(:)\\s*(?:([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s*(\\.)\\s*)?([\\p{L}_][\\p{L}\\p{Nd}_]*)",
+      "captures": {
+        "1": { "name": "punctuation.separator.type.arcticc" },
+        "2": { "name": "entity.name.namespace.arcticc" },
+        "3": { "name": "punctuation.accessor.arcticc" },
+        "4": { "name": "support.type.arcticc" }
+      }
+    },
+    "field": {
+      "name": "variable.other.member.arcticc",
+      "match": "[\\p{L}_][\\p{L}\\p{Nd}_]*"
+    },
+    "literals": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.arcticc",
+          "begin": "\"",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.string.begin.arcticc" }
+          },
+          "end": "\"|$",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.arcticc" }
+          },
+          "patterns": [
+            { "include": "#escapes" }
+          ]
+        },
+        {
+          "name": "string.quoted.single.arcticc",
+          "begin": "'",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.string.begin.arcticc" }
+          },
+          "end": "'|$",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.arcticc" }
+          },
+          "patterns": [
+            { "include": "#escapes" }
+          ]
+        },
+        {
+          "name": "constant.language.boolean.arcticc",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.null.arcticc",
+          "match": "\\b(?:null)\\b"
+        },
+        {
+          "name": "constant.numeric.arcticc",
+          "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b"
+        }
+      ]
+    },
+    "escapes": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.arcticc",
+          "match": "\\\\[nrt0e\\\\\"']"
+        },
+        {
+          "name": "invalid.illegal.escape.arcticc",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "literal-braces": {
+      "name": "constant.character.escape.brace.arcticc",
+      "match": "\\{\\{|\\}\\}"
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.comparison.arcticc",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.arcticc",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.assignment.arcticc",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.arithmetic.arcticc",
+          "match": "[+*/%\\-]"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.section.group.begin.arcticc",
+          "match": "\\("
+        },
+        {
+          "name": "punctuation.section.group.end.arcticc",
+          "match": "\\)"
+        },
+        {
+          "name": "punctuation.section.block.begin.arcticc",
+          "match": "\\{"
+        },
+        {
+          "name": "punctuation.section.block.end.arcticc",
+          "match": "\\}"
+        },
+        {
+          "name": "punctuation.section.brackets.begin.arcticc",
+          "match": "\\["
+        },
+        {
+          "name": "punctuation.section.brackets.end.arcticc",
+          "match": "\\]"
+        },
+        {
+          "name": "punctuation.terminator.statement.arcticc",
+          "match": ";"
+        },
+        {
+          "name": "punctuation.separator.arcticc",
+          "match": "[,:]"
+        },
+        {
+          "name": "punctuation.accessor.arcticc",
+          "match": "\\."
+        }
+      ]
+    },
+    "sl-values": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.arcticc",
+          "match": "\\b(?:res|neres)\\b"
+        },
+        {
+          "name": "constant.language.null.arcticc",
+          "match": "\\b(?:nič)\\b"
+        }
+      ]
+    },
+    "parameters": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#literals" },
+        { "include": "#annotation" },
+        {
+          "name": "variable.parameter.arcticc",
+          "match": "[\\p{L}_][\\p{L}\\p{Nd}_]*"
+        },
+        { "include": "#operators" },
+        { "include": "#punctuation" }
+      ]
+    }
+  }
+}
