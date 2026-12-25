@@ -138,7 +138,7 @@ internal sealed partial class LanguageServer
                             throw new ArgumentException("Reversed edit range.");
                         text = string.Concat(current.Text.AsSpan(0, start), text, current.Text.AsSpan(end));
                     }
-                    if (text.Length > MaxMessageBytes)
+                    if (text.Length > EditorMessage.MaxMessageBytes)
                         throw new ArgumentException("Document too large.");
                     current = new Document(uri, text, version);
                 }

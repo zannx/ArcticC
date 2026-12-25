@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Start **ArcticC: Debug File** or press **F5**. Set line breakpoints with **F9**, step over, into and out of functions, and pause or stop a running program.
+- Inspect local and outer variables, expand collections and switch between call frames. Enter input for `readLine()` in the Debug Console.
+- Include a matching interpreter and debug adapter for .NET 10 so debugging works with an existing CLI installation.
+
 ## 1.3.0
 
 - Click **▶ Run File** in the editor title to save and run an ArcticC program in the integrated terminal using the selected CLI.

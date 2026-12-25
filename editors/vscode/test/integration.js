@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { EventEmitter, once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -41,13 +42,21 @@ async function run() {
     const edits = await execute('vscode.executeFormatDocumentProvider', document.uri,
         { tabSize: 4, insertSpaces: true });
     assert.ok(edits.length > 0);
-    await testRunFile();
+    const parent = fs.realpathSync(os.tmpdir());
+    const directory = fs.mkdtempSync(path.join(parent, 'arcticc-run-'));
+    try {
+        await testRunFile(directory);
+        await testDebugFile(directory);
+    } finally {
+        assert.equal(path.dirname(fs.realpathSync(directory)), parent);
+        assert.match(path.basename(directory), /^arcticc-run-[a-zA-Z0-9]{6}$/);
+        assert.ok(fs.lstatSync(directory).isDirectory());
+        fs.rmSync(directory, { recursive: true, maxRetries: 5 });
+    }
     console.log("ArcticC editor integration passed");
 }
 
-async function testRunFile() {
-    const parent = fs.realpathSync(os.tmpdir());
-    const directory = fs.mkdtempSync(path.join(parent, 'arcticc-run-'));
+async function testRunFile(directory) {
     const file = path.join(directory, 'run & save.arcticc');
     const marker = path.join(directory, 'result.txt');
     const output = vscode.workspace.workspaceFolders?.length ? 'result.txt' : marker.split(path.sep).join('/');
@@ -78,10 +87,90 @@ async function testRunFile() {
     } finally {
         clearTimeout(timer);
         listener?.dispose();
-        assert.equal(path.dirname(fs.realpathSync(directory)), parent);
-        assert.match(path.basename(directory), /^arcticc-run-[a-zA-Z0-9]{6}$/);
-        assert.ok(fs.lstatSync(directory).isDirectory());
-        fs.rmSync(directory, { recursive: true, maxRetries: 5 });
+    }
+}
+
+async function testDebugFile(directory) {
+    const file = path.join(directory, 'začetek & test.arcticc');
+    fs.writeFileSync(file, '#jezik sl\nfunc zvišaj(x) {\n    y = x + 1;\n    vrni y;\n}\nn = 2;\n');
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    const editor = await vscode.window.showTextDocument(doc);
+    const call = new vscode.Position(6, 0);
+    assert.ok(await editor.edit(edit => edit.insert(call, 'n = zvišaj(n);\nizpiši(n);\n')));
+    assert.ok(doc.isDirty);
+
+    const point = new vscode.SourceBreakpoint(new vscode.Location(doc.uri, call));
+    const events = new EventEmitter();
+    const thread = { threadId: 1 };
+    let timer, session, exitCode, output = '', phase = 'launch';
+    const tracker = vscode.debug.registerDebugAdapterTrackerFactory('arcticc', {
+        createDebugAdapterTracker(candidate) {
+            if (candidate.configuration.program !== doc.uri.fsPath) return;
+            session = candidate;
+            return {
+                onDidSendMessage(message) {
+                    if (message.type !== 'event') return;
+                    const { event, body } = message;
+                    if (event === 'output' && body.category === 'stdout') output += body.output;
+                    if (event === 'exited') exitCode = body.exitCode;
+                    if (event === 'stopped') events.emit('stopped', body);
+                }
+            };
+        }
+    });
+    const listener = vscode.debug.onDidTerminateDebugSession(ended => {
+        if (ended.id !== session?.id) return;
+        session = undefined;
+        events.emit('done');
+    });
+
+    async function stop(command, line) {
+        phase = command;
+        // Subscribe first. A small program can stop before the command resolves.
+        const stopped = once(events, 'stopped');
+        if (command === 'launch') assert.ok(await vscode.commands.executeCommand('arcticc.debugFile', doc.uri));
+        else await session.customRequest(command, thread);
+        const [body] = await stopped;
+        assert.equal(body.reason, command === 'launch' ? 'breakpoint' : 'step');
+        assert.equal(body.threadId, thread.threadId);
+        const { stackFrames } = await session.customRequest('stackTrace', thread);
+        assert.equal(stackFrames[0].line, line);
+        return stackFrames[0].id;
+    }
+
+    async function debug() {
+        await stop('launch', 7);
+        assert.equal(doc.isDirty, false);
+        assert.equal(fs.readFileSync(file, 'utf8'), doc.getText());
+        const frameId = await stop('stepIn', 3);
+        const { scopes } = await session.customRequest('scopes', { frameId });
+        const { variablesReference } = scopes.find(scope => scope.name === 'Locals');
+        const { variables } = await session.customRequest('variables', { variablesReference });
+        assert.equal(variables.find(v => v.name === 'x').value, '2');
+        await stop('next', 4);
+        const caller = await stop('stepOut', 8);
+        const watch = await session.customRequest('evaluate', { frameId: caller, expression: 'n', context: 'watch' });
+        assert.equal(watch.result, '3');
+        phase = 'continue';
+        const finished = once(events, 'done');
+        await session.customRequest('continue', thread);
+        await finished;
+        assert.equal(exitCode, 0);
+        assert.equal(output, '3');
+    }
+
+    try {
+        vscode.debug.addBreakpoints([point]);
+        const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('ArcticC debugger timed out during ' + phase)), 30000);
+        });
+        await Promise.race([debug(), timeout]);
+    } finally {
+        clearTimeout(timer);
+        tracker.dispose();
+        listener.dispose();
+        vscode.debug.removeBreakpoints([point]);
+        if (session) await vscode.debug.stopDebugging(session);
     }
 }
 

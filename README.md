@@ -33,6 +33,7 @@ can keep using dynamic values.
 | Publish, install and lock source libraries | [Package manager](docs/packages.md) |
 | Compile Linux applications for ARM64 and RISC-V 64 | [Cross compilation and QEMU](docs/linux-targets.md) |
 | Use live diagnostics, completion and navigation in an editor | [Language server and VS Code client](docs/lsp.md) |
+| Set breakpoints and step through ArcticC functions | [Debugging in VS Code](editors/vscode/README.md#debug-a-program) |
 | Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
@@ -771,6 +772,7 @@ During development, prefix each command with `dotnet run --project ArcticC --`:
 | `check [--strict] <source>` | Check syntax, imports and type annotations. Add `--strict` to check names, arguments and fields. |
 | `pkg <command>` | Manage versioned libraries. Use `pkg --help` for commands and registry options. |
 | `lsp` | Start the language server on standard input and output. |
+| `dap` | Start the source debugger on standard input and output (development build). |
 | `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable with optional debug symbols and a target architecture. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding operating-system project from the IDE's template. |

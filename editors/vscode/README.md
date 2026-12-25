@@ -36,6 +36,52 @@ arcticc --version
 arcticc run hello.arcticc
 ~~~
 
+## Debug a program
+
+Open `hello.arcticc` in a trusted window. Click the gutter beside the
+`izpiši` call or press **F9** on that line. Press **F5** or click
+**ArcticC: Debug File** beside Run File. The debugger saves the file and
+stops **before** the call. Press **F11** to enter `seštej`. Expand
+**Variables → Locals** to see `a = 3` and `b = 4`.
+
+| Key | Action |
+| --- | --- |
+| F9 | Add or remove a line breakpoint, including in an imported source file |
+| F5 | Start debugging or continue to the next breakpoint |
+| F10 | Step over a call |
+| F11 | Step into a function |
+| Shift+F11 | Step out to the caller |
+| Shift+F5 | Stop debugging |
+
+With no executable breakpoints, the debugger pauses on the first statement.
+Select a frame in **Call Stack** to inspect its variables. Hover over a name
+or add it to **Watch**. Expand objects and collections in **Variables**.
+The **Debug Console** shows program output and errors. When `readLine()`
+requests input, type a line there and press Enter.
+
+Debugging works without `launch.json`. To pass arguments, add an entry like
+this to the `configurations` array in `.vscode/launch.json`.
+
+~~~json
+{
+  "type": "arcticc",
+  "request": "launch",
+  "name": "Debug ArcticC",
+  "program": "${file}",
+  "cwd": "${fileDirname}",
+  "args": ["one", "two"],
+  "stopOnEntry": true
+}
+~~~
+
+The working directory defaults to the program's directory. Set `stopOnEntry`
+to `false` to run until a breakpoint or exit. Debug File uses the bundled
+ArcticC interpreter on .NET 10, independent of the CLI selected for Run File.
+It steps through the main interpreter thread and local imports. Worker threads
+and embedded `std:` functions run without stopping. Breakpoints are unconditional.
+Watches accept variable names. Previews show up to 256 children and 1,024
+characters of a string.
+
 ## CLI installation and updates
 
 The extension checks [ArcticC releases on GitHub](https://github.com/zannx/ArcticC/releases)
@@ -84,3 +130,4 @@ for other editors and local development. Report issues in the
 Copyright (c) 2020 Žan Luka Artič and respective copyright holders.
 The extension uses GPL-2.0-only. The standalone TextMate grammar uses MIT.
 The VSIX includes both licenses and notices for all runtime dependencies.
+The bundled debug adapter's source and build project are in `debug/source.zip`.

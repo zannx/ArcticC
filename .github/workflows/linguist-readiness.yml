@@ -69,6 +69,9 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm test
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
       - name: Test CLI installation and package the VS Code extension
         working-directory: editors/vscode
         run: |
@@ -81,9 +84,13 @@ jobs:
           version=$(node -p "require('./editors/vscode/package.json').version")
           vsix="artifacts/ArcticC-$version/arcticc-language-$version.vsix"
           unzip -tq "$vsix"
-          for file in cli.js record-lock.js releases.js unpack.js extension.js run.js; do
+          for file in cli.js record-lock.js releases.js unpack.js extension.js run.js debug.js; do
             unzip -p "$vsix" "extension/$file" | cmp "editors/vscode/$file" -
           done
+          unzip -q "$vsix" 'extension/debug/*' -d "$RUNNER_TEMP"
+          adapter="$RUNNER_TEMP/extension/debug"
+          unzip -p "$adapter/source.zip" ArcticC/Tooling/DebugAdapter.cs | cmp ArcticC/Tooling/DebugAdapter.cs -
+          dotnet "$adapter/ArcticC.dll" dap </dev/null
           unzip -p "$vsix" extension/LICENSE.txt | cmp LICENSE -
           unzip -p "$vsix" extension/syntaxes/LICENSE.txt | cmp editors/grammar/LICENSE -
           unzip -p "$vsix" extension/THIRD-PARTY-NOTICES.txt > "$RUNNER_TEMP/notices.txt"
