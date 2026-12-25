@@ -1,0 +1,23 @@
+import "std:string" as text;
+func rounded(value) {
+    return floor(value * 100 + 0.5) / 100;
+}
+export func convert(input, fromCelsius) {
+    local value = text.parseNumber(text.trim(input));
+    if (value == null) {
+        return "Enter a number like 21.5.";
+    }
+    if (value > 10000) {
+        return "Enter a temperature of 10000 or less.";
+    }
+    if (fromCelsius) {
+        if (value < -273.15) {
+            return "Below absolute zero.";
+        }
+        return $"{rounded(value * 9 / 5 + 32)} °F";
+    }
+    if (value < -459.67) {
+        return "Below absolute zero.";
+    }
+    return $"{rounded((value - 32) * 5 / 9)} °C";
+}

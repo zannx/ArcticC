@@ -5,6 +5,13 @@ or a [VS Code build](docs/lsp.md). English and Slovenian examples are welcome.
 
 ## Your first project
 
+Try the [table planner starter](community/starter/README.md) with the
+[released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.0.1). Its
+small test suite and GitHub Actions workflow can move with you to another
+repository. See [the project directory guide](community/SHOWCASE.md) for
+setup, first tasks and review criteria. If you have never used ArcticC,
+start with [the exercises](docs/course.md).
+
 1. Choose a problem you can check with a small input. For example, compare
    the run times of your own program or measure a sensor's time above a limit.
    The [community projects](community/README.md) include CSV inputs, reference
@@ -16,8 +23,9 @@ or a [VS Code build](docs/lsp.md). English and Slovenian examples are welcome.
 3. For an independent project, choose a license, keep real sources in
    `.arcticc` files, commit the package lock and explain how to restore it.
    You can use the `arcticc` GitHub topic to help readers find the project.
-   Share the public repository and what you built using the **Project showcase**
-   issue form if you would like feedback.
+   Share the public repository and what you built using the
+   [Project showcase form](https://github.com/zannx/ArcticC/issues/new?template=project-showcase.yml)
+   if you would like feedback.
 
 ### Prvi projekt
 
@@ -25,7 +33,9 @@ V [spletnem urejevalniku](playground/README.md) izberi **Slovenščina**.
 V seznam dodaj novo meritev in preveri rezultat. Za naslednji korak uporabi
 [primer obdelave meritev](community/README.md) s svojimi podatki. Če želiš
 projekt predstaviti, v obrazec **Project showcase** dodaj povezavo, kratek
-opis in navodila za zagon. Primerom odstrani osebne podatke in gesla.
+opis in navodila za zagon. Če želiš vpis v javni imenik, označi še polje
+**Directory / Imenik** in dodaj povezavi do kode in licence. Iz primerov
+odstrani osebne podatke in gesla.
 
 ## Improve the tools
 
@@ -33,6 +43,7 @@ opis in navodila za zagon. Primerom odstrani osebne podatke in gesla.
 | --- | --- |
 | Missing token or wrong highlight | Add a minimal example in [the grammar tests](editors/grammar/README.md), run them and repackage the [extension](docs/lsp.md). |
 | Library or example | Include a reproducible input, assertions and expected output. Run `python community/build_registry.py --native` with GCC. Use a new version for published package changes. |
+| Project directory or starter | Follow [the review checklist](community/SHOWCASE.md#review-a-submission) and run the [local checks](community/SHOWCASE.md#local-checks). |
 | Interpreter or browser | Run `dotnet test ArcticC.sln -c Release` and the [browser suite](playground/README.md). |
 | Language detection | Follow the [Linguist kit](linguist/README.md) in a separate upstream checkout. |
 

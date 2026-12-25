@@ -16,6 +16,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "community"))
+from showcase import build_starter, load_projects, starter_files
+
 REGISTRY = ROOT / "artifacts/community-registry"
 PACK = "microsoft.netcore.app.runtime.mono.browser-wasm"
 IGNORED = {"bin", "obj", "dist", "artifacts", "node_modules", "__pycache__", "test-results", "playwright-report"}
@@ -69,9 +72,12 @@ def select(directory, suffixes, names=()):
 def sources(site):
     # The registry builder needs the CLI's embedded native and system resources.
     paths = [ROOT / name for name in ("global.json", "LICENSE", "LICENSING.md", "LICENSES/MIT.txt",
-             "README.md", "docs/packages.md", "ArcticC/ArcticC.csproj", "ArcticC/Compiler/FreestandingFont.OFL.txt",
+             "README.md", "ArcticC/ArcticC.csproj", "ArcticC/Compiler/FreestandingFont.OFL.txt",
              "playground/ArcticC.Playground.csproj", "playground/Playground.cs", "playground/build.py",
-             "playground/runtime/ArcticC.Runtime.csproj")]
+             "playground/runtime/ArcticC.Runtime.csproj", "playground/manual/Manual.csproj",
+             "playground/manual/Program.cs", "playground/manual/page.html")]
+    paths.extend(select(ROOT / "docs", {".md"}))
+    paths.extend(select(ROOT / "Examples/starters", {".arcticui", ".arcticc"}, {"arcticc.json", "README.md"}))
     paths.extend(select(ROOT / "ArcticC", {".cs", ".s", ".c"}))
     paths.extend(select(ROOT / "Lib", {".arcticc"}, {"LICENSE"}))
     paths.extend(select(ROOT / "Examples/freestanding-os", {".png", ".svg", ".arcticui", ".arcticc"},
@@ -104,7 +110,7 @@ def fingerprint(directory):
 
 def check_output(output):
     inputs = (REGISTRY, ROOT / "ArcticC", ROOT / "Lib", ROOT / "Examples", ROOT / "community",
-              HERE / "site", HERE / "runtime", HERE / "tests")
+              ROOT / "docs", HERE / "site", HERE / "runtime", HERE / "tests", HERE / "manual")
     if output.is_symlink() or any(output == folder or folder in output.parents for folder in inputs):
         raise ValueError(f"Invalid output directory: {output}")
     if output.exists() and any(regular(output).iterdir()):
@@ -148,6 +154,24 @@ def build(stage):
     if not (result / "index.html").is_file():
         raise FileNotFoundError("Missing playground/site/index.html")
 
+    subprocess.run(["dotnet", "build", "playground/manual/Manual.csproj", "-c", "Release",
+                    "--artifacts-path", intermediate], cwd=ROOT, check=True)
+    subprocess.run(["dotnet", intermediate / "bin/Manual/release/Manual.dll", result], cwd=ROOT, check=True)
+    (result / "projects.json").write_text(json.dumps(load_projects(), ensure_ascii=False), encoding="utf-8")
+    build_starter(result / "arcticc-starter.zip")
+    for template in ("game", "desktop", "microcontroller"):
+        directory = ROOT / "Examples/starters" / template
+        assets = ["README.md", "arcticc.json", "main.arcticc", "logic.arcticc", "tests/logic.test.arcticc"]
+        if template == "desktop":
+            assets.append("layout.arcticui")
+        entries = {f"{template}/{name}": directory / name for name in assets}
+        entries[f"{template}/LICENSE"] = ROOT / "LICENSES/MIT.txt"
+        for name, path in entries.items():
+            plain = result / "starters" / (name + ".txt")
+            plain.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(regular(path), plain)
+        archive(result / f"{template}.zip", entries)
+
     for path in files(REGISTRY):
         target = result / "registry" / path.relative_to(REGISTRY)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -156,6 +180,9 @@ def build(stage):
         ROOT / "community", {".arcticc"}, {"arcticc.json", "arcticc.lock.json", "build_registry.py",
                                           "timings.csv", "readings.csv", "README.md", "LICENSE"})}
     community["community/.gitattributes"] = ROOT / "community/.gitattributes"
+    for name in ("SHOWCASE.md", "showcase.py", "test_showcase.py", "projects.json"):
+        community["community/" + name] = ROOT / "community" / name
+    community.update({p.relative_to(ROOT).as_posix(): p for p in starter_files()})
     archive(result / "community.zip", community)
     archive(result / "source.zip", sources(site) | community | notices, fingerprint(result))
     return result

@@ -1,0 +1,7 @@
+import "logic.arcticc" as temperature;
+func FromCelsius(input) {
+    return temperature.convert(input, true);
+}
+func FromFahrenheit(input) {
+    return temperature.convert(input, false);
+}

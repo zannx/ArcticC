@@ -9,6 +9,15 @@ try {
                 postMessage({type: 'tokens', revision: data.revision, spans: api.Highlight(data.source)});
             } else if (data.type === 'run') {
                 postMessage({type: 'result', ...JSON.parse(api.Run(data.source, data.input))});
+            } else if (data.type === 'check') {
+                for (const [index, test] of data.cases.entries()) {
+                    const result = JSON.parse(api.Run(data.source, test.input));
+                    const passed = !result.Error && result.Output === test.output;
+                    if (!passed || index === data.cases.length - 1) {
+                        postMessage({type: 'result', ...result, check: {index, passed}});
+                        break;
+                    }
+                }
             }
         } catch (error) {
             console.error(error);

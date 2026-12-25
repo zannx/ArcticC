@@ -1,0 +1,28 @@
+[
+  {
+    "id": "benchmark-report",
+    "name": "Benchmark report",
+    "kind": "example",
+    "summary": "Compare paired timings from a CSV file. See the average speed change and how much the timings vary.",
+    "summary_sl": "Primerjaj pare meritev iz datoteke CSV. Preveri povprečno spremembo časa izvajanja in razpršenost meritev.",
+    "repository": "https://github.com/zannx/ArcticC",
+    "revision": "e91e5842d612a8cdb874fbd947da3a85b2630e28",
+    "source": "community/benchmark-report/main.arcticc",
+    "guide": "community/README.md#compare-repeated-timings",
+    "license": "MIT",
+    "license_url": "community/LICENSE"
+  },
+  {
+    "id": "sensor-report",
+    "name": "Sensor report",
+    "kind": "example",
+    "summary": "Inspect readings from several sensors. Count alarms and separate missing data from time spent above the limit.",
+    "summary_sl": "Preglej meritve več senzorjev. Preštej alarme in loči izpade meritev od časa nad mejno vrednostjo.",
+    "repository": "https://github.com/zannx/ArcticC",
+    "revision": "e91e5842d612a8cdb874fbd947da3a85b2630e28",
+    "source": "community/sensor-report/main.arcticc",
+    "guide": "community/README.md#inspect-sensor-logs",
+    "license": "MIT",
+    "license_url": "community/LICENSE"
+  }
+]

@@ -1,0 +1,8 @@
+import "../logic.arcticc" as temperature;
+import "std:test" as test;
+test.equal(temperature.convert(" 21.5 ", true), "70.7 °F");
+test.equal(temperature.convert("32", false), "0 °C");
+test.equal(temperature.convert("75", false), "23.89 °C");
+test.equal(temperature.convert("-273.15", true), "-459.67 °F");
+test.equal(temperature.convert("-460", false), "Below absolute zero.");
+test.equal(temperature.convert("cold", true), "Enter a number like 21.5.");

@@ -949,6 +949,8 @@ the `arcticc` .NET tool.
 | `api <source>` | Print public function signatures and type fields declared in the source. |
 | `check [--strict] <source>` | Check syntax, imports and type annotations. Add `--strict` to check names, arguments and fields. |
 | `pkg <command>` | [Manage versioned libraries](packages.md) and lock files. |
+| `install [name[@version]]` | [Install a dependency or restore a project](packages.md#install-from-the-development-cli). Use `--bundled` for offline libraries. |
+| `new <template> <directory>` | [Create a starter project](templates.md). See the choices with `new --list`. |
 | `lsp` | Run the [language server](lsp.md) on standard input and output. |
 | `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |

@@ -1,0 +1,12 @@
+° SPDX-License-Identifier: MIT °
+import "./seating.arcticc" as seating;
+import "std:string" as str;
+import "std:test" as test;
+values = args();
+test.require(len(values) == 2, "Usage: arcticc run main.arcticc -- guests seats-per-table");
+guests = str.parseNumber(values[0]);
+capacity = str.parseNumber(values[1]);
+test.require(seating.valid(guests, 0), "Guests must be an integer from 0 to 1000000.");
+test.require(seating.valid(capacity, 1), "Capacity must be an integer from 1 to 1000000.");
+plan = seating.plan(guests, capacity);
+print("Tables " + plan.tables + ", empty seats " + plan.empty);

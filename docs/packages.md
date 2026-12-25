@@ -5,6 +5,39 @@ restore a project from its lock file. The interpreter, checker and compiler
 resolve installed libraries through ordinary `dep:` imports. With a checkout,
 replace `arcticc` in the commands below with `dotnet run --project ArcticC --`.
 
+## Install from the development CLI
+
+Use `arcticc install <name>` to install and pin the latest numeric version.
+Use `name@x.y.z` to select an exact version. With no name, the command
+restores the project's dependencies. It uses the same package resolver,
+integrity checks and file formats as `arcticc pkg install`.
+
+The development CLI includes two libraries for offline use. Try them in
+a fresh directory, even if you have no registry or network connection.
+
+~~~sh
+arcticc pkg search --bundled
+arcticc install telemetry --bundled --project station
+arcticc pkg list --project station
+arcticc install --locked --bundled --project station
+~~~
+
+This installs `telemetry@1.0.0` and its dependency `series@1.0.0`.
+Use `arcticc install series --bundled --project station` to import
+`dep:series` directly. Both libraries have the same hashes as the
+[community registry](../community/README.md). Use `--locked` only for
+restoring an existing lock file without changing it.
+
+Select one source for the entire dependency graph. An explicit `--registry`
+or `--bundled` takes precedence over `ARCTICC_REGISTRY`. Without any of
+these settings the CLI reads the local registry in `~/.arcticc/registry`
+if that directory exists, and the bundled libraries otherwise. A first
+local publication creates the directory. To keep restores independent of
+local publications, use `--bundled` each time. For a project combining
+third-party and bundled libraries, publish all of them to the same registry.
+
+On CLI 1.0.1 use `arcticc pkg install` and supply a registry as shown below.
+
 ## Run the example
 
 From the repository root, choose a fresh writable directory for the registry.

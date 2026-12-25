@@ -1,4 +1,5 @@
 import {examples} from './examples.js';
+import {openCourse} from './learn.js';
 
 const $ = id => document.getElementById(id);
 const source = $('source'), input = $('input'), run = $('run'), picker = $('example');
@@ -7,6 +8,7 @@ const kinds = ['kw', 'directive', 'string', 'num', 'comment', 'op', 'punct', 'in
 let worker, startupTimer, deadline, started, ready = false, running = false;
 let revision = 0, pending = false, highlightTimer, toastTimer, lastRun, failedAt;
 let selected = 0;
+let exercise, checking = false;
 
 function showStatus(text, state = '') {
     status.textContent = text;
@@ -63,13 +65,14 @@ function highlight() {
     if (ready && !running) worker.postMessage({type: 'highlight', revision, source: source.value});
 }
 function dirty() {
-    const example = examples[selected];
+    const example = exercise?.example ?? examples[selected];
     return source.value !== example.code.join('\n') || input.value !== (example.input || '');
 }
 function changed() {
     // Autostart only the bundled example. Edits during startup require an explicit run.
     if (!running) pending = false;
     ++revision;
+    exercise?.resetFeedback();
     $('modified').hidden = !dirty();
     if (lastRun !== undefined && !running) showStatus('Edited · run again');
     colorize('');
@@ -78,12 +81,13 @@ function changed() {
     clearTimeout(highlightTimer);
     highlightTimer = setTimeout(highlight, 80);
 }
-function loadExample(index) {
+function loadExample(index, draft) {
     if (running) cancel();
     selected = index;
     picker.value = index;
-    source.value = examples[index].code.join('\n');
-    input.value = examples[index].input || '';
+    const example = draft ?? exercise?.example ?? examples[index];
+    source.value = example.code.join('\n');
+    input.value = example.input || '';
     source.setSelectionRange(0, 0);
     source.scrollTop = source.scrollLeft = 0;
     clearOutput();
@@ -93,16 +97,19 @@ function loadExample(index) {
 function busy(value) {
     running = value;
     run.classList.toggle('running', value);
-    run.querySelector('span').textContent = value ? 'Stop' : 'Run';
+    const labels = exercise?.labels ?? {stop: 'Stop', run: 'Run'};
+    run.querySelector('span').textContent = value ? labels.stop : labels.run;
     run.querySelector('use').setAttribute('href', value ? '#stop' : '#play');
-    run.title = value ? 'Stop program' : 'Run (Ctrl or Command + Enter)';
+    run.title = value ? labels.stop : labels.run + ' (Ctrl / ⌘ + Enter)';
     $('clear').disabled = $('copy-output').disabled = value;
+    $('verify').disabled = value;
     if (!value) clearTimeout(deadline);
 }
 function shutdown() {
     worker?.terminate();
     worker = undefined;
     ready = pending = false;
+    checking = false;
     clearTimeout(startupTimer);
     busy(false);
 }
@@ -139,6 +146,11 @@ function start() {
                     showStatus('Error', 'error');
                 } else showStatus('Completed', 'success');
                 if (lastRun !== revision) showStatus('Edited · run again');
+                else if (data.check) {
+                    exercise.finish(data);
+                    if (!data.check.passed && !data.Error) showStatus('Output differs', 'error');
+                }
+                checking = false;
                 highlight();
                 break;
             case 'failed':
@@ -171,7 +183,9 @@ function execute() {
     lastRun = revision;
     showStatus('Running…');
     started = performance.now();
-    worker.postMessage({type: 'run', source: source.value, input: input.value});
+    worker.postMessage(checking
+        ? {type: 'check', source: source.value, cases: exercise.cases}
+        : {type: 'run', source: source.value, input: input.value});
     deadline = setTimeout(() => cancel('Stopped · 4 second limit'), 4000);
 }
 function restart() {
@@ -179,6 +193,12 @@ function restart() {
     else execute();
 }
 run.onclick = restart;
+$('verify').onclick = () => {
+    if (!exercise || running) return;
+    exercise.resetFeedback();
+    checking = true;
+    execute();
+};
 document.addEventListener('keydown', event => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !document.querySelector('dialog[open]')) {
         event.preventDefault();
@@ -255,6 +275,7 @@ function sharedCode() {
     return true;
 }
 if (/Mac|iPhone|iPad/.test(navigator.platform)) run.querySelector('kbd').textContent = '⌘ ↵';
-loadExample(0);
-pending = !sharedCode();
+exercise = openCourse(loadExample);
+loadExample(exercise?.index ?? 0);
+pending = !exercise && !sharedCode();
 start();

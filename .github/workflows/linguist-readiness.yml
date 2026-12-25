@@ -17,8 +17,7 @@ on:
       - 'editors/**'
       - 'playground/**'
       - 'README.md'
-      - 'docs/packages.md'
-      - 'docs/lsp.md'
+      - 'docs/**'
   pull_request:
     paths:
       - '.github/workflows/linguist-readiness.yml'
@@ -35,8 +34,7 @@ on:
       - 'editors/**'
       - 'playground/**'
       - 'README.md'
-      - 'docs/packages.md'
-      - 'docs/lsp.md'
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       deploy:
@@ -121,6 +119,11 @@ jobs:
           dotnet build ArcticC/ArcticC.csproj -c Release
           python3 -B -m unittest discover -s linguist -p 'test_*.py' -v
           python3 -B linguist/stage.py --compiler ArcticC/bin/Release/net10.0/ArcticC.dll
+      - name: Run the course and verify the project directory and starter
+        run: |
+          node playground/tests/course.mjs
+          python3 -B -m unittest discover -s community -p 'test_*.py'
+          python3 -B community/showcase.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll
       - name: Build the playground and test community packages and consumers
         run: python3 playground/build.py
       - name: Test the generated site in Chromium

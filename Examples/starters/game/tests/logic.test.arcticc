@@ -1,0 +1,10 @@
+import "../logic.arcticc" as ice;
+player = [0, 0];
+assert(!ice.slide(player, "w"));
+assert(!ice.slide(player, "d"));
+assert(!ice.slide(player, "unknown"));
+for (key : ["s", "d", "w", "a", "s"]) {
+    assert(!ice.atGoal(player));
+    assert(ice.slide(player, key));
+}
+assert(ice.atGoal(player));

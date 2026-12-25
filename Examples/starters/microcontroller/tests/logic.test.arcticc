@@ -1,0 +1,8 @@
+import "../logic.arcticc" as led;
+import "std:test" as test;
+test.equal(led.simulate([100, 200]), "0 ms  HIGH\n100 ms  LOW\n300 ms  repeat\n");
+test.equal(led.simulate([1, 2, 3, 4]), "0 ms  HIGH\n1 ms  LOW\n3 ms  HIGH\n6 ms  LOW\n10 ms  repeat\n");
+expected = "void setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n";
+expected = expected + "  digitalWrite(LED_BUILTIN, HIGH);\n  delay(100UL);\n";
+expected = expected + "  digitalWrite(LED_BUILTIN, LOW);\n  delay(200UL);\n}\n";
+test.equal(led.sketch([100, 200]), expected);

@@ -1,0 +1,9 @@
+<Window Title="Temperature converter" Width="480">
+    <StackPanel>
+        <TextBlock Text="Temperature converter" FontSize="24" />
+        <TextBlock Text="Enter a value and choose a conversion." />
+        <TextBox Name="input" Label="Temperature" Placeholder="21.5" />
+        <Button Text="Celsius to Fahrenheit" Click="FromCelsius" />
+        <Button Text="Fahrenheit to Celsius" Click="FromFahrenheit" />
+    </StackPanel>
+</Window>

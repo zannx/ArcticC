@@ -10,7 +10,7 @@ namespace ArcticC.Tooling;
 internal static class PackageCommand
 {
     internal const string Usage = """
-        Usage: arcticc pkg <command> [--project <directory>] [--registry <directory|https-url>]
+        Usage: arcticc pkg <command> [--project <directory>] [--registry <directory|https-url> | --bundled]
           init <name> [--version <x.y.z>]  Create package metadata and src/lib.arcticc
           publish                          Publish an immutable version to a directory
           search [term]                    Find published package versions
@@ -19,7 +19,15 @@ internal static class PackageCommand
           install [<name>[@<version>]]     Alias for add, or restore without an argument
           list                             Show direct and transitive dependencies
           remove <name>                    Remove a direct dependency and prune its lock
-        Registry defaults to ARCTICC_REGISTRY or ~/.arcticc/registry.
+        Set ARCTICC_REGISTRY or use ~/.arcticc/registry. Without either, reads use the bundled libraries.
+        Use --bundled with search, add, install or restore for offline access to series and telemetry.
+        """;
+
+    private const string InstallUsage = """
+        Usage: arcticc install [<name>[@<version>]] [--project <directory>] [--registry <directory|https-url> | --bundled]
+               arcticc install --locked [--project <directory>] [--registry <directory|https-url> | --bundled]
+        With a name, pin a package. Without a name, restore the project's dependencies.
+        Use --locked to require an unchanged lock file. Try 'arcticc install telemetry --bundled' offline.
         """;
 
     internal static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter error)
@@ -30,11 +38,19 @@ internal static class PackageCommand
             return 0;
         }
 
+        bool install = args[0] == "install";
+        string usage = install ? InstallUsage : Usage;
+        if (install && args.Count == 2 && args[1] is "--help" or "-h")
+        {
+            output.WriteLine(usage);
+            return 0;
+        }
+
         try
         {
             string action = args[0];
             string? argument = null, project = null, location = null, version = null;
-            bool locked = false;
+            bool locked = false, bundled = false;
             for (int i = 1; i < args.Count; i++)
             {
                 string option = args[i];
@@ -48,12 +64,13 @@ internal static class PackageCommand
                 switch (option)
                 {
                     case "--project" when project == null: project = Value(); break;
-                    case "--registry" when location == null: location = Value(); break;
+                    case "--registry" when location == null && !bundled: location = Value(); break;
+                    case "--bundled" when !bundled && location == null: bundled = true; break;
                     case "--version" when action == "init" && version == null: version = Value(); break;
                     case "--locked" when !locked: locked = true; break;
                     default:
                         if (argument != null || option.StartsWith('-') || string.IsNullOrWhiteSpace(option))
-                            throw new ArgumentException(Usage);
+                            throw new ArgumentException(usage);
                         argument = option;
                         break;
                 }
@@ -61,16 +78,16 @@ internal static class PackageCommand
 
             if (action == "install")
                 action = argument == null ? "restore" : "add";
-            if ((locked && action != "restore") || action switch
+            if ((locked && action != "restore") || (bundled && action is not ("add" or "restore" or "search")) || action switch
                 {
                     "add" or "remove" or "init" => argument == null,
                     "publish" or "list" or "restore" => argument != null,
                     "search" => false,
                     _ => true
                 })
-                throw new ArgumentException(Usage);
+                throw new ArgumentException(usage);
 
-            var registry = new PackageRegistry(location);
+            var registry = new PackageRegistry(location, bundled);
             if (action == "search")
             {
                 foreach (var id in registry.Search(argument ?? ""))
@@ -186,7 +203,7 @@ internal static class PackageCommand
             or ArgumentException or NotSupportedException or InvalidOperationException or SecurityException
             or JsonException or ProjectManifestException or LanguageException or HttpRequestException or OperationCanceledException)
         {
-            error.WriteLine($"arcticc pkg: error: {exception.Message}");
+            error.WriteLine($"arcticc {(install ? "install" : "pkg")}: error: {exception.Message}");
             return 2;
         }
     }

@@ -1,5 +1,6 @@
 using ArcticC.Projects;
 using System.Security.Cryptography;
+using System.Text.Json;
 using static ArcticC.Tooling.PackageFiles;
 
 namespace ArcticC.Tooling;
@@ -14,13 +15,23 @@ internal sealed class PackageRegistry
     };
     private readonly string? _directory;
     private readonly Uri? _url;
+    private readonly bool _bundled;
     private SortedDictionary<string, string>? _index;
 
-    internal PackageRegistry(string? location)
+    internal PackageRegistry(string? location, bool bundled = false)
     {
+        if (bundled)
+        {
+            _bundled = true;
+            return;
+        }
         location ??= Environment.GetEnvironmentVariable("ARCTICC_REGISTRY");
         if (string.IsNullOrWhiteSpace(location))
+        {
             location = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".arcticc", "registry");
+            // Choose one registry for the entire graph. Never fill gaps in a configured registry.
+            _bundled = !Directory.Exists(location);
+        }
 
         if (location.Contains("://", StringComparison.Ordinal))
         {
@@ -35,6 +46,9 @@ internal sealed class PackageRegistry
 
     private byte[] Fetch(string relative)
     {
+        if (_bundled)
+            return Bundled.Value.TryGetValue(relative, out byte[]? data) ? data
+                : throw new InvalidDataException($"No '{relative}' in the bundled libraries. Select a registry with --registry.");
         if (_url == null)
             return Read(Resolve(_directory!, relative));
 
@@ -44,6 +58,37 @@ internal sealed class PackageRegistry
     }
 
     private static string ArchivePath(PackageId id) => $"{id.Name}/{id.Version}.json";
+
+    // Encode the single-module examples exactly like 'pkg publish', including their MIT notices.
+    private static readonly Lazy<Dictionary<string, byte[]>> Bundled = new(() =>
+    {
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var index = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var assembly = typeof(PackageRegistry).Assembly;
+        foreach (var name in new[] { "series", "telemetry" })
+        {
+            string Resource(string file)
+            {
+                using var stream = assembly.GetManifestResourceStream($"ArcticC.Registry.{name}.{file}")
+                    ?? throw new InvalidDataException($"Missing bundled resource for {name}.");
+                using var reader = new StreamReader(stream, Utf8);
+                return reader.ReadToEnd();
+            }
+
+            using var manifest = JsonDocument.Parse(Resource(ProjectManifest.ManifestFileName));
+            var root = manifest.RootElement;
+            var id = PackageId.Parse(name, root.GetProperty("package").GetProperty("version").GetString());
+            var archive = new PackageArchive(name, id.Version, new(), new() { [PackageId.Entry] = Resource(PackageId.Entry) });
+            if (root.TryGetProperty("packages", out var packages))
+                foreach (var dep in packages.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal))
+                    archive.Packages.Add(dep.Name, PackageId.Parse(dep.Name, dep.Value.GetString()).Version);
+            byte[] data = Encode(archive);
+            files.Add(ArchivePath(id), data);
+            index.Add(id.ToString(), Hash(data));
+        }
+        files.Add(IndexFile, Encode(index));
+        return files;
+    });
 
     internal byte[] Fetch(PackageId id)
     {

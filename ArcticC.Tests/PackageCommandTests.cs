@@ -62,6 +62,62 @@ public sealed class PackageCommandTests : IDisposable
     }
 
     [Fact]
+    public void InstallUsesTheExistingRegistryAndRestoresWithoutRepinning()
+    {
+        Publish("value", "1.0.0", "export func number() { return 7; }");
+        string[] options = ["--project", At("app"), "--registry", At("registry")];
+        Assert.Contains("value@1.0.0", Run(["install", "value", .. options]));
+        Publish("value", "2.0.0", "export func number() { return 8; }");
+        string main = Write("app/main.arcticc", "import \"dep:value\" as v; print(v.number());");
+        string entry = At("app/.arcticc/packages/value/1.0.0/lib.arcticc");
+        string locked = File.ReadAllText(At("app/arcticc.lock.json"));
+        File.Delete(entry);
+        Assert.Contains("Restored 1", Run(["install", "--locked", .. options]));
+        Assert.Equal("7", Run("run", main));
+        Assert.Equal(locked, File.ReadAllText(At("app/arcticc.lock.json")));
+        Assert.Contains("value@2.0.0", Run(["install", "value@2.0.0", .. options]));
+        Assert.Equal("8", Run("run", main));
+    }
+
+    [Fact]
+    public void BundledRegistryProvidesTransitiveSourcesOffline()
+    {
+        string[] options = ["--project", At("offline"), "--bundled"];
+        Assert.Contains("arcticc install", Run("install", "--help"));
+        Assert.Contains("telemetry@1.0.0", Run("pkg", "search", "--bundled"));
+        Run(["install", "telemetry", .. options]);
+        Assert.Contains("series@1.0.0 (transitive)", Ok("offline", "list"));
+        Run(["install", "series", .. options]);
+        Run(["install", .. options]);
+        string main = Write("offline/main.arcticc", "import \"dep:series\" as s; print(s.summarize([6, 8]).mean);");
+        Assert.Equal("7", Run("run", main));
+    }
+
+    [Theory]
+    [InlineData("--bundled", "--registry", "ignored")]
+    [InlineData("--registry", "ignored", "--bundled")]
+    [InlineData("--locked", "series")]
+    [InlineData("--bundled", "series@9.0.0")]
+    [InlineData("--bundled", "series", "telemetry")]
+    [InlineData("--bundled", "series", "--")]
+    public void InvalidInstallDoesNotCreateAProject(params string[] args)
+    {
+        using var error = new StringWriter();
+        Assert.Equal(2, Program.Run(["install", "--project", At("app"), .. args],
+            TextReader.Null, TextWriter.Null, error));
+        Assert.NotEmpty(error.ToString());
+        Assert.False(Directory.Exists(At("app")));
+    }
+
+    [Fact]
+    public void NeverMixExplicitRegistryWithBundledPackages()
+    {
+        Publish("other", "1.0.0", "export func number() { return 7; }");
+        Assert.Contains("No versions", Fails("app", "install", "series"));
+        Assert.False(Directory.Exists(At("app")));
+    }
+
+    [Fact]
     public void DirectAndTransitiveImportsUseIndependentPinnedVersionsAndDoNotClobberLocalDependencies()
     {
         Publish("value", "1.0.0", "export func number() { return 7; }");

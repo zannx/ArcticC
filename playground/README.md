@@ -8,7 +8,8 @@ or **Ctrl / ⌘ + Enter**. Click a source diagnostic to select its location.
 ## Run locally
 
 Use the .NET 10 SDK and Python 3.10+ from the root of a checkout or an
-extracted `source.zip`. The first build restores the .NET runtime from NuGet.
+extracted `source.zip`. The first build restores the .NET runtime and the
+build-time Markdown renderer (Markdig) from NuGet.
 
 ~~~sh
 python playground/build.py
@@ -17,11 +18,27 @@ python -m http.server 8000 --bind 127.0.0.1 --directory playground/dist
 
 Open [the playground](http://127.0.0.1:8000/). Use HTTP or HTTPS so the
 browser can load the module worker. The build tests the community packages,
-stages the registry at `registry/` and includes two downloads.
+stages the registry at `registry/` and creates the documentation and downloads.
 `source.zip` contains the build inputs, licenses and .NET notices.
 `community.zip` contains the community subtree to use with a checkout or
 an installed CLI. Pass `--output PATH` for another destination. The builder
 refuses to overwrite a modified output directory.
+
+## Documentation and exercises
+
+- [Docs](http://127.0.0.1:8000/docs.html) renders the guides in `docs/` as
+  static HTML, with a heading index and editable examples. Add chapters to
+  `playground/manual/Program.cs`. Markdig runs during the build only.
+- [Course](http://127.0.0.1:8000/?lesson=signal&lang=en) and
+  [Tečaj](http://127.0.0.1:8000/?lesson=signal&lang=sl) share the same
+  [lesson data](site/course.js). Run uses the current input. Check runs
+  each case with fresh I/O under the same four-second limit. Switching
+  lessons or languages keeps drafts in memory. A reload clears drafts.
+  Only completed exercise IDs are saved in local storage when available.
+- [Projects](http://127.0.0.1:8000/projects.html) includes a game, a visual
+  application and an LED simulator as individual ZIP downloads. The
+  `arcticc-starter.zip` project includes a GitHub Actions workflow.
+  See the [submission guide](../community/SHOWCASE.md) for directory reviews.
 
 ## How programs run
 
@@ -55,6 +72,10 @@ npm test
 
 The tests serve a loopback-only project page at a subpath, run all six
 examples, verify error locations and test recovery from a runaway loop.
+They also open every documentation chapter, search for Slovenian keywords,
+exercise all sixteen solutions and check the download links. For the CLI
+checks run `node playground/tests/course.mjs` from the repository root
+after a Release build of the CLI.
 Set `PLAYGROUND_SCREENSHOTS` to a local directory to save four viewport captures.
 
 Serve only `playground/dist` on a static HTTPS host. Keep `_framework/` and

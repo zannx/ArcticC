@@ -15,6 +15,29 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
+## Learn and build from this checkout
+
+Start with [your first program](docs/getting-started.md). Follow the
+[English and Slovenian course](docs/course.md) to turn sensor readings into a
+frost report. [Build the site locally](playground/README.md#run-locally) for
+searchable documentation, exercises with feedback and downloadable projects.
+
+The following commands require the development sources and the .NET 10 SDK.
+Run them from the repository root.
+
+~~~sh
+dotnet run --project ArcticC -- new game ice
+dotnet run --project ArcticC -- test ice/tests
+dotnet run --project ArcticC -- run ice/main.arcticc
+dotnet run --project ArcticC -- install telemetry --bundled --project readings
+~~~
+
+Choose another [template](docs/templates.md), learn how to
+[install packages offline](docs/packages.md#install-from-the-development-cli)
+or [start an independent project with automated tests](community/SHOWCASE.md).
+The released 1.0.1 CLI supports `pkg install`. The top-level `install`,
+`--bundled` and `new` commands are available in this checkout.
+
 ## ArcticC 1.0.1
 
 [Download ArcticC 1.0.1](https://github.com/zannx/ArcticC/releases/tag/v1.0.1)
@@ -242,12 +265,14 @@ dotnet run --project ArcticC.Ide -c Release
 ~~~
 
 Omit the argument to see the startup screen. **Odpri projekt** opens an
-existing `arcticc.json` project. **Ustvari projekt** offers four templates.
+existing `arcticc.json` project. **Ustvari projekt** offers seven templates.
 **Konzolna aplikacija** is the default and creates `arcticc.json` with a runnable
 `main.arcticc`. **Prazen projekt** creates only `arcticc.json`, so you can add
 your own source files. **Vizualna aplikacija** creates a browser interface and
 its ArcticC event handlers. **Operacijski sistem** creates a freestanding
-desktop project. The startup screen also lists
+desktop project. **Igra**, **Namizna aplikacija** and **Mikrokrmilnik**
+create the [same tested examples as the CLI](docs/templates.md).
+The startup screen also lists
 recent projects and offers **Odpri urejevalnik** for standalone files.
 Pass a project folder, its manifest, or an `.arcticc` or `.arcticui` file to open it directly.
 In an existing window, **Projekt** opens the same project chooser and keeps

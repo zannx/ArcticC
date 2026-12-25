@@ -1,0 +1,17 @@
+° SPDX-License-Identifier: MIT °
+import "../seating.arcticc" as seating;
+import "std:test" as test;
+test.equal(seating.valid(null, 0), false);
+test.equal(seating.valid(-1, 0), false);
+test.equal(seating.valid(0, 1), false);
+test.equal(seating.valid(2.5, 1), false);
+test.equal(seating.valid(1000001, 1), false);
+func expectPlan(guests, capacity, tables, empty) {
+    result = seating.plan(guests, capacity);
+    test.equal(result.tables, tables);
+    test.equal(result.empty, empty);
+}
+expectPlan(0, 6, 0, 0);
+expectPlan(1, 6, 1, 5);
+expectPlan(12, 6, 2, 0);
+expectPlan(52, 6, 9, 2);
