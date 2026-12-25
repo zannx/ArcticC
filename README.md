@@ -18,8 +18,8 @@ or help with [GitHub Linguist support](linguist/README.md).
 ## New in ArcticC 1.4.0
 
 Follow the [1.4 walkthrough](docs/release-1.4.md) to
-[install a community library](docs/registry.md), fly the
-[Frost Relay game](docs/sdk.md#real-time-2d-games) or build a
+[install a community library](docs/registry.md),
+[play Frost Relay in your browser](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html) or build a
 [local web API](docs/sdk.md#routed-applications-and-json-apis).
 The [Desktop Designer](docs/designer.md) can edit groups of controls.
 Explore [authors and open tasks](docs/community.md) in the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/people.html)
@@ -73,7 +73,7 @@ or [start an independent project with automated tests](community/SHOWCASE.md).
 
 Start in [Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html)
 or [browse libraries, SDK downloads and project statistics](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html).
-Use CLI 1.4.0 for [Frost Relay](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) and the weather API.
+Use CLI 1.4.0 to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
 The portable SDK includes local modules for selected older examples.
 
 ## Download ArcticC 1.4.0

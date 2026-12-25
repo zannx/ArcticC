@@ -10,6 +10,12 @@ let worker, startupTimer, deadline, started, ready = false, running = false;
 let revision = 0, pending = false, highlightTimer, toastTimer, lastRun, failedAt;
 let selected = 0;
 let exercise, checking = false;
+if (new URL(location.href).searchParams.get('lang') === 'sl') {
+    const game = $('play-frost-relay');
+    game.lang = 'sl';
+    game.textContent = 'Igraj Frost Relay';
+    game.href = 'frost-relay.html?lang=sl';
+}
 setupPublish(source);
 
 function showStatus(text, state = '') {

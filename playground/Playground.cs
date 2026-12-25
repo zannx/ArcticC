@@ -47,6 +47,42 @@ public static partial class Playground
         }
     }
 
+    // Each dedicated browser worker keeps its own interpreter scope. Reuse the
+    // SDK simulation directly, without running its filesystem and HTTP host.
+    private static class FrostRelay
+    {
+        internal static readonly Interpreter.VisualSession Session;
+        internal static readonly FunctionStatement Handler;
+
+        static FrostRelay()
+        {
+            using var source = new StreamReader(typeof(Playground).Assembly
+                .GetManifestResourceStream("FrostRelay.simulation")!);
+            var program = Parser.Parse(Lexer.Tokenize("""
+                import "std:json" as json;
+
+                """ + source.ReadToEnd() + """
+
+                flight = start();
+                func browserTick(raw) {
+                    local input = json.parse(raw);
+                    if (input["reset"]) { flight = start(); }
+                    return json.stringify(update(flight, input["left"], input["right"], input["ms"]));
+                }
+                """));
+            Handler = program.OfType<FunctionStatement>().Single(f => f.Name == "browserTick");
+            Session = new Interpreter.VisualSession(program, "/simulation.arcticc", CancellationToken.None);
+        }
+    }
+
+    [JSExport]
+    public static string StepFlight(int ms, bool left, bool right, bool reset)
+    {
+        string input = JsonSerializer.Serialize(new FlightInput(Math.Clamp(ms, 0, 100), left, right, reset),
+            PlaygroundJson.Default.FlightInput);
+        return FrostRelay.Session.InvokeText(FrostRelay.Handler, input, CancellationToken.None)!;
+    }
+
     private static string Encode(string output, string? error, int line = 0, int column = 0) =>
         JsonSerializer.Serialize(new Result(output, error, line, column), PlaygroundJson.Default.Result);
 
@@ -69,5 +105,8 @@ public static partial class Playground
 
 internal record Result(string Output, string? Error, int Line, int Column);
 
+internal record FlightInput(int ms, bool left, bool right, bool reset);
+
+[JsonSerializable(typeof(FlightInput))]
 [JsonSerializable(typeof(Result))]
 internal partial class PlaygroundJson : JsonSerializerContext { }

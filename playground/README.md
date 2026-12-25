@@ -1,6 +1,6 @@
 # ArcticC Playground
 
-Run ArcticC 1.3 examples in the [public playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with a WebAssembly build of the
+Run ArcticC 1.4 examples in the [public playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with a WebAssembly build of the
 interpreter. Try **Slovenščina** for Slovenian keywords or **Standard input**
 to supply a city in the Input tab. Change the example and press **Run**
 or **Ctrl / ⌘ + Enter**. Click a source diagnostic to select its location.
@@ -12,6 +12,12 @@ The browser receives no GitHub credentials. A live upload requires GitHub
 CLI, a new repository name and explicit confirmation in the terminal.
 Use `--dry-run` for local tests. File download works even if a browser
 blocks loopback connections.
+
+[Play Frost Relay](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html) in English or [Slovenian](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html?lang=sl).
+The game page starts a dedicated WebAssembly worker per tab. It runs the
+[SDK simulation](../Examples/sdk/orbit/simulation.arcticc) embedded at build time.
+The browser draws each frame and sends controls directly to the worker.
+No CLI, local server or account is required to play.
 
 ## Run locally
 
