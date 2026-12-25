@@ -15,6 +15,9 @@ var pipeline = new MarkdownPipelineBuilder().UsePipeTables()
 var topics = new Dictionary<string, string>
 {
     ["getting-started"] = "First steps", ["course"] = "Academy", ["education"] = "Classroom",
+    ["release-2.1"] = "ArcticC 2.1.0", ["ide-source-debug"] = "Source debugging",
+    ["windows-restrictions"] = "Safe runs on Windows", ["linux-restrictions"] = "Safe runs on Linux",
+    ["release-2.0"] = "ArcticC 2.0 compiler",
     ["challenges"] = "Challenges", ["sdk"] = "SDK", ["designer"] = "Desktop designer",
     ["release-1.6"] = "ArcticC 1.6", ["refactoring"] = "Module editing", ["incremental"] = "Incremental builds",
     ["release-1.5"] = "ArcticC 1.5", ["web-export"] = "WebAssembly & websites", ["sqlite"] = "SQLite", ["relay-cup"] = "Relay Cup",

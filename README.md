@@ -74,7 +74,7 @@ Start with [your first program](https://arcticc-playground.clean-gecko-7746.chat
 [English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or [Slovenščina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
 Browse [projects to download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) or [run the site locally](playground/README.md#run-locally).
 
-With [ArcticC CLI 1.6.0](docs/release-1.6.md), try these commands in a new directory.
+With [ArcticC CLI 2.1.0](docs/release-2.1.md), try these commands in a new directory.
 
 ~~~sh
 arcticc new game ice
@@ -101,12 +101,12 @@ or [start an independent project with automated tests](community/SHOWCASE.md).
 
 Start in [Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html)
 or [browse libraries, SDK downloads and project statistics](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html).
-Use CLI 1.5.0 to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
+Use CLI 2.1.0 to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
 The portable SDK includes local modules for selected older examples.
 
-## Previous release downloads
+## Downloads
 
-[Download ArcticC 1.6.0](https://github.com/zannx/ArcticC/releases/tag/v1.6.0)
+[Download ArcticC 2.1.0](https://github.com/zannx/ArcticC/releases/tag/v2.1.0)
 for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 uses the installed CLI for diagnostics and completion.
 
@@ -125,7 +125,7 @@ can keep using dynamic values.
 | Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
-See the [release notes](docs/release-1.6.md) for platform limits and verification steps.
+See the [release notes](docs/release-2.1.md) for platform limits and verification steps.
 
 ## Features
 

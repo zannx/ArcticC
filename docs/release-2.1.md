@@ -1,5 +1,10 @@
 # ArcticC 2.1.0
 
+[Download ArcticC 2.1.0 for Windows or Linux](https://github.com/zannx/ArcticC/releases/tag/v2.1.0).
+The CLI and IDE require .NET 10. On Windows install the Desktop Runtime
+for the IDE. In the Playground you can edit and run examples in the browser.
+The compiler, desktop debugger and restricted CLI commands below run locally.
+
 ## Run a program with limits
 
 The full CLI on Windows x64 and Linux x64 can run ArcticC source in a
