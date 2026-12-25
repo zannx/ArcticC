@@ -5,6 +5,7 @@ using System.Text;
 using ArcticC.Projects;
 using ArcticC.Runtime;
 using ArcticC.Syntax;
+using ArcticC.Tooling;
 
 namespace ArcticC.Ide;
 
@@ -16,6 +17,7 @@ internal sealed class EditorRun : IDisposable
     private readonly string? _workingDirectory;
     private readonly IReadOnlyList<string> _arguments;
     private readonly VisualPreview? _preview;
+    private readonly ExecutionLimits? _limits;
     private readonly object _lifetimeGate = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly TaskCompletionSource<StreamWriter?> _inputReady =
@@ -24,8 +26,10 @@ internal sealed class EditorRun : IDisposable
     private bool _started;
     private bool _disposed;
 
-    internal EditorRun(string source, string? sourcePath, string? workingDirectory = null, IReadOnlyList<string>? arguments = null)
+    internal EditorRun(string source, string? sourcePath, string? workingDirectory = null, IReadOnlyList<string>? arguments = null,
+        bool safe = false)
     {
+        if (safe) _limits = new ExecutionLimits();
         _source = source;
         _sourcePath = sourcePath is null ? null : Path.GetFullPath(sourcePath);
         _workingDirectory = workingDirectory;
@@ -35,6 +39,7 @@ internal sealed class EditorRun : IDisposable
     internal EditorRun(VisualPreview preview) : this(string.Empty, null) => _preview = preview;
 
     internal bool IsVisualPreview => _preview is not null;
+    internal bool IsRestricted => _limits is not null;
     internal ProcessRunMeasurement? Measurement { get; private set; }
 
     internal async Task<int> RunAsync(Action<string> onOutput, CancellationToken cancellationToken, Action<Uri>? onPreviewReady = null)
@@ -58,6 +63,18 @@ internal sealed class EditorRun : IDisposable
                 stopToken.ThrowIfCancellationRequested();
                 using Process worker = Process.Start(CreateStartInfo())
                     ?? throw new InvalidOperationException("Could not start ArcticC.");
+                using var budget = _limits is null ? null : new ExecutionBudget(worker, _limits);
+                var report = onOutput;
+                if (budget is not null)
+                {
+                    int count = 0;
+                    onOutput = message =>
+                    {
+                        if (Interlocked.Add(ref count, message.Length) > SafeRun.OutputLimit)
+                            budget.Stop("Izpis je presegel omejitev.");
+                        else report(message);
+                    };
+                }
                 await using var observation = new ProcessRunMonitor(worker, sample => Measurement = sample);
                 int stopRequested = 0;
                 void StopWorker()
@@ -88,6 +105,11 @@ internal sealed class EditorRun : IDisposable
 
                     await Task.WhenAll(worker.WaitForExitAsync(stopToken), output).ConfigureAwait(false);
                     stopToken.ThrowIfCancellationRequested();
+                    if (budget?.Failure is { } reason)
+                    {
+                        report(reason + Environment.NewLine);
+                        return 124;
+                    }
                     return worker.ExitCode;
                 }
                 catch
@@ -124,7 +146,7 @@ internal sealed class EditorRun : IDisposable
         }
     }
 
-    internal static int RunWorker(string? sourcePath, IReadOnlyList<string> arguments)
+    internal static int RunWorker(string? sourcePath, IReadOnlyList<string> arguments, string? safeRoot = null)
     {
         using var input = new StreamReader(Console.OpenStandardInput(), Utf8);
         using var output = new StreamWriter(Console.OpenStandardOutput(), Utf8) { AutoFlush = true };
@@ -136,10 +158,18 @@ internal sealed class EditorRun : IDisposable
             if (!int.TryParse(input.ReadLine(), NumberStyles.None, CultureInfo.InvariantCulture, out int sourceLength))
                 throw new InvalidDataException("Invalid ArcticC editor source length.");
 
+            if (safeRoot is not null && sourceLength > 4 * 1024 * 1024)
+                throw new InvalidDataException("Safe source exceeds 4 MiB.");
             var source = new char[sourceLength];
             if (input.ReadBlock(source) != source.Length)
                 throw new EndOfStreamException("The editor did not send the complete source.");
 
+            if (safeRoot is not null)
+            {
+                using var policy = SafeExecutionPolicy.Enter(safeRoot, false, false);
+                SafeRun.Execute(new string(source), sourcePath!, input, output, error, arguments);
+                return 0;
+            }
             IReadOnlyList<Statement> program = Parser.Parse(Lexer.Tokenize(new string(source), sourcePath));
             new Interpreter(output, input, error, arguments).Execute(program, sourcePath);
             return 0;
@@ -205,7 +235,15 @@ internal sealed class EditorRun : IDisposable
         if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
             startInfo.ArgumentList.Add(typeof(EditorRun).Assembly.Location);
 
-        if (_preview is { } preview)
+        if (_limits is not null)
+        {
+            startInfo.WorkingDirectory = AppContext.BaseDirectory;
+            _limits.Configure(startInfo);
+            startInfo.ArgumentList.Add("--safe-editor-worker");
+            startInfo.ArgumentList.Add(_workingDirectory!);
+            startInfo.ArgumentList.Add(_sourcePath!);
+        }
+        else if (_preview is { } preview)
         {
             startInfo.ArgumentList.Add("--visual-worker");
             startInfo.ArgumentList.Add(preview.RootPath);

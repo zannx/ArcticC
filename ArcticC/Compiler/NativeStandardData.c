@@ -8,6 +8,48 @@
 
 #define AC_DATA_DEPTH 64
 
+/* A failed hosted callback can unwind out of a conversion. Remember its
+ * scratch buffers until released, including one sorted table per level. */
+#ifdef ARCTICC_HOSTED_WEB
+static AC_TLS void *ac_data_scratch[AC_DATA_DEPTH + 4];
+
+static void ac_data_release_scratch(void)
+{
+    for (size_t i = 0; i < sizeof(ac_data_scratch) / sizeof(*ac_data_scratch); i++) {
+        free(ac_data_scratch[i]);
+        ac_data_scratch[i] = NULL;
+    }
+}
+
+static void **ac_data_slot(void *pointer, AcSpan span)
+{
+    for (size_t i = 0; i < sizeof(ac_data_scratch) / sizeof(*ac_data_scratch); ++i)
+        if (ac_data_scratch[i] == pointer)
+            return &ac_data_scratch[i];
+    ac_fail(span, "Too many temporary data buffers.");
+}
+
+static void ac_data_reserve(void **items, size_t *capacity, size_t count, size_t size, AcSpan span)
+{
+    if (count <= *capacity)
+        return;
+    void **slot = ac_web_deadline ? ac_data_slot(*items, span) : NULL;
+    ac_reserve(items, capacity, count, size, span);
+    if (slot)
+        *slot = *items;
+}
+
+static void ac_data_free(void *items)
+{
+    if (ac_web_deadline && items)
+        *ac_data_slot(items, ac_runtime_span()) = NULL;
+    free(items);
+}
+#else
+#define ac_data_reserve ac_reserve
+#define ac_data_free free
+#endif
+
 typedef struct {
     const char *at;
     const char *end;
@@ -32,7 +74,7 @@ static void ac_data_append(AcDataBuffer *buffer, const char *bytes, size_t lengt
         return;
     if (length > SIZE_MAX - buffer->length)
         ac_fail(span, "Data format output is too large.");
-    ac_reserve((void **)&buffer->bytes, &buffer->capacity, buffer->length + length, 1, span);
+    ac_data_reserve((void **)&buffer->bytes, &buffer->capacity, buffer->length + length, 1, span);
     memcpy(buffer->bytes + buffer->length, bytes, length);
     buffer->length += length;
 }
@@ -50,7 +92,7 @@ static void ac_data_literal(AcDataBuffer *buffer, const char *value, AcSpan span
 static AcValue ac_data_finish(AcDataBuffer *buffer, AcSpan span)
 {
     AcValue value = ac_copy_input_text(buffer->bytes, buffer->length, span);
-    free(buffer->bytes);
+    ac_data_free(buffer->bytes);
     return value;
 }
 
@@ -262,7 +304,7 @@ static AcValue ac_data_json_string(AcDataInput *input)
         }
         ac_data_append_utf8(&buffer, character, input->span);
     }
-    free(buffer.bytes);
+    ac_data_free(buffer.bytes);
     return ac_data_json_error(input, input->error ? input->error : "Unterminated JSON string.");
 }
 
@@ -443,9 +485,16 @@ static const AcDictEntry **ac_data_ordered_entries(const AcDict *dictionary, AcS
     size_t index, count = 0;
     if (dictionary->count == 0)
         return NULL;
+#ifdef ARCTICC_HOSTED_WEB
+    void **slot = ac_web_deadline ? ac_data_slot(NULL, span) : NULL;
+#endif
     ordered = malloc(ac_collection_bytes(dictionary->count, sizeof(*ordered), span));
     if (ordered == NULL)
         ac_fail(span, "Out of memory ordering dictionary keys.");
+#ifdef ARCTICC_HOSTED_WEB
+    if (slot)
+        *slot = ordered;
+#endif
     for (index = 0; index < dictionary->capacity; index++) {
         if (dictionary->entries[index].state == AC_DICT_OCCUPIED)
             ordered[count++] = &dictionary->entries[index];
@@ -540,7 +589,7 @@ static void ac_data_write_json(AcDataBuffer *buffer, AcValue value, AcSpan span,
             ac_data_write_json(buffer, ordered[index]->value, span, depth + 1);
         }
         ac_data_byte(buffer, '}', span);
-        free(ordered);
+        ac_data_free(ordered);
         break;
     default:
         ac_fail(span, "Expected a null, boolean, number, string, array, list, or dictionary.");
@@ -1004,7 +1053,7 @@ static void ac_data_write_xml(AcDataBuffer *buffer, AcValue element, AcSpan span
         ac_data_write_xml_text(buffer, ac_data_text(ordered[index]->value, span), 1, span);
         ac_data_byte(buffer, '"', span);
     }
-    free(ordered);
+    ac_data_free(ordered);
     items = ac_data_sequence(children, &count, span);
     if (count == 0) {
         ac_data_literal(buffer, "/>", span);
@@ -1304,7 +1353,7 @@ static AcValue ac_data_parse_yaml(AcText text, AcSpan span)
         ac_data_take(&input, '\n');
         if (line.text.length == 0)
             continue;
-        ac_reserve((void **)&yaml.lines, &capacity, yaml.count + 1, sizeof(*yaml.lines), span);
+        ac_data_reserve((void **)&yaml.lines, &capacity, yaml.count + 1, sizeof(*yaml.lines), span);
         yaml.lines[yaml.count++] = line;
     }
     if (yaml.count != 0 && yaml.lines[0].indent == 0 && ac_data_equals_literal(yaml.lines[0].text, "---"))
@@ -1321,13 +1370,13 @@ static AcValue ac_data_parse_yaml(AcText text, AcSpan span)
             ac_data_byte(&buffer, '\n', span);
         }
         value = ac_data_parse_json((AcText){buffer.bytes, buffer.length, 0}, span);
-        free(buffer.bytes);
+        ac_data_free(buffer.bytes);
     } else {
         value = ac_data_yaml_block(&yaml, yaml.lines[yaml.position].indent, 0);
         if (yaml.position != yaml.count)
             ac_fail(span, "Invalid indentation or unsupported YAML document syntax.");
     }
-    free(yaml.lines);
+    ac_data_free(yaml.lines);
     return value;
 }
 

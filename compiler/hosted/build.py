@@ -22,7 +22,7 @@ SOURCES = (
     "NativeRuntime.c", "NativeCollections.c", "NativeFileSystem.c", "NativeMemory.c",
     "NativeStandard.c", "NativeWorkers.c", "NativeStandardDiff.c", "NativeStandardPath.c",
     "NativeStandardGlob.c", "NativeStandardData.c", "NativeStandardNetwork.c",
-    "NativeStandardTimeCrypto.c", "NativeHosted.c",
+    "NativeStandardTimeCrypto.c", "NativeStandardSqlite.c", "NativeHosted.c", "NativeHostedWeb.c",
 )
 
 
@@ -79,7 +79,7 @@ def build(args):
         for name in names:
             full = name != "host-basic"
             features = ["-DARCTICC_ENABLE_HTTP=1", "-DARCTICC_ENABLE_CRYPTO=1"] if full else []
-            subprocess.run([*command, *features, source, "-o", work / name, "-lm",
+            subprocess.run([*command, *features, source, "-o", work / name, "-lm", *([] if windows else ["-ldl"]),
                             *(libraries if full else [])], env=env, check=True)
         (work / manifest).write_bytes(host_manifest(work, names, source.read_bytes()))
         if not args.host_only:

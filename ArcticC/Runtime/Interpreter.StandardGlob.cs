@@ -16,7 +16,7 @@ public sealed partial class Interpreter
     {
         const string operation = "fs.glob";
         StandardArity(operation, args, 2, span);
-        string root = StandardString(args[0], operation, span);
+        string root = SafeExecutionPolicy.ResolvePath(StandardString(args[0], operation, span), span);
         string pattern = StandardString(args[1], operation, span);
         ProjectGlob glob;
         try
@@ -72,7 +72,7 @@ public sealed partial class Interpreter
                         continue;
                     }
 
-                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
                         continue;
                     string child = relative.Length == 0 ? Path.GetFileName(entry) : relative + "/" + Path.GetFileName(entry);
                     int childBytes = StrictUtf8.GetByteCount(child);

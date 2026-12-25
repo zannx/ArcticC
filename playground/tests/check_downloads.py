@@ -66,7 +66,7 @@ def check_sources(site):
             require(source[name] == (ROOT / name).read_bytes(), f"Stale source.zip file: {name}")
 
     kit = read(site / "browser-kit.zip")
-    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-2.0.0.txt", "LICENSE",
+    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-2.1.0.txt", "LICENSE",
              "LICENSES/dotnet/THIRD-PARTY-NOTICES.TXT", "source.zip"} <= kit.keys(), "Incomplete browser kit")
     require("main.arcticc" not in kit and len(kit["source.zip"]) > 0, "Invalid browser kit")
     for path in ("app.js", "app.css", "index.html", "static-page.js"):

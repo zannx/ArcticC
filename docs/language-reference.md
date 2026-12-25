@@ -1,7 +1,7 @@
 # ArcticC language reference
 
 This document describes ArcticC. See the [standard library](standard-library.md)
-for interpreter-only hosting features and [compiler selection](release-2.0.md#choose-a-compiler)
+for module availability and [compiler selection](#hosted-native-target-default)
 for the bundled x64 and GCC backends. The freestanding
 target has its own [boot profile](#freestanding-target).
 
@@ -1087,8 +1087,10 @@ without a local C compiler. Use `--verbose` to identify direct machine code
 or bytecode bundled with the native runtime. `--backend self` requires one
 of those paths. The separate `selfhost` command exposes the bootstrap
 compiler and its [language subset](../compiler/README.md#language-subset).
-The hosted runtime supports the same library features as the GCC target.
-SQLite and routed web servers still require `arcticc run`.
+Starting in ArcticC 2.1 the bundled hosted runtime supports
+[SQLite](sqlite.md) and [routed HTTP servers](sdk.md#routed-applications-and-json-apis).
+Use the full CLI's default compiler or `--backend self` for these features.
+Both are also available with `arcticc run`. The GCC backend does not support them.
 
 For GCC builds, ArcticC looks for GCC on `PATH`. On Windows it also checks common MSYS2 GCC
 locations without changing the user's `PATH`; the confirmed UCRT64 compiler is

@@ -1,4 +1,4 @@
-# ArcticC 2.0.0 native compiler
+# ArcticC 2.1.0 native compiler
 
 ArcticC can compile its own compiler on x86-64 Windows and Linux. The
 [entry point](main.arcticc), [command line](cli.arcticc), front end, code
@@ -8,7 +8,7 @@ C compiler, assembler, linker, Python or .NET.
 
 ## Build a program with the full CLI
 
-The [full distribution](../docs/release-2.0.md) has one command at the
+The [full distribution](../docs/release-2.1.md) has one command at the
 package root, `arcticc` (`ArcticC.exe` on Windows). Use `arcticc compile`
 with a file or project. Add `--verbose` to see which compiler handled the build.
 
@@ -18,8 +18,8 @@ arcticc compile Examples/hello.arcticc -o hello --verbose
 
 | Backend | Behavior |
 | --- | --- |
-| `--backend auto` (default) | Use the bundled direct or hosted x64 compiler. GCC handles debug, incremental, freestanding and other architecture builds, and source builds with missing tools. |
-| `--backend self` | Require the bundled x64 compiler. Includes the full hosted language. No automatic GCC fallback. |
+| `--backend auto` (default) | Use the bundled direct or hosted x64 compiler, including hosted incremental builds. GNU Binutils can handle freestanding targets. GCC handles native debug symbols, other architectures and fallback builds. |
+| `--backend self` | Require the bundled x64 compiler. Supports hosted SQLite, routed HTTP, incremental builds and [interactive debugging](../docs/release-2.1.md#debug-a-compiled-program). |
 | `--backend gcc` | Use the GCC toolchain. Supplying `--gcc PATH` also selects GCC. |
 
 Use `arcticc selfhost --help` for direct compiler options such as

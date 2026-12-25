@@ -18,8 +18,18 @@ internal static partial class NativeCompiler
         pending.Push(program);
         while (pending.TryPop(out var body))
         {
+            // Only propagate bounds across straight-line code and counted loops.
+            // A branch, closure or imported function could change a binding.
+            var bounds = new Dictionary<string, IntegerBounds>(StringComparer.Ordinal);
+            HashSet<Statement>? topLevel = body.All(IsSimpleStatement)
+                ? new(body, ReferenceEqualityComparer.Instance) : null;
             foreach (Statement statement in SourceNavigation.WalkAll(body, token))
             {
+                if (topLevel != null && statement is ForStatement loop && !BoundLoop(loop, bounds, token))
+                {
+                    bounds.Clear();
+                    topLevel = null;
+                }
                 if (statement is ModuleStatement module && seen.Add(module.Key))
                 {
                     if (module.Key.StartsWith("library:", StringComparison.Ordinal))
@@ -46,7 +56,8 @@ internal static partial class NativeCompiler
                         case BinaryExpression { Operator: "%", Right: not LiteralExpression { Value: decimal } }
                             or BinaryExpression { Operator: "%", Right: LiteralExpression { Value: 0m } }:
                             return "checked remainder";
-                        case BinaryExpression { Operator: "+" or "-" or "*" } arithmetic when !CompactArithmetic(arithmetic):
+                        case BinaryExpression { Operator: "+" or "-" or "*" } arithmetic
+                            when !IsStringAddition(arithmetic) && BoundInteger(arithmetic, bounds) == null:
                             return "wide arithmetic";
                         case IndexExpression or CallExpression { Name: "assert" or "push" or "pop" }:
                             return "checked runtime operation";
@@ -54,6 +65,13 @@ internal static partial class NativeCompiler
                             or "openInput" or "createOutput" or "panic" or "__byteAt" or "__strLen" or "__fromBytes" }:
                             return "compiler-internal name in program";
                     }
+                }
+                if (statement is AssignmentStatement assignment && topLevel?.Contains(statement) == true)
+                {
+                    if (BoundInteger(assignment.Value, bounds) is { } value)
+                        bounds[assignment.Name] = value;
+                    else
+                        bounds.Remove(assignment.Name);
                 }
             }
         }
@@ -68,27 +86,105 @@ internal static partial class NativeCompiler
         _ => null
     };
 
-    // The compact compiler wraps at 64 bits. Even repeated addition without
-    // any multiplication can escape that range. Only keep bounded operations
-    // and known string concatenations on the direct machine-code path.
-    private static bool CompactArithmetic(BinaryExpression expression)
-    {
-        if (expression.Operator == "+" && (expression.IsInterpolation ||
+    private static bool IsSimpleStatement(Statement statement) =>
+        statement is AssignmentStatement or ExpressionStatement ||
+        statement is ForStatement { Initializer: AssignmentStatement, Increment: AssignmentStatement } loop &&
+        loop.Body.Statements.All(s => s is AssignmentStatement or ExpressionStatement);
+
+    private static bool IsStringAddition(BinaryExpression expression) =>
+        expression.Operator == "+" && (expression.IsInterpolation ||
             expression.Left is LiteralExpression { Value: string } ||
-            expression.Right is LiteralExpression { Value: string }))
-            return true;
-        if (expression.Left is not LiteralExpression { Value: decimal a } ||
-            expression.Right is not LiteralExpression { Value: decimal b } ||
-            a is < int.MinValue or > int.MaxValue || b is < int.MinValue or > int.MaxValue)
+            expression.Right is LiteralExpression { Value: string });
+
+    // Keep every intermediate within int32. Operations on two such endpoints
+    // always fit in a long, including multiplication and unary negation.
+    private readonly record struct IntegerBounds(long Min, long Max)
+    {
+        public IntegerBounds? Narrow() => Min >= int.MinValue && Max <= int.MaxValue ? this : null;
+    }
+
+    private static IntegerBounds? BoundInteger(Expression expression, Dictionary<string, IntegerBounds> bounds,
+        int depth = 0)
+    {
+        if (depth > 80) // Direct compiler's expression height limit.
+            return null;
+        switch (expression)
+        {
+            case LiteralExpression { Value: decimal n } literal when LiteralReason(literal) == null:
+                return new((long)n, (long)n);
+            case NameExpression name when bounds.TryGetValue(name.Name, out var value):
+                return value;
+            case UnaryExpression { Operator: "-" } unary when BoundInteger(unary.Operand, bounds, depth + 1) is { } x:
+                return new IntegerBounds(-x.Max, -x.Min).Narrow();
+            case BinaryExpression { Operator: "+" or "-" or "*" } binary
+                when BoundInteger(binary.Left, bounds, depth + 1) is { } a &&
+                    BoundInteger(binary.Right, bounds, depth + 1) is { } b:
+                if (binary.Operator == "+")
+                    return new IntegerBounds(a.Min + b.Min, a.Max + b.Max).Narrow();
+                if (binary.Operator == "-")
+                    return new IntegerBounds(a.Min - b.Max, a.Max - b.Min).Narrow();
+                long p = a.Min * b.Min, q = a.Min * b.Max, r = a.Max * b.Min, s = a.Max * b.Max;
+                return new IntegerBounds(Math.Min(Math.Min(p, q), Math.Min(r, s)),
+                    Math.Max(Math.Max(p, q), Math.Max(r, s))).Narrow();
+            default:
+                return null;
+        }
+    }
+
+    // A unit-step loop may update independent sums once per iteration. Remove
+    // every assigned name before bounding the limit or any term. In particular
+    // x = x + x must never use x's pre-loop value as a bound for later terms.
+    private static bool BoundLoop(ForStatement loop, Dictionary<string, IntegerBounds> bounds, CancellationToken token)
+    {
+        if (loop.Initializer is not AssignmentStatement start ||
+            loop.Condition is not BinaryExpression { Left: NameExpression index, Operator: "<" or "<=" } test ||
+            loop.Increment is not AssignmentStatement { Value: BinaryExpression
+                { Left: NameExpression counter, Operator: "+", Right: LiteralExpression { Value: 1m } } } step ||
+            index.Name != start.Name || step.Name != start.Name || counter.Name != start.Name ||
+            BoundInteger(start.Value, bounds) is not { } first)
             return false;
-        decimal result = expression.Operator switch { "+" => a + b, "-" => a - b, _ => a * b };
-        return result is >= int.MinValue and <= int.MaxValue;
+        bounds.Remove(start.Name);
+        var sums = new Dictionary<string, IntegerBounds>(StringComparer.Ordinal);
+        foreach (var write in loop.Body.Statements.OfType<AssignmentStatement>())
+        {
+            token.ThrowIfCancellationRequested();
+            if (!bounds.Remove(write.Name, out var initial))
+                return false;
+            sums.Add(write.Name, initial);
+        }
+        if (BoundInteger(test.Right, bounds) is not { } limit)
+            return false;
+        long end = Math.Max(first.Max, limit.Max + (test.Operator == "<=" ? 1 : 0));
+        if (end > int.MaxValue)
+            return false;
+        bounds[start.Name] = new(first.Min, end);
+        long iterations = end - first.Min;
+        foreach (var write in loop.Body.Statements.OfType<AssignmentStatement>())
+        {
+            token.ThrowIfCancellationRequested();
+            if (write.Value is not BinaryExpression { Left: NameExpression sum, Operator: "+" or "-" } update ||
+                sum.Name != write.Name || BoundInteger(update.Right, bounds) is not { } term)
+                return false;
+            long min = update.Operator == "+" ? term.Min : -term.Max;
+            long max = update.Operator == "+" ? term.Max : -term.Min;
+            IntegerBounds initial = sums[write.Name];
+            var range = new IntegerBounds(initial.Min + iterations * Math.Min(min, 0),
+                initial.Max + iterations * Math.Max(max, 0));
+            if (range.Narrow() == null)
+                return false;
+            sums[write.Name] = range;
+        }
+        foreach (var (name, range) in sums)
+            bounds[name] = range;
+        return true;
     }
 
     private static void CompileHosted(IReadOnlyList<Statement> program, string source, string destination,
-        string directory, bool overwrite, StandardFeatures features, CancellationToken token)
+        string directory, bool overwrite, StandardFeatures features, CancellationToken token,
+        bool incremental, bool debug, Action<string>? report)
     {
-        var (metadata, tree) = CEmitter.HostedTree(program, source, token);
+        List<int>? starts = incremental ? [] : null;
+        var (metadata, tree) = CEmitter.HostedTree(program, source, token, starts);
         string work = Directory.CreateTempSubdirectory("arcticc-hosted-").FullName;
         string staged = Path.Combine(work, OperatingSystem.IsWindows() ? "program.exe" : "program");
         try
@@ -105,9 +201,8 @@ internal static partial class NativeCompiler
                 timeout.CancelAfter(CompilerTimeout);
                 try
                 {
-                    int exit = SelfHostCommand.Lower(tree, file, timeout.Token, out string diagnostic);
-                    if (exit != 0)
-                        throw new NativeCompilationException($"Hosted compiler exited with {exit}. {diagnostic}");
+                    if (starts is null) LowerTree(tree, file, timeout.Token);
+                    else LowerIncrementally(source, tree, starts, file, timeout.Token, report);
                 }
                 catch (OperationCanceledException) when (!token.IsCancellationRequested)
                 {
@@ -119,7 +214,7 @@ internal static partial class NativeCompiler
                 Span<byte> size = stackalloc byte[4];
                 BinaryPrimitives.WriteUInt32LittleEndian(size, (uint)length);
                 file.Write(size);
-                file.Write("ACBC0001"u8);
+                file.Write(debug ? "ACBC000D"u8 : "ACBC0001"u8);
             }
             if (OperatingSystem.IsLinux())
                 File.SetUnixFileMode(staged, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);

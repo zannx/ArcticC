@@ -9,6 +9,8 @@ internal static class Program
     {
         if (args.Length > 0 && args[0] == "--kernel-gdb-bridge")
             return args.Length == 3 ? FreestandingKernelDebugTransport.RunGdbWorkerAsync(args[1], args[2]).GetAwaiter().GetResult() : 2;
+        if (args.Length > 0 && args[0] == "--safe-editor-worker")
+            return args.Length == 3 ? EditorRun.RunWorker(args[2], [], args[1]) : 2;
         if (args.Length > 0 && args[0] == "--editor-worker")
         {
             int separator = Array.IndexOf(args, "--", 1);

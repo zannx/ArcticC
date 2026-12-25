@@ -32,6 +32,10 @@
 #define AC_NUMBER_DIGITS 18
 #define AC_NO_VARIABLE_SLOT SIZE_MAX
 
+#if defined(ARCTICC_HOSTED) && defined(ARCTICC_ENABLE_HTTP)
+#define ARCTICC_HOSTED_WEB 1
+#endif
+
 typedef struct AcScope AcScope;
 typedef struct AcArray AcArray;
 typedef struct AcObject AcObject;
@@ -95,6 +99,9 @@ typedef struct AcRootFrame {
     AcScope *scope;
     AcValue *slots;
     size_t slot_count;
+#ifdef ARCTICC_HOSTED_WEB
+    void *calls; /* Also release prepared calls on a handler error. */
+#endif
 } AcRootFrame;
 
 typedef struct {
@@ -333,6 +340,12 @@ static AC_TLS size_t ac_module_capacity;
 static AC_TLS AcArray *ac_command_arguments;
 static AC_TLS int ac_input_skip_lf;
 static AC_TLS int ac_byte_input_at_start;
+#ifdef ARCTICC_HOSTED_WEB
+static AC_TLS uint64_t ac_web_deadline;
+static AC_TLS int ac_web_printing;
+static _Noreturn void ac_web_abort(void);
+static int ac_network_remaining(uint64_t deadline);
+#endif
 #ifdef _WIN32
 static AC_TLS int ac_stdin_binary;
 #endif
@@ -493,9 +506,13 @@ AC_API _Noreturn void ac_fail(AcSpan span, const char *format, ...)
     va_list arguments;
 
 #ifdef ARCTICC_ENABLE_WORKERS
-    // Native errors are fatal. Only the first failing thread reports and
-    // terminates the process, even if several jobs fail together.
-    ac_wait_turn(&ac_fatal);
+    // Outside a routed handler only the first failing thread reports and exits.
+#ifdef ARCTICC_HOSTED_WEB
+    if (ac_web_deadline)
+        fputs("Web handler: ", stderr);
+    else
+#endif
+        ac_wait_turn(&ac_fatal);
 #endif
     (void)fflush(stdout);
     fprintf(stderr, "%s:%d:%d: error: ", file, line, column);
@@ -504,6 +521,10 @@ AC_API _Noreturn void ac_fail(AcSpan span, const char *format, ...)
     va_end(arguments);
     fputc('\n', stderr);
     (void)fflush(stderr);
+#ifdef ARCTICC_HOSTED_WEB
+    if (ac_web_deadline)
+        ac_web_abort();
+#endif
 #ifdef ARCTICC_ENABLE_WORKERS
     _Exit(EXIT_FAILURE);
 #else
@@ -2169,6 +2190,13 @@ static void ac_sleep(long double milliseconds, AcSpan span)
 
     if (fflush(stdout) != 0)
         ac_fail(span, "Could not flush standard output.");
+#ifdef ARCTICC_HOSTED_WEB
+    if (ac_web_deadline) {
+        int remaining = ac_network_remaining(ac_web_deadline);
+        if (milliseconds > remaining)
+            milliseconds = remaining;
+    }
+#endif
     if (milliseconds == 0.0L)
         return;
 
@@ -2259,6 +2287,9 @@ AC_API AcValue ac_invoke(
     case AC_CALL_PRINT:
 #ifdef ARCTICC_ENABLE_WORKERS
         ac_wait_turn(&ac_printing);
+#ifdef ARCTICC_HOSTED_WEB
+        ac_web_printing = 1;
+#endif
 #endif
         for (size_t index = 0; index < callable.arity; index++) {
             if (index != 0)
@@ -2266,6 +2297,9 @@ AC_API AcValue ac_invoke(
             ac_print_value(arguments[index]);
         }
 #ifdef ARCTICC_ENABLE_WORKERS
+#ifdef ARCTICC_HOSTED_WEB
+        ac_web_printing = 0;
+#endif
         atomic_flag_clear_explicit(&ac_printing, memory_order_release);
 #endif
         return ac_null();

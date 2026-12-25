@@ -33,7 +33,7 @@ export func serveReport(port, title, fields, timeoutMs = 10000) {
 export func serveJson(port, value, timeoutMs = 10000) {
     return http.serveOnce(port, "application/json; charset=utf-8", json.stringify(value), timeoutMs);
 }
-° A persistent interpreter host. Names bind to top-level functions at startup. °
+° The local server binds handler names to top-level functions at startup. °
 export func route(method, pattern, handler) {
     return [method, pattern, handler];
 }

@@ -65,13 +65,14 @@ public sealed partial class Interpreter
         if (operation == "fs.currentDirectory")
         {
             StandardArity(operation, args, 0, span);
-            return Directory.GetCurrentDirectory();
+            return SafeExecutionPolicy.ProjectRoot ?? Directory.GetCurrentDirectory();
         }
 
         StandardArity(operation, args, 1, span);
         string path = StandardString(args[0], operation, span);
         if (path.Length == 0 || path.Contains('\0'))
             throw new LanguageException(span, "A file or directory path must be nonempty and contain no NUL.");
+        path = SafeExecutionPolicy.ResolvePath(path, span, write: operation == "fs.makeDirectory");
 
         try
         {
@@ -87,11 +88,17 @@ public sealed partial class Interpreter
                         return true;
                     if (!Directory.Exists(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(fullPath))))
                         return false;
+                    SafeExecutionPolicy.ReserveWrite(0, span);
                     Directory.CreateDirectory(fullPath);
                     return true;
                 case "fs.entries":
-                    return new ArrayValue(Directory.EnumerateFileSystemEntries(path)
-                        .Select(entry => (object?)Path.GetFileName(entry)).ToArray());
+                    var entries = Directory.EnumerateFileSystemEntries(path);
+                    if (SafeExecutionPolicy.ProjectRoot is not null)
+                        entries = entries.Take(GlobMaximumMatches + 1);
+                    object?[] names = entries.Select(entry => (object?)Path.GetFileName(entry)).ToArray();
+                    if (SafeExecutionPolicy.ProjectRoot is not null && names.Length > GlobMaximumMatches)
+                        throw new LanguageException(span, $"Safe mode limits directory listings to {GlobMaximumMatches} entries.");
+                    return new ArrayValue(names);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException

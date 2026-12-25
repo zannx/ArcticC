@@ -31,6 +31,9 @@ The rights holders provide these components under the MIT license
   - `NativeStandardData.c`
   - `NativeStandardNetwork.c`
   - `NativeStandardTimeCrypto.c`
+  - `NativeStandardSqlite.c`
+  - `NativeHosted.c`
+  - `NativeHostedWeb.c`
 - The freestanding user-application SDK in `ArcticC/Compiler/`:
   - `FreestandingProcessAbi.s`
   - `FreestandingUserRuntime.s`

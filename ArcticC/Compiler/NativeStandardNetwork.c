@@ -186,6 +186,21 @@ static int ac_network_remaining(uint64_t deadline)
     return now >= deadline ? 0 : (int)(deadline - now);
 }
 
+static int ac_network_timeout(AcValue value, AcSpan span)
+{
+    int timeout = ac_network_integer(value, "Timeout in milliseconds", AC_NETWORK_TIMEOUT_LIMIT, span);
+#ifdef ARCTICC_HOSTED_WEB
+    if (ac_web_deadline) {
+        int remaining = ac_network_remaining(ac_web_deadline);
+        if (!remaining)
+            ac_fail(span, "Web handler timed out.");
+        if (timeout > remaining)
+            return remaining;
+    }
+#endif
+    return timeout;
+}
+
 static int ac_network_nonblocking(AcNetworkSocket socket_fd)
 {
 #ifdef _WIN32
@@ -364,7 +379,7 @@ static AcValue ac_network_exchange(const AcArray *args, AcSpan span)
     int ready;
     int port = ac_network_integer(args->values[1], "Port", 65535, span);
     AcText body = ac_network_body(args->values[2], span);
-    int timeout = ac_network_integer(args->values[3], "Timeout in milliseconds", AC_NETWORK_TIMEOUT_LIMIT, span);
+    int timeout = ac_network_timeout(args->values[3], span);
     uint64_t deadline = ac_network_now() + (uint64_t)timeout;
 
     ac_network_identifier(args->values[0], "Host", host, AC_NETWORK_HOST_LENGTH, 0, span);
@@ -636,7 +651,7 @@ static AcValue ac_network_http_client(const char *operation, const char *url, co
 }
 #endif
 
-static AcNetworkSocket ac_network_open_listener(int port)
+static AcNetworkSocket ac_network_open_listener(int port, int backlog)
 {
     struct sockaddr_in local = {0};
     AcNetworkSocket listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -652,7 +667,7 @@ static AcNetworkSocket ac_network_open_listener(int port)
     local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     local.sin_port = htons((unsigned short)port);
     if (!ac_network_nonblocking(listener) ||
-        bind(listener, (const struct sockaddr *)&local, sizeof(local)) != 0 || listen(listener, 1) != 0) {
+        bind(listener, (const struct sockaddr *)&local, sizeof(local)) != 0 || listen(listener, backlog) != 0) {
         ac_network_close(listener);
         return AC_NETWORK_BAD_SOCKET;
     }
@@ -771,12 +786,12 @@ static AcValue ac_network_serve_once(const AcArray *args, AcSpan span)
     AcValue result[2];
     int port = ac_network_integer(args->values[0], "Port", 65535, span);
     AcText body = ac_network_body(args->values[2], span);
-    int timeout = ac_network_integer(args->values[3], "Timeout in milliseconds", AC_NETWORK_TIMEOUT_LIMIT, span);
+    int timeout = ac_network_timeout(args->values[3], span);
     uint64_t deadline = ac_network_now() + (uint64_t)timeout;
     ac_network_identifier(args->values[1], "Content type", content_type, AC_NETWORK_CONTENT_TYPE_LENGTH, 1, span);
     if (!ac_network_socket_system_start())
         ac_fail(span, "Could not initialize socket support.");
-    listener = ac_network_open_listener(port);
+    listener = ac_network_open_listener(port, 1);
     if (listener == AC_NETWORK_BAD_SOCKET) {
         error = "Could not bind the listening port on 127.0.0.1.";
     } else {
@@ -810,6 +825,10 @@ static AcValue ac_network_serve_once(const AcArray *args, AcSpan span)
 }
 #endif
 
+#ifdef ARCTICC_HOSTED_WEB
+static AcValue ac_hosted_web_serve(const AcArray *args, AcSpan span);
+#endif
+
 static AcValue ac_standard_network(const char *operation, AcArray *args, AcSpan span)
 {
     if (strcmp(operation, "net.resolve") == 0) {
@@ -837,7 +856,11 @@ static AcValue ac_standard_network(const char *operation, AcArray *args, AcSpan 
         return ac_text(name, strlen(name), 0);
     }
     if (strcmp(operation, "http.serve") == 0)
-        ac_fail(span, "Routed web servers require the hosted interpreter. Use 'arcticc run' for this program.");
+#ifdef ARCTICC_HOSTED
+        return ac_hosted_web_serve(args, span);
+#else
+        ac_fail(span, "Use the bundled hosted compiler or 'arcticc run' for routed web servers.");
+#endif
     if (strcmp(operation, "http.get") == 0 || strcmp(operation, "http.post") == 0) {
         char url[AC_NETWORK_URL_LENGTH + 1];
         char content_type[AC_NETWORK_CONTENT_TYPE_LENGTH + 1];
@@ -846,8 +869,7 @@ static AcValue ac_standard_network(const char *operation, AcArray *args, AcSpan 
         int timeout;
         ac_network_validate_arity(operation, args, is_post ? 4 : 2, span);
         ac_network_url(args->values[0], url, span);
-        timeout = ac_network_integer(args->values[is_post ? 3 : 1], "Timeout in milliseconds",
-            AC_NETWORK_TIMEOUT_LIMIT, span);
+        timeout = ac_network_timeout(args->values[is_post ? 3 : 1], span);
         if (is_post) {
             ac_network_identifier(args->values[1], "Content type", content_type,
                 AC_NETWORK_CONTENT_TYPE_LENGTH, 1, span);

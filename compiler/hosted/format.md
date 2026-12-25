@@ -3,6 +3,8 @@
 All scalars are little-endian u32, table IDs and registers zero-based, no padding. Repetition in [].
 The .NET driver builds metadata once and appends the output of lower directly after it.
 Runtime file layout: [unmodified host bytes] [metadata] [lower output] u32 payloadByteCount ASCII "ACBC0001" (8 bytes). Count covers metadata + lower output only.
+Interactive debug images use "ACBC000D" with the same payload. The runtime
+enters its line debugger only when the environment also sets ARCTICC_DEBUG=1.
 
 ## Metadata (not passed to lower)
 - numStrings [byteLength UTF-8 bytes] (no terminator, may contain embedded NUL for literals, id 0 is empty)

@@ -7,11 +7,16 @@
 ArcticC is a general-purpose programming language with English and Slovenian
 keywords. Source files use the `.arcticc` extension.
 
-[ArcticC 2.0.0](docs/release-2.0.md) includes a [compiler written in ArcticC](compiler/README.md).
+[ArcticC 2.1.0](docs/release-2.1.md) adds restricted source execution.
+Use `arcticc check --safe Examples/typed.arcticc` to check a program, then
+`arcticc run --safe Examples/typed.arcticc` to run with file, network,
+time and memory limits. See the [limits and trust model](docs/release-2.1.md#what-these-controls-protect).
+
+ArcticC includes a [compiler written in ArcticC](compiler/README.md).
 It builds itself for Windows and Linux x86-64. Use
 `arcticc compile Examples/typed.arcticc --verbose` in the full package.
 The full CLI and IDE compile ordinary x64 applications without a local GCC
-installation. See [compiler selection](docs/release-2.0.md#choose-a-compiler)
+installation. See [compiler selection](docs/release-2.1.md#choose-a-compiler)
 and the [standalone compiler](compiler/README.md#language-subset).
 
 Try the [ArcticC Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with six editable programs,
@@ -721,7 +726,9 @@ bundled compiler. `--verbose` reports `Backend: self` for direct machine code or
 `Backend: self (hosted)` for bytecode packaged with the full native runtime.
 Both produce a single executable that runs without the ArcticC CLI or .NET.
 `--backend self` requires a bundled compiler. Use `--backend gcc` to select
-GCC explicitly. Debug, incremental and other architecture builds still use GCC.
+GCC explicitly. Use `--backend self --debug` for line debugging or
+`--incremental` for reuse on x64. Native GDB symbols and other architecture
+builds still use GCC. Freestanding builds can use GNU Binutils directly.
 Plain .NET source builds use GCC until you [bootstrap the compiler](compiler/README.md#build-from-a-checkout).
 
 This PowerShell example keeps the generated program in a new isolated temporary

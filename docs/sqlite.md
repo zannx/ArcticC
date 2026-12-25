@@ -1,10 +1,15 @@
 # SQLite databases
 
-Use `std:sqlite` with `arcticc run` to keep data between program runs.
-The hosted interpreter loads the system SQLite library on first use
-(`winsqlite3.dll` on Windows, `libsqlite3.so.0` on Linux,
-`/usr/lib/libsqlite3.dylib` on macOS). The browser Playground, WebAssembly
-export, native compiler and freestanding targets do not support this module.
+Use `std:sqlite` to keep data between runs of a script or compiled program.
+On x64 Windows and Linux the full ArcticC CLI can compile database programs
+with its bundled runtime. Both `arcticc compile` and `arcticc compile --backend self`
+select that runtime automatically for programs that import `std:sqlite`.
+
+The program loads the system SQLite library on first use. Windows uses
+`winsqlite3.dll` from the system directory and Linux uses `libsqlite3.so.0`.
+The interpreter also supports macOS through `/usr/lib/libsqlite3.dylib`.
+Safe mode blocks SQLite access. The GCC backend, freestanding targets,
+browser Playground and WebAssembly export do not support this module.
 
 ## Record a reading
 
@@ -20,6 +25,25 @@ arcticc run Examples/sdk/sqlite/main.arcticc -- weather.sqlite "Škofja Loka" -5
 The first call records 20 °C in Bled. The second reports two samples for
 Bled with a mean of 21.5 °C. The third starts a separate series in the same
 file. Relative paths start at the current working directory.
+
+To add another reading to the same database from a compiled program, run
+these commands on Windows in PowerShell.
+
+~~~powershell
+arcticc compile Examples/sdk/sqlite/main.arcticc -o weather.exe
+.\weather.exe weather.sqlite Bled 27
+~~~
+
+On Linux, use the following commands.
+
+~~~sh
+arcticc compile Examples/sdk/sqlite/main.arcticc -o weather
+./weather weather.sqlite Bled 27
+~~~
+
+After the three interpreter calls above, either executable prints
+`Bled | samples=3 | average=23.33 °C`. Pass arguments directly to the
+executable. The `--` separator is for `arcticc run`.
 
 ## Bind values
 
@@ -94,5 +118,7 @@ Each statement accepts up to 64 KiB of SQL, 256 parameters and 4 MiB of
 bound text. SQLite's value and row length limit is set to 4 MiB. A query
 returns at most 10,000 rows, 100,000 cells and 4 MiB of text. Larger results
 raise an error. Select fewer columns or page with `ORDER BY` and `LIMIT`.
-A busy database can wait up to one second for a lock. Cancellation is checked
-between statements and rows and periodically during SQL execution.
+A busy database can wait up to one second for a lock. The interpreter checks
+for cancellation between statements and rows and periodically during SQL
+execution. In compiled web handlers, SQLite checks the request deadline
+between statements and periodically during SQL execution.

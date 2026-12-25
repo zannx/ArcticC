@@ -10,20 +10,20 @@ internal static partial class CEmitter
     // Only the tree goes to the ArcticC lowering pass. Strings, source positions
     // and declaration tables travel unchanged to the standalone runtime.
     internal static (byte[] Metadata, byte[] Tree) HostedTree(
-        IReadOnlyList<Statement> program, string sourceName, CancellationToken token) =>
-        new Emitter(sourceName, false).Serialize(program, token);
+        IReadOnlyList<Statement> program, string sourceName, CancellationToken token, List<int>? starts = null) =>
+        new Emitter(sourceName, false).Serialize(program, token, starts);
 
     private sealed partial class Emitter
     {
-        public (byte[], byte[]) Serialize(IReadOnlyList<Statement> program, CancellationToken token)
+        public (byte[], byte[]) Serialize(IReadOnlyList<Statement> program, CancellationToken token, List<int>? starts)
         {
             DiscoverStatements(program, _programLayout, 0);
-            return new TreeWriter(this, token).Write(program);
+            return new TreeWriter(this, token, starts).Write(program);
         }
 
         // ABI shared with compiler/hosted/lower.arcticc and NativeHosted.c.
         // See compiler/hosted/format.md. Metadata uses zero-based table indices.
-        private sealed class TreeWriter(Emitter owner, CancellationToken token)
+        private sealed class TreeWriter(Emitter owner, CancellationToken token, List<int>? starts)
         {
             private readonly Dictionary<string, int> strings = new(StringComparer.Ordinal) { [""] = 0 };
             private readonly Dictionary<SourceSpan, int> spans = [];
@@ -165,6 +165,7 @@ internal static partial class CEmitter
 
             private void Body(ScopeLayout scope, IReadOnlyList<Statement> statements)
             {
+                starts?.Add(checked((int)tree.Position));
                 layout = scope;
                 Words(scope.Count);
                 Sequence(statements, 0);

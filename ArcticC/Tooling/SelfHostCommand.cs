@@ -21,6 +21,13 @@ internal static class SelfHostCommand
 
     internal static bool HasHostedCompiler => Available("Lower", "lower") && Available("Host", "host");
 
+    internal static byte[] LowerFingerprint()
+    {
+        using Stream lower = typeof(SelfHostCommand).Assembly.GetManifestResourceStream(Resource("Lower"))
+            ?? File.OpenRead(Standalone(Executable("lower")));
+        return System.Security.Cryptography.SHA256.HashData(lower);
+    }
+
     internal static Stream OpenRuntime(bool needsHttpOrCrypto)
     {
         bool basic = OperatingSystem.IsLinux() && !needsHttpOrCrypto && Available("HostBasic", "host-basic");

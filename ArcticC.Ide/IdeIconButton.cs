@@ -9,7 +9,7 @@ internal enum IdeIcon
     NewFile, OpenFile, Save, Run, Stop, Browser, Debug, Continue, Build, SystemImage, Package,
     Explorer, Project, Refresh, Designer, Xml, ConvertToForm, ConvertToWindow, Step, Close, Memory, Search,
     Commands, NewFolder, Cut, Copy, Paste, Rename, Trash, Download, Upload, ColorPicker, RunFile, Definition, NavigateBack,
-    Problems, Tests, PreviewStatus, Pause, Capture,
+    Problems, Tests, PreviewStatus, Pause, Capture, SafeRun,
 }
 
 internal sealed class IdeIconButton : Button
@@ -118,6 +118,10 @@ internal sealed class IdeIconButton : Button
                 DrawLines((5, 21), (5, 3), (14, 3), (19, 8), (19, 21), (5, 21));
                 DrawLines((14, 3), (14, 8), (19, 8));
                 graphics.FillPolygon(brush, [new PointF(10, 10), new PointF(16, 14), new PointF(10, 18)]);
+                break;
+            case IdeIcon.SafeRun:
+                DrawLines((12, 2), (21, 6), (19, 15), (16, 19), (12, 22), (8, 19), (5, 15), (3, 6), (12, 2));
+                graphics.FillPolygon(brush, [new PointF(10, 7), new PointF(16, 11), new PointF(10, 15)]);
                 break;
             case IdeIcon.Definition:
                 DrawLines((13, 4), (20, 4), (20, 20), (13, 20));

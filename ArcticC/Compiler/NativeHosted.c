@@ -374,6 +374,75 @@ static void ac_host_decode(AcHostedReader *reader, AcHostedImage *image)
         ac_host_require(image->modules[i].body < image->block_count);
 }
 
+/* Only the initial thread of an explicitly started debug image owns the
+ * console. Background worker tasks never compete for debugger commands. */
+static AC_TLS int ac_debug_active, ac_debug_step, ac_debug_break, ac_debug_depth;
+static AC_TLS AcSpan ac_debug_previous;
+
+static void ac_debug_locals(const AcScope *scope)
+{
+    for (size_t i = 0; i < scope->variable_count; ++i) {
+        const AcVariable *variable = &scope->variables[i];
+        if (!variable->name) continue;
+        const AcValue *value = &variable->value;
+        fprintf(stderr, "%s = ", variable->name);
+        switch (value->kind) {
+        case AC_VALUE_BOOL: fputs(value->as.boolean ? "true" : "false", stderr); break;
+        case AC_VALUE_NULL: fputs("null", stderr); break;
+        case AC_VALUE_NUMBER: {
+            char text[128];
+            size_t n = ac_format_number(ac_number_value(value), text, sizeof(text), ac_runtime_span());
+            fwrite(text, 1, n, stderr);
+            break;
+        }
+        case AC_VALUE_TEXT:
+            for (size_t j = 0; j < value->as.text.length && j < 128; j++) {
+                unsigned char ch = (unsigned char)value->as.text.bytes[j];
+                fputc(ch < 32 || ch == 127 ? '?' : ch, stderr);
+            }
+            if (value->as.text.length > 128) fputs("...", stderr);
+            break;
+        case AC_VALUE_ARRAY: fputs("<array>", stderr); break;
+        case AC_VALUE_LIST: fputs("<list>", stderr); break;
+        case AC_VALUE_DICT: fputs("<dict>", stderr); break;
+        default: fputs("<object>", stderr); break;
+        }
+        fputc('\n', stderr);
+    }
+}
+
+static void ac_debug_line(AcSpan span, const AcScope *scope, int depth)
+{
+    if (span.line < 1 || (ac_debug_previous.file == span.file &&
+        ac_debug_previous.line == span.line && ac_debug_depth == depth)) return;
+    ac_debug_previous = span;
+    ac_debug_depth = depth;
+    if (!ac_debug_step && span.line != ac_debug_break) return;
+    fflush(stdout);
+    fprintf(stderr, "Stopped at %s:%d:%d (depth %d)\n", span.file, span.line, span.column, depth);
+    for (;;) {
+        fputs("[s]tep [c]ontinue [b N] breakpoint [l]ocals [q]uit > ", stderr);
+        fflush(stderr);
+        char command[128];
+        if (!fgets(command, sizeof(command), stdin)) { ac_debug_active = 0; return; }
+        command[strcspn(command, "\r\n")] = 0;
+        if (!strcmp(command, "q")) exit(130);
+        if (!strcmp(command, "s") || !strcmp(command, "c")) {
+            ac_debug_step = command[0] == 's';
+            return;
+        }
+        if (!strcmp(command, "l")) ac_debug_locals(scope);
+        else if (command[0] == 'b' && command[1] == ' ') {
+            char *end;
+            errno = 0;
+            long line = strtol(command + 2, &end, 10);
+            if (!errno && end != command + 2 && !*end && line >= 0 && line <= INT_MAX)
+                ac_debug_break = (int)line;
+            else fputs("Expected a line number (0 clears).\n", stderr);
+        }
+    }
+}
+
 static AcFlow ac_execute(AcBlock block, AcScope *scope, int call_depth)
 {
     const AcHostedImage *image = block->image;
@@ -387,10 +456,14 @@ static AcFlow ac_execute(AcBlock block, AcScope *scope, int call_depth)
     AcFlow flow = ac_next();
     AcRootFrame frame;
     ac_gc_enter(&frame, scope, values, block->registers);
+#ifdef ARCTICC_HOSTED_WEB
+    frame.calls = calls;
+#endif
     uint32_t pending = 0;
     for (;;) {
         uint32_t op = ip[0];
         AcSpan span = image->spans[ip[1]];
+        if (ac_debug_active && ip[1]) ac_debug_line(span, scope, call_depth);
         const uint32_t *a = ip + 2;
         ip += ac_host_width[op];
         switch (op) {
@@ -503,6 +576,10 @@ static AcFlow ac_execute(AcBlock block, AcScope *scope, int call_depth)
             goto done;
         case AC_OP_SAFE:
             ac_host_require(!pending);
+#ifdef ARCTICC_HOSTED_WEB
+            if (ac_web_deadline && !ac_network_remaining(ac_web_deadline))
+                ac_fail(span, "Web handler timed out.");
+#endif
             ac_gc_safepoint(&frame);
             break;
         }
@@ -536,8 +613,11 @@ static void ac_host_load(AcHostedImage *image)
 #else
     ac_host_require(fseeko(file, -(int64_t)sizeof(footer), SEEK_END) == 0);
 #endif
-    ac_host_require(fread(footer, 1, sizeof(footer), file) == sizeof(footer) &&
-        memcmp(footer + 4, "ACBC0001", 8) == 0);
+    ac_host_require(fread(footer, 1, sizeof(footer), file) == sizeof(footer));
+    int debugger = !memcmp(footer + 4, "ACBC000D", 8);
+    ac_host_require(debugger || !memcmp(footer + 4, "ACBC0001", 8));
+    const char *debug = debugger ? getenv("ARCTICC_DEBUG") : NULL;
+    ac_debug_step = ac_debug_active = debug && !strcmp(debug, "1");
     AcHostedReader reader = { footer, sizeof(footer) };
     uint32_t count = ac_host_read(&reader);
     int64_t offset = -(int64_t)sizeof(footer) - count;

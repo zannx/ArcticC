@@ -26,6 +26,13 @@ namespace ArcticC
 
         public static int Main(string[] args)
         {
+            if (args.Length != 0 && args[0] == "--safe-worker") return SafeRun.Worker(args[1..]);
+            if (args.Length > 0 && (EqualsCommand(args[0], "run") || EqualsCommand(args[0], "check"))
+                && args.TakeWhile(arg => arg != "--").Contains("--safe"))
+            {
+                if (Console.IsInputRedirected) Console.InputEncoding = new UTF8Encoding(false);
+                if (Console.IsOutputRedirected) Console.OutputEncoding = new UTF8Encoding(false);
+            }
             // Like LSP and DAP, the native compiler owns the byte streams.
             // Parse its command line before the managed help and tracing options.
             if (args.Length > 0 && EqualsCommand(args[0], "selfhost"))
@@ -119,6 +126,8 @@ namespace ArcticC
             }
 
             string toolCommand = commandArguments[0].ToLowerInvariant();
+            if ((toolCommand is "run" or "check") && commandArguments.Contains("--safe"))
+                return SafeRun.Launch(commandArguments, programArguments, input, output, error);
             if (toolCommand is "graph" or "export" or "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve")
             {
                 if (hasProgramArgumentSeparator)
@@ -1279,9 +1288,11 @@ namespace ArcticC
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
+            output.WriteLine("  arcticc run|check --safe <file|directory> [--allow-write] [--allow-network]");
+            output.WriteLine("    [--memory-mb 256] [--cpu-seconds 10] [--timeout 30]   Project read access only by default");
             output.WriteLine("  arcticc selfhost --help   Show the self-hosted Windows/Linux x64 compiler options");
             output.WriteLine("  arcticc compile --backend self <file> -o <new-file>   Require the self-hosted x64 compiler");
-            output.WriteLine("  --backend auto|self|gcc   Full x64 builds use self (direct or hosted). Debug and incremental builds use GCC.");
+            output.WriteLine("  --backend auto|self|gcc   Full x64 builds support --incremental. Use --backend self --debug for line debugging without GCC.");
             output.WriteLine("  --verbose   Report the compiler backend and the reason for using GCC");
             output.WriteLine("  arcticc compile <file> [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
             output.WriteLine("  arcticc new <template> <directory> [--github]  Create a project (see arcticc new --list)");

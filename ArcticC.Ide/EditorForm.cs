@@ -60,6 +60,7 @@ internal sealed partial class EditorForm : Form
     private readonly IdeIconButton saveButton = MakeCommandButton(IdeIcon.Save);
     private readonly IdeIconButton runButton = MakeCommandButton(IdeIcon.Run, primary: true);
     private readonly IdeIconButton runCurrentButton = MakeCommandButton(IdeIcon.RunFile);
+    private readonly IdeIconButton safeRunButton = MakeCommandButton(IdeIcon.SafeRun);
     private readonly IdeIconButton stopButton = MakeCommandButton(IdeIcon.Stop);
     private readonly IdeIconButton browserPreviewButton = MakeCommandButton(IdeIcon.Browser);
     private readonly IdeIconButton projectSearchButton = MakeCommandButton(IdeIcon.Search);
@@ -188,6 +189,8 @@ internal sealed partial class EditorForm : Form
         AddToolbarButton(toolbar, runButton, "Zaženi program", "Zaženi program (F5)", () => _ = RunWorkspaceAsync());
         AddToolbarButton(toolbar, runCurrentButton, "Zaženi trenutno datoteko", "Zaženi trenutno datoteko (Ctrl+Alt+F5)",
             () => _ = RunCurrentDocumentAsync());
+        AddToolbarButton(toolbar, safeRunButton, "Varni zagon", "Varni zagon datoteke brez pisanja in omrežja (Ctrl+Shift+F5)",
+            () => _ = RunCurrentDocumentAsync(safe: true));
         AddToolbarButton(toolbar, stopButton, "Ustavi program", "Ustavi program (Shift+F5)", StopProgram);
         AddToolbarButton(toolbar, browserPreviewButton, "Predogled v brskalniku", "Odpri lokalni predogled v brskalniku (Ctrl+F5)",
             () => _ = RunWorkspaceAsync(browserPreview: true));
@@ -503,6 +506,9 @@ internal sealed partial class EditorForm : Form
             case Keys.Control | Keys.Alt | Keys.F5:
                 _ = RunCurrentDocumentAsync();
                 return true;
+            case Keys.Control | Keys.Shift | Keys.F5:
+                _ = RunCurrentDocumentAsync(safe: true);
+                return true;
             case Keys.Shift | Keys.F5:
                 StopProgram();
                 return true;
@@ -528,7 +534,7 @@ internal sealed partial class EditorForm : Form
         outputTimer.Start();
         if (session is null)
         {
-            status.Text = "Izvajanje …";
+            status.Text = run.IsRestricted ? "Varni zagon · samo branje · brez omrežja …" : "Izvajanje …";
             consoleInput.Focus();
         }
 
@@ -672,6 +678,7 @@ internal sealed partial class EditorForm : Form
         runButton.Enabled = CanStartProgram && CanRunProject;
         SetCommandVisible(runCurrentButton, workspaceProjectRoot is not null);
         runCurrentButton.Enabled = CanStartProgram && CanRunCurrentDocument;
+        safeRunButton.Enabled = CanStartProgram && CanRunCurrentDocument;
         UpdateBrowserPreviewControl();
         stopButton.Enabled = activeCancellation is { IsCancellationRequested: false }
             || nativeDebugCancellation is { IsCancellationRequested: false }

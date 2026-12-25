@@ -60,7 +60,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc binutils libcurl4-openssl-dev libssl-dev qemu-system-x86
+          sudo apt-get install -y --no-install-recommends gcc binutils libcurl4-openssl-dev libssl-dev libsqlite3-0 qemu-system-x86
 
       - name: Set up GCC on Windows
         if: runner.os == 'Windows'
@@ -144,6 +144,14 @@ jobs:
 
       - name: Compare hosted executables with the interpreter
         run: python -B compiler/tests/hosted.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll
+
+      - name: Exercise restricted runs and bundled compiler features
+        shell: pwsh
+        run: |
+          foreach ($case in 'safe_run','direct_arithmetic','hosted_tools','hosted_sqlite','hosted_web') {
+            python -B "compiler/tests/$case.py" --cli ArcticC/bin/Release/net10.0/ArcticC.dll
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: Rebuild the compiler in a diskless QEMU guest
         if: runner.os == 'Linux'
