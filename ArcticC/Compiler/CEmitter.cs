@@ -558,20 +558,39 @@ internal static partial class CEmitter
             }
         }
 
-        private static string NativeBinaryOperator(BinaryExpression binary) => binary.Operator switch
+        // Keep this order in sync with AcBinaryOperator in NativeRuntime.c.
+        private static readonly string[] BinarySymbols =
+        [
+            "AC_BINARY_EQUAL",
+            "AC_BINARY_NOT_EQUAL",
+            "AC_BINARY_XOR",
+            "AC_BINARY_LESS",
+            "AC_BINARY_LESS_EQUAL",
+            "AC_BINARY_GREATER",
+            "AC_BINARY_GREATER_EQUAL",
+            "AC_BINARY_ADD",
+            "AC_BINARY_SUBTRACT",
+            "AC_BINARY_MULTIPLY",
+            "AC_BINARY_DIVIDE",
+            "AC_BINARY_REMAINDER",
+        ];
+
+        private static string NativeBinaryOperator(BinaryExpression binary) => BinarySymbols[BinaryOrdinal(binary)];
+
+        private static int BinaryOrdinal(BinaryExpression binary) => binary.Operator switch
         {
-            "==" => "AC_BINARY_EQUAL",
-            "!=" => "AC_BINARY_NOT_EQUAL",
-            "xor" => "AC_BINARY_XOR",
-            "<" => "AC_BINARY_LESS",
-            "<=" => "AC_BINARY_LESS_EQUAL",
-            ">" => "AC_BINARY_GREATER",
-            ">=" => "AC_BINARY_GREATER_EQUAL",
-            "+" => "AC_BINARY_ADD",
-            "-" => "AC_BINARY_SUBTRACT",
-            "*" => "AC_BINARY_MULTIPLY",
-            "/" => "AC_BINARY_DIVIDE",
-            "%" => "AC_BINARY_REMAINDER",
+            "==" => 0,
+            "!=" => 1,
+            "xor" => 2,
+            "<" => 3,
+            "<=" => 4,
+            ">" => 5,
+            ">=" => 6,
+            "+" => 7,
+            "-" => 8,
+            "*" => 9,
+            "/" => 10,
+            "%" => 11,
             _ => throw new LanguageException(binary.Span, $"Unexpected binary operator '{binary.Operator}'."),
         };
 

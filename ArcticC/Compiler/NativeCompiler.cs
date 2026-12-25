@@ -188,21 +188,8 @@ internal static partial class NativeCompiler
             : incremental ? "incremental build"
             : architecture is not (NativeArchitecture.AnyCpu or NativeArchitecture.X64) ? "requested architecture"
             : SelfHostCommand.UnavailableReason();
-        if (backend == CompilerBackend.Self)
-        {
-            if (gccReason is not null)
-                throw new NativeCompilationException($"Cannot use --backend self: {gccReason}.");
-            string? rejection = CompileSelfHosted(source, output, outputDirectory, overwriteExistingFile, cancellationToken);
-            if (rejection is not null)
-            {
-                int separator = rejection.IndexOf(" - ", StringComparison.Ordinal);
-                if (separator > 5 && int.TryParse(rejection.AsSpan(5, separator - 5), out int line) && line > 0)
-                    throw new LanguageException(new SourceSpan(line, 1), rejection[(separator + 3)..]);
-                throw new LanguageException(new SourceSpan(1, 1), rejection);
-            }
-            reportBackend?.Invoke("Backend: self");
-            return output;
-        }
+        if (backend == CompilerBackend.Self && gccReason is not null)
+            throw new NativeCompilationException($"Cannot use --backend self: {gccReason}.");
 
         IReadOnlyList<Statement> program = debugBuild?.ReadSource(source) ??
             Parser.Parse(Lexer.Tokenize(File.ReadAllText(source), source));
@@ -212,18 +199,40 @@ internal static partial class NativeCompiler
             : ModuleLoader.Expand(program, source, cancellationToken: cancellationToken);
         if (!freestanding)
             SemanticCheck.ValidateTypes(program, freestanding: false, cancellationToken);
-        gccReason ??= CompatibilityReason(program, cancellationToken);
+        if (backend == CompilerBackend.Self)
+            SemanticCheck.CheckLiteralOperators(program, cancellationToken);
+        StandardFeatures features = freestanding ? StandardFeatures.None : GetStandardFeatures(program);
         if (gccReason is null)
         {
-            gccReason = CompileSelfHosted(source, output, outputDirectory, overwriteExistingFile, cancellationToken);
-            if (gccReason is null)
+            string? reason = CompatibilityReason(program, cancellationToken);
+            if (reason is null)
             {
-                reportBackend?.Invoke("Backend: self");
+                reason = CompileSelfHosted(source, output, outputDirectory, overwriteExistingFile, cancellationToken);
+                if (reason is null)
+                {
+                    reportBackend?.Invoke("Backend: self");
+                    return output;
+                }
+            }
+
+            // The compact compiler rejects many valid dynamic programs. Keep
+            // the full numeric model and libraries even under --backend self.
+            if (SelfHostCommand.HasHostedCompiler)
+            {
+                CompileHosted(program, source, output, outputDirectory, overwriteExistingFile, features, cancellationToken);
+                reportBackend?.Invoke("Backend: self (hosted)");
                 return output;
             }
+            if (backend == CompilerBackend.Self)
+            {
+                int separator = reason.IndexOf(" - ", StringComparison.Ordinal);
+                if (separator > 5 && int.TryParse(reason.AsSpan(5, separator - 5), out int line) && line > 0)
+                    throw new LanguageException(new SourceSpan(line, 1), reason[(separator + 3)..]);
+                throw new NativeCompilationException($"Missing hosted compiler for {reason}. Install the full ArcticC package.");
+            }
+            gccReason = reason;
         }
         reportBackend?.Invoke($"Backend: gcc ({gccReason})");
-        StandardFeatures features = freestanding ? StandardFeatures.None : GetStandardFeatures(program);
         FreestandingVisualLayout? layout = layoutPath is null ? null : FreestandingVisualLayout.Load(Path.GetFullPath(layoutPath));
         FreestandingVisualLayout? bootLayout = bootLayoutPath is null ? null : FreestandingVisualLayout.LoadBootScreen(bootLayoutPath);
         FreestandingVisualLayout? desktop = desktopLayoutPath is null ? null : FreestandingVisualLayout.LoadDesktop(desktopLayoutPath, layoutPath);

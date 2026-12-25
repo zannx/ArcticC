@@ -109,7 +109,24 @@ jobs:
       - name: Run programs built with the self-hosted compiler
         run: python -B compiler/tests/run.py artifacts/bootstrap
 
-      - name: Embed both compilers and compare the default CLI build with GCC
+      - name: Build the hosted compiler and platform runtime
+        env:
+          ARCTICC_GCC: ${{ steps.gcc.outputs.compiler }}
+        shell: pwsh
+        run: python -B compiler/hosted/build.py --gcc "$env:ARCTICC_GCC" --out artifacts/bootstrap
+
+      - name: Save this platform's native tools for the portable package
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ runner.os }}
+          path: |
+            artifacts/bootstrap/arcticc*
+            artifacts/bootstrap/lower*
+            artifacts/bootstrap/host*
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Embed native tools and compare the default CLI build with GCC
         env:
           ARCTICC_GCC: ${{ steps.gcc.outputs.compiler }}
         shell: pwsh
@@ -124,6 +141,9 @@ jobs:
           dotnet build ArcticC --configuration Release --no-restore "-p:ArcticCNativeDirectory=$native"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B compiler/tests/compatibility.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll --gcc "$env:ARCTICC_GCC"
+
+      - name: Compare hosted executables with the interpreter
+        run: python -B compiler/tests/hosted.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll
 
       - name: Rebuild the compiler in a diskless QEMU guest
         if: runner.os == 'Linux'
@@ -156,11 +176,23 @@ jobs:
       - name: Restore
         run: dotnet restore ArcticC.sln
 
-      - name: Build both native targets and pack the CLI
+      - name: Collect native tools tested on both operating systems
+        uses: actions/download-artifact@v6
+        with:
+          pattern: native-*
+          path: artifacts/bootstrap
+          merge-multiple: true
+
+      - name: Verify native targets and pack the CLI
         run: |
-          dotnet build ArcticC --configuration Release --no-restore
-          python3 -B compiler/bootstrap/build.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll --out artifacts/bootstrap
-          artifacts/bootstrap/arcticc-windows-x64 --sources compiler/windows-x64.txt -o artifacts/bootstrap/arcticc.exe
+          chmod +x artifacts/bootstrap/{arcticc,arcticc-windows-x64,lower,host,host-basic}
+          for target in windows linux; do
+            python3 -B compiler/hosted/build.py --verify "$target" --out artifacts/bootstrap
+          done
+          artifacts/bootstrap/arcticc-windows-x64 --sources compiler/windows-x64.txt -o artifacts/rebuilt.exe
+          cmp artifacts/rebuilt.exe artifacts/bootstrap/arcticc.exe
+          artifacts/bootstrap/arcticc-windows-x64 compiler/hosted/lower.arcticc -o artifacts/rebuilt-lower.exe
+          cmp artifacts/rebuilt-lower.exe artifacts/bootstrap/lower.exe
           dotnet pack ArcticC --configuration Release --no-restore --output artifacts "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
 
       - name: Install and verify the packed version
@@ -178,6 +210,13 @@ jobs:
           test "$("$RUNNER_TEMP/hello")" = "Hello, world!"
           "$tool_dir/arcticc" compile --backend self compiler/examples/report.arcticc -o "$RUNNER_TEMP/native-report"
           test "$("$RUNNER_TEMP/native-report")" = "Sensor: 21.75 C"
+          PATH="" "$tool_dir/arcticc" compile Examples/workers.arcticc -o "$RUNNER_TEMP/workers" --verbose | grep -F 'Backend: self (hosted)'
+          test "$(PATH="" "$RUNNER_TEMP/workers")" = "338350,2686700"
+          cmp -n "$(stat -c %s artifacts/bootstrap/host-basic)" artifacts/bootstrap/host-basic "$RUNNER_TEMP/workers"
+          echo 'import "std:crypto" as crypto; print(crypto.sha256("abc"));' > "$RUNNER_TEMP/hash.arcticc"
+          PATH="" "$tool_dir/arcticc" compile "$RUNNER_TEMP/hash.arcticc" -o "$RUNNER_TEMP/hash"
+          test "$(PATH="" "$RUNNER_TEMP/hash")" = "$(printf abc | sha256sum | cut -d' ' -f1)"
+          cmp -n "$(stat -c %s artifacts/bootstrap/host)" artifacts/bootstrap/host "$RUNNER_TEMP/hash"
           test "$("$tool_dir/arcticc" run Examples/hello.arcticc)" = "Hello, world!"
           test "$("$tool_dir/arcticc" run Examples/slovenski-keywordi.arcticc)" = "Vsota od 1 do 6 je 21."
           test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"

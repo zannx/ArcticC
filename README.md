@@ -10,9 +10,9 @@ keywords. Source files use the `.arcticc` extension.
 [ArcticC 2.0.0](docs/release-2.0.md) includes a [compiler written in ArcticC](compiler/README.md).
 It builds itself for Windows and Linux x86-64. Use
 `arcticc compile Examples/typed.arcticc --verbose` in the full package.
-The CLI and IDE prefer the self-hosted compiler for supported programs and
-select GCC for compatibility. See [compiler selection](docs/release-2.0.md#choose-a-compiler)
-and the [native language subset](compiler/README.md#language-subset).
+The full CLI and IDE compile ordinary x64 applications without a local GCC
+installation. See [compiler selection](docs/release-2.0.md#choose-a-compiler)
+and the [standalone compiler](compiler/README.md#language-subset).
 
 Try the [ArcticC Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with six editable programs,
 including a Slovenian example, or [run it locally](playground/README.md).
@@ -140,7 +140,7 @@ See the [release notes](docs/release-1.6.md) for platform limits and verificatio
   for math, strings with regular expressions, and text files;
 - project dependencies, semantic checks in the IDE and `arcticc check --strict`,
   a test runner and a source formatter;
-- native executable compilation through a trusted GCC toolchain;
+- executable compilation with the bundled x64 tools or a trusted GCC toolchain;
 - a REPL plus commands for running and inspecting source files.
 
 See the [language reference](docs/language-reference.md) for the exact supported
@@ -704,23 +704,24 @@ $scores = Join-Path $env:LOCALAPPDATA 'ArcticC-tic-tac-toe-results.txt'
 dotnet run --project ArcticC -c Release -- run Examples/tic-tac-toe.arcticc -- $scores
 ~~~
 
-To play the standalone executable on Windows, build it with GCC and launch it
+To play the standalone executable on Windows, compile it with the installed CLI and launch it
 from the same PowerShell window.
 
 ~~~powershell
 $gameDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('ArcticC-' + [guid]::NewGuid().ToString('N')))
 $gameExe = Join-Path $gameDir.FullName 'tic-tac-toe.exe'
-dotnet run --project ArcticC -c Release -- compile Examples/tic-tac-toe.arcticc -o $gameExe
+arcticc compile Examples/tic-tac-toe.arcticc -o $gameExe
 if ($LASTEXITCODE -eq 0) { & $gameExe $scores }
 ~~~
 
 ## Native compilation
 
-By default, `arcticc compile` uses the bundled self-hosted compiler when
-possible on Windows and Linux x86-64. Add `--verbose` to see the choice.
-The CLI uses GCC for other targets, debugging, incremental builds, programs
-requiring wider arithmetic and unsupported language or library features.
-Select `--backend gcc` or `--backend self` to require a specific compiler.
+On Windows and Linux x86-64, the full CLI builds ordinary programs using its
+bundled compiler. `--verbose` reports `Backend: self` for direct machine code or
+`Backend: self (hosted)` for bytecode packaged with the full native runtime.
+Both produce a single executable that runs without the ArcticC CLI or .NET.
+`--backend self` requires a bundled compiler. Use `--backend gcc` to select
+GCC explicitly. Debug, incremental and other architecture builds still use GCC.
 Plain .NET source builds use GCC until you [bootstrap the compiler](compiler/README.md#build-from-a-checkout).
 
 This PowerShell example keeps the generated program in a new isolated temporary

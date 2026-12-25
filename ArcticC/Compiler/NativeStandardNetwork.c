@@ -821,6 +821,23 @@ static AcValue ac_standard_network(const char *operation, AcArray *args, AcSpan 
         return ac_network_exchange(args, span);
     }
 #ifdef ARCTICC_ENABLE_HTTP
+    if (strcmp(operation, "http.valueType") == 0) {
+        ac_network_validate_arity(operation, args, 1, span);
+        const char *name = "other";
+        switch (args->values[0].kind) {
+        case AC_VALUE_NULL: name = "null"; break;
+        case AC_VALUE_NUMBER: name = "number"; break;
+        case AC_VALUE_BOOL: name = "boolean"; break;
+        case AC_VALUE_TEXT: if (!args->values[0].as.text.is_char) name = "string"; break;
+        case AC_VALUE_LIST:
+        case AC_VALUE_ARRAY: name = "array"; break;
+        case AC_VALUE_DICT: name = "object"; break;
+        default: break;
+        }
+        return ac_text(name, strlen(name), 0);
+    }
+    if (strcmp(operation, "http.serve") == 0)
+        ac_fail(span, "Routed web servers require the hosted interpreter. Use 'arcticc run' for this program.");
     if (strcmp(operation, "http.get") == 0 || strcmp(operation, "http.post") == 0) {
         char url[AC_NETWORK_URL_LENGTH + 1];
         char content_type[AC_NETWORK_CONTENT_TYPE_LENGTH + 1];

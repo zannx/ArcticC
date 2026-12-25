@@ -2,7 +2,7 @@
 
 Import a module with an alias, for example `import "std:json" as json;`.
 The modules below run in the interpreter and in hosted executables unless
-otherwise noted. The 1.4 routed HTTP server requires the local interpreter.
+otherwise noted. SQLite and the routed HTTP server require the local interpreter.
 
 | Module | Operations |
 | --- | --- |
@@ -26,7 +26,7 @@ otherwise noted. The 1.4 routed HTTP server requires the local interpreter.
 | [`std:game` scenes](sdk.md#real-time-2d-games) | `scene`, `spawn`, `despawn`, `overlaps`, `clamp`, `contain`, `axis`, `advance`, `ticks`, `accelerate`, `bounce`, `frameAt`, `effect`, `snapshot` |
 | [`std:page`](web-export.md) | `escape`, `heading`, `paragraph`, `card`, `bullets`, `table`, `link`, `render` |
 | [`std:sqlite`](sqlite.md) | `execute`, `query`, `statement`, `transaction`, `tryExecute`, `tryQuery`, `tryTransaction`. Hosted interpreter with system SQLite. |
-| [`std:web` routing](sdk.md#routed-applications-and-json-apis) | `route`, `serve`, `kind`, `data`, `html`, `script`, `plain`, `problem`. Use the interpreter for the loopback host. |
+| [`std:web` routing](sdk.md#routed-applications-and-json-apis) | `route`, `serve`, `kind`, `data`, `html`, `script`, `plain`, `problem`. Use the interpreter for `serve`. Compiled programs also support `kind` and the response helpers. |
 | [`std:web`](sdk.md#local-http-servers) | `escapeHtml(value)`, `report(title, fields)`, `serveReport(port, title, fields, timeoutMs = 10000)`, `serveJson(port, value, timeoutMs = 10000)` |
 | [`std:board`](sdk.md#arduino-uno) | `elapsed(now, since)`, `button(debounceMs = 25)`, `sample(buttonState, now, pressed)`, `toggleSketch(pin, debounceMs = 25)` |
 

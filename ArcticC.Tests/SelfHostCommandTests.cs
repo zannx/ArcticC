@@ -98,6 +98,34 @@ public sealed class SelfHostCommandTests
             Assert.Equal(1, invalid.Code);
             Assert.Contains(":2:1:", invalid.Error);
             Assert.False(File.Exists(Path.Combine(directory.FullName, "invalid")));
+
+            if (assembly.GetManifestResourceNames().Contains("ArcticC.Lower." + target))
+            {
+                // The smaller compiler expects one inferred type per parameter.
+                // A polymorphic call must still work when GCC is forbidden.
+                File.WriteAllText(Path.Combine(directory.FullName, "dynamic.arcticc"),
+                    "func identity(x) { return x; } print(identity(true), identity(7 / 2));");
+                var hosted = await Invoke(directory, "", "compile", "--backend", "self", "--verbose",
+                    "dynamic.arcticc", "-o", "dynamic.exe");
+                Assert.Equal(0, hosted.Code);
+                Assert.Empty(hosted.Error);
+                Assert.Contains("Backend: self (hosted)", Encoding.UTF8.GetString(hosted.Output));
+                string path = Path.Combine(directory.FullName, "dynamic.exe");
+                byte[] executable = File.ReadAllBytes(path);
+                Assert.True(executable.AsSpan().EndsWith("ACBC0001"u8));
+                var second = await Invoke(directory, "", "compile", "dynamic.arcticc", "-o", "dynamic.exe");
+                Assert.Equal(2, second.Code);
+                Assert.Equal(executable, File.ReadAllBytes(path));
+                using var process = Process.Start(new ProcessStartInfo(path)
+                {
+                    WorkingDirectory = directory.FullName,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                })!;
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+                Assert.Equal(0, process.ExitCode);
+                Assert.Equal("true,3.5", await process.StandardOutput.ReadToEndAsync());
+            }
         }
         finally
         {

@@ -18,14 +18,33 @@ arcticc compile Examples/hello.arcticc -o hello --verbose
 
 | Backend | Behavior |
 | --- | --- |
-| `--backend auto` (default) | Use the self-hosted compiler for supported x64 programs and GCC for features requiring compatibility. |
-| `--backend self` | Require the self-hosted compiler and its [language subset](#language-subset). |
+| `--backend auto` (default) | Use the bundled direct or hosted x64 compiler. GCC handles debug, incremental, freestanding and other architecture builds, and source builds with missing tools. |
+| `--backend self` | Require the bundled x64 compiler. Includes the full hosted language. No automatic GCC fallback. |
 | `--backend gcc` | Use the GCC toolchain. Supplying `--gcc PATH` also selects GCC. |
 
 Use `arcticc selfhost --help` for direct compiler options such as
-`--sources` and `--emit-ir`. The full CLI embeds both Windows and Linux
-compilers. Downloadable desktop archives also include the standalone host
+`--sources` and `--emit-ir`. Those options use the [standalone subset](#language-subset).
+The full CLI embeds both Windows and Linux compilers. Downloadable desktop archives also include the standalone host
 compiler and cross-compiler in `native/`.
+
+## Hosted applications
+
+`arcticc compile Examples/workers.arcticc --backend self --verbose` exercises
+the full runtime. The CLI parses and resolves modules using its managed front
+end. The layout pass in [CEmitter.HostedTree.cs](../ArcticC/Compiler/CEmitter.HostedTree.cs)
+assigns slots, captures literal values and source positions and passes a binary
+syntax tree to [lower.arcticc](hosted/lower.arcticc). This compiler allocates
+registers, orders argument evaluation, resolves jumps and emits
+[register bytecode](hosted/format.md). The CLI appends the tables and code
+to the platform runtime. [NativeHosted.c](../ArcticC/Compiler/NativeHosted.c)
+validates instructions and executes them with the same C runtime and garbage
+collector as the GCC backend. The program opens its own executable at startup
+using the Windows module path or Linux `/proc/self/exe`.
+
+The default and forced self modes use the full runtime for division,
+potentially wide arithmetic, checked indexing, standard libraries and dynamic
+features. Both compute `7 / 2` as `3.5`. `arcticc selfhost` exposes the direct
+compiler for bootstrapping. Its integer division still gives `3`.
 
 ## Build from a checkout
 
@@ -36,6 +55,7 @@ directory for each build.
 ```sh
 python -B compiler/bootstrap/build.py --out artifacts/bootstrap
 python -B compiler/tests/run.py artifacts/bootstrap
+python -B compiler/hosted/build.py --out artifacts/bootstrap
 ```
 
 To start with the checked-out compatibility toolchain instead of an installed CLI,
@@ -43,22 +63,23 @@ run `dotnet build ArcticC/ArcticC.csproj -c Release` and pass
 `--arcticc ArcticC/bin/Release/net10.0/ArcticC.dll` to `build.py`. The
 `--gcc` option accepts a full path, including a MinGW-w64 GCC on Windows.
 To start from an earlier standalone compiler that understands the current
-source, pass its path to `--from-compiler`. This route needs neither GCC nor .NET.
+source, pass its path to `--from-compiler`. This bootstrap route needs neither GCC nor .NET.
+Building the hosted runtime itself uses GCC once per platform, including
+libcurl and OpenSSL development headers on Linux. Only executables using
+`std:http` or `std:crypto` select the Linux host linked to those libraries.
 
-To embed both compilers in a CLI built from source, create the other
-target in that same bootstrap directory and rebuild. On Windows run
+For a local CLI on the current platform, point MSBuild at the resulting directory.
 
-~~~powershell
-.\artifacts\bootstrap\arcticc-linux-x64.exe --sources compiler\linux-x64.txt -o artifacts\bootstrap\arcticc
+```sh
 dotnet build ArcticC -c Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
-~~~
+python -B compiler/tests/compatibility.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll
+python -B compiler/tests/hosted.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll
+```
 
-On Linux run
-
-~~~sh
-artifacts/bootstrap/arcticc-windows-x64 --sources compiler/windows-x64.txt -o artifacts/bootstrap/arcticc.exe
-dotnet build ArcticC -c Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
-~~~
+For the portable CLI, combine `arcticc.exe`, `lower.exe`, `host.exe` from Windows
+and `arcticc`, `lower`, `host`, `host-basic` from Linux in the same directory.
+The [release script](../docs/release-2.0.md#build-and-verify-a-release)
+verifies both sets against a clean source archive.
 
 Source builds without the embedded compilers also accept a standalone
 compiler in the `native/` subdirectory of the CLI installation. If neither
@@ -103,23 +124,8 @@ one per line. A successful `cmp` exits silently.
 
 The build also creates `arcticc-linux-x64.exe` on Windows and
 `arcticc-windows-x64` on Linux. A compiler runs on the system that built it.
-Its platform module determines which executable format it emits. To build
-the full CLI with both compilers embedded, generate the other host's
-compiler in the same bootstrap directory and pass that directory to MSBuild.
-
-On Windows, run these commands in PowerShell.
-
-```powershell
-.\artifacts\bootstrap\arcticc-linux-x64.exe --sources compiler\linux-x64.txt -o artifacts\bootstrap\arcticc
-dotnet build ArcticC -c Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
-```
-
-On Linux, use the Windows cross-compiler.
-
-```sh
-./artifacts/bootstrap/arcticc-windows-x64 --sources compiler/windows-x64.txt -o artifacts/bootstrap/arcticc.exe
-dotnet build ArcticC -c Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
-```
+Its platform module determines which executable format it emits. For distribution,
+build the hosted runtimes on their respective platforms as described above.
 
 ## Standalone compiler options
 
@@ -221,14 +227,12 @@ applies to the whole compilation unit and precedes all code.
 
 ## Compatibility and limits
 
-The full CLI uses GCC in automatic mode for precision-sensitive arithmetic,
-package dependencies (`dep:`), unsupported library calls, nulls, heterogeneous
-collections, debugging, incremental builds and targets outside the native
-compiler's host support. Forced `--backend self` and direct standalone
-invocations use the integer division and decimal precision described above
-and report compiler errors without switching to GCC.
+The standalone subset and the following limits apply to direct compilation
+and the lowering worker. Hosted applications use the full native runtime.
+The managed front end, bundled runtime and ArcticC bytecode compiler are all
+part of the full CLI. The standalone executable alone does not include them.
 
-The native runtime uses a fixed image address, a 256 MiB arena without
+The direct compiler's runtime uses a fixed image address, a 256 MiB arena without
 reclamation and a 4 MiB stack guard. Windows requires the requested
 allocation address and uses Kernel32 and Shell32. Run trusted programs on
 a development system. The [OS tests](os/README.md) include a diskless

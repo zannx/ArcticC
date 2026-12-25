@@ -1,8 +1,8 @@
 # ArcticC language reference
 
-This document describes ArcticC 1.4. See the [standard library](standard-library.md)
-for interpreter-only hosting features. The
-interpreter and hosted GCC target support the language below. The freestanding
+This document describes ArcticC. See the [standard library](standard-library.md)
+for interpreter-only hosting features and [compiler selection](release-2.0.md#choose-a-compiler)
+for the bundled x64 and GCC backends. The freestanding
 target has its own [boot profile](#freestanding-target).
 
 ## Source text
@@ -147,7 +147,7 @@ cena = racun.Cena(racun.sestej(2, 3), "EUR");
 izpiši(cena.znesek);
 ~~~
 
-The interpreter and hosted GCC target enforce the same visibility rules.
+The interpreter and hosted executables enforce the same visibility rules.
 Modules with zero export declarations use the default visibility. The
 `export` spelling is recognized before `func` and `type` and is available as
 an identifier elsewhere. With `#jezik sl`, `export tip` is also valid.
@@ -629,7 +629,7 @@ print("Temperature", 21, "C\n");
 izpiši("Temperatura", 21, "C\n");
 ~~~
 
-The interpreter and hosted GCC target provide `readLine()` and its Slovenian
+The interpreter and hosted executables provide `readLine()` and its Slovenian
 alias `preberi()`. Both take zero arguments, flush pending output so prompts
 are visible, and read one line from standard input. The result is a string
 with the line ending removed. An empty line returns `""`. End of input returns
@@ -721,7 +721,7 @@ Use `import "std:string" as str;` and call the following functions through
 These functions require strings. `parseNumber` uses the decimal-string syntax
 described under [arithmetic](#arithmetic).
 
-The interpreter and hosted GCC compiler use the same case-sensitive regex
+The interpreter and hosted executables use the same case-sensitive regex
 syntax. It supports literal Unicode characters, `.`, character classes and
 ranges such as `[a-z]` and `[^0-9]`, alternation (`a|b`), capturing groups
 `(...)`, and noncapturing groups `(?:...)`. Use `?`, `*`, `+`, `{n}`, `{min,}`,
@@ -970,7 +970,7 @@ the `arcticc` .NET tool.
 | `new <template> <directory>` | [Create a starter project](templates.md). See the choices with `new --list`. |
 | `lsp` | Run the [language server](lsp.md) on standard input and output. |
 | `dap` | Run the source debugger over standard input and output. |
-| `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
+| `compile <file> [--backend auto\|self\|gcc] [--verbose] [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding project using the operating-system template. |
 | `disk init <image>` | Create a blank, 1 MiB ArcticC storage image. |
@@ -1035,7 +1035,7 @@ Use `run` and `test` to verify initialization order and runtime behavior.
 ### Tests
 
 `assert(condition)` takes one Boolean. A false condition produces a language
-diagnostic at the call site. Both the interpreter and hosted GCC target can
+diagnostic at the call site. Both the interpreter and hosted executables can
 execute assertions.
 
 `arcticc test` looks for `tests/` under the nearest project manifest, or under
@@ -1063,7 +1063,7 @@ can also use [worker threads](concurrency.md) through `std:async`.
 #### Hosted native target (default)
 
 ~~~text
-arcticc compile <file.arcticc> [--arch anycpu|x86|x64|arm64|riscv64] [--debug] [-o <output>] [--gcc <path-to-gcc>]
+arcticc compile <file.arcticc> [--backend auto|self|gcc] [--verbose] [--arch anycpu|x86|x64|arm64|riscv64] [--debug] [--incremental] [-o <output>] [--gcc <path-to-gcc>]
 ~~~
 
 Omitting `--target` is equivalent to `--target native`.
@@ -1075,14 +1075,22 @@ compilation is supported on Windows and Linux.
 
 Without `-o`, the output is placed beside the input with the same base name and
 the target's executable suffix (`.exe` for Windows and no suffix for Linux). A
-Windows executable path must also end in `.exe`, and its parent directory must already
-exist. ArcticC refuses to replace an existing output file. Compiler scratch
+Windows executable path normally ends in `.exe`. Explicit `--backend self` accepts
+an extensionless destination. The parent directory must already exist. ArcticC refuses to replace an existing output file. Compiler scratch
 data is kept in an isolated temporary directory; cleanup removes only known
 scratch files and removes the directory only when it is empty. Unexpected GCC
 scratch remnants are left in that isolated directory rather than deleted
 recursively.
 
-ArcticC looks for GCC on `PATH`. On Windows it also checks common MSYS2 GCC
+The full Windows and Linux x64 distributions build ordinary hosted programs
+without a local C compiler. Use `--verbose` to identify direct machine code
+or bytecode bundled with the native runtime. `--backend self` requires one
+of those paths. The separate `selfhost` command exposes the bootstrap
+compiler and its [language subset](../compiler/README.md#language-subset).
+The hosted runtime supports the same library features as the GCC target.
+SQLite and routed web servers still require `arcticc run`.
+
+For GCC builds, ArcticC looks for GCC on `PATH`. On Windows it also checks common MSYS2 GCC
 locations without changing the user's `PATH`; the confirmed UCRT64 compiler is
 `C:\msys64\ucrt64\bin\gcc.exe`, targeting `x86_64-w64-mingw32`. Use
 `--gcc <path-to-gcc>` to select another GCC executable. GCC is a trusted
@@ -1093,8 +1101,8 @@ programs. Programs using `std:http` or `std:crypto` link against the
 corresponding system libraries. [Standard library build dependencies](standard-library.md#network-and-http)
 
 The resulting executable does not need ArcticC, .NET, or GCC at runtime. It
-uses the platform's standard operating-system runtime libraries. Native numeric
-arithmetic uses C `long double`: it offers high precision, but decimal
+uses the platform's standard operating-system runtime libraries. The full hosted runtime uses
+C `long double` for non-integer arithmetic. Decimal
 comparisons and formatted numeric output can differ from the interpreter's
 .NET `decimal` behavior.
 

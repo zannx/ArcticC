@@ -1281,7 +1281,7 @@ namespace ArcticC
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
             output.WriteLine("  arcticc selfhost --help   Show the self-hosted Windows/Linux x64 compiler options");
             output.WriteLine("  arcticc compile --backend self <file> -o <new-file>   Require the self-hosted x64 compiler");
-            output.WriteLine("  --backend auto|self|gcc   Default auto prefers self and uses GCC for compatibility");
+            output.WriteLine("  --backend auto|self|gcc   Full x64 builds use self (direct or hosted). Debug and incremental builds use GCC.");
             output.WriteLine("  --verbose   Report the compiler backend and the reason for using GCC");
             output.WriteLine("  arcticc compile <file> [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
             output.WriteLine("  arcticc new <template> <directory> [--github]  Create a project (see arcticc new --list)");

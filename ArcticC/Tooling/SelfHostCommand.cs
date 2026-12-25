@@ -6,19 +6,34 @@ namespace ArcticC.Tooling;
 
 internal static class SelfHostCommand
 {
-    private static string Name => OperatingSystem.IsWindows() ? "arcticc.exe" : "arcticc";
-    private static string Resource => "ArcticC.SelfHost." + (OperatingSystem.IsWindows() ? "windows-x64" : "linux-x64");
+    private static string Platform => OperatingSystem.IsWindows() ? "windows-x64" : "linux-x64";
+    private static string Name => Executable("arcticc");
+    private static string Executable(string stem) => OperatingSystem.IsWindows() ? stem + ".exe" : stem;
+    private static string Resource(string asset) => $"ArcticC.{asset}.{Platform}";
 
     // Never search PATH, a project or the CLI's own location for the worker.
     // On Windows a lookup beside the host would recursively launch ArcticC.exe.
-    private static string Standalone => Path.Combine(AppContext.BaseDirectory, "native", Name);
+    private static string Standalone(string name) => Path.Combine(AppContext.BaseDirectory, "native", name);
+
+    private static bool Available(string asset, string stem) =>
+        typeof(SelfHostCommand).Assembly.GetManifestResourceInfo(Resource(asset)) is not null ||
+        File.Exists(Standalone(Executable(stem)));
+
+    internal static bool HasHostedCompiler => Available("Lower", "lower") && Available("Host", "host");
+
+    internal static Stream OpenRuntime(bool needsHttpOrCrypto)
+    {
+        bool basic = OperatingSystem.IsLinux() && !needsHttpOrCrypto && Available("HostBasic", "host-basic");
+        return typeof(SelfHostCommand).Assembly.GetManifestResourceStream(Resource(basic ? "HostBasic" : "Host"))
+            ?? File.OpenRead(Standalone(Executable(basic ? "host-basic" : "host")));
+    }
 
     internal static string? UnavailableReason()
     {
         if (OperatingSystem.IsBrowser() || !(OperatingSystem.IsLinux() || OperatingSystem.IsWindows())
             || RuntimeInformation.ProcessArchitecture != Architecture.X64)
             return "The self-hosted compiler requires x64 Windows or Linux.";
-        return typeof(SelfHostCommand).Assembly.GetManifestResourceInfo(Resource) is not null || File.Exists(Standalone)
+        return Available("SelfHost", "arcticc")
             ? null : $"This CLI has no bundled self-hosted compiler. Install the full ArcticC package or place native/{Name} beside the CLI.";
     }
 
@@ -45,20 +60,25 @@ internal static class SelfHostCommand
     internal static int Compile(string source, string staged, CancellationToken cancellationToken, out string diagnostic) =>
         Invoke([source, "-o", staged], capture: true, cancellationToken, out diagnostic);
 
+    internal static int Lower(byte[] tree, Stream image, CancellationToken token, out string diagnostic) =>
+        Invoke([], capture: true, token, out diagnostic, tree, image);
+
     private static int Invoke(ReadOnlySpan<string> arguments, bool capture,
-        CancellationToken cancellationToken, out string diagnostic)
+        CancellationToken cancellationToken, out string diagnostic, byte[]? tree = null, Stream? image = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         diagnostic = "";
+        string name = tree is null ? Name : Executable("lower");
         DirectoryInfo? temporary = null;
         try
         {
-            string executable = Standalone;
-            using Stream? resource = typeof(SelfHostCommand).Assembly.GetManifestResourceStream(Resource);
+            string executable = Standalone(name);
+            using Stream? resource = typeof(SelfHostCommand).Assembly.GetManifestResourceStream(
+                Resource(tree is null ? "SelfHost" : "Lower"));
             if (resource != null)
             {
                 temporary = Directory.CreateTempSubdirectory("arcticc-selfhost-");
-                executable = Path.Combine(temporary.FullName, Name);
+                executable = Path.Combine(temporary.FullName, name);
                 using (var file = new FileStream(executable, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     resource.CopyTo(file);
                 if (OperatingSystem.IsLinux())
@@ -71,6 +91,7 @@ internal static class SelfHostCommand
                 UseShellExecute = false,
                 RedirectStandardError = capture,
                 RedirectStandardOutput = capture,
+                RedirectStandardInput = tree is not null,
                 CreateNoWindow = capture,
             };
             foreach (string argument in arguments)
@@ -82,19 +103,33 @@ internal static class SelfHostCommand
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
             });
             var errors = capture ? child.StandardError.ReadToEndAsync() : null;
-            var drain = capture ? child.StandardOutput.BaseStream.CopyToAsync(Stream.Null) : null;
+            var drain = capture ? child.StandardOutput.BaseStream.CopyToAsync(image ?? Stream.Null) : null;
+            // Lowering accepts binary data through a pipe. Drain both outputs
+            // concurrently so even very large syntax trees cannot deadlock.
+            IOException? inputError = null;
+            if (tree is not null)
+            {
+                try
+                {
+                    using var input = child.StandardInput.BaseStream;
+                    input.Write(tree);
+                }
+                catch (IOException ex) { inputError = ex; }
+            }
             child.WaitForExit();
             drain?.GetAwaiter().GetResult();
             if (errors != null)
                 diagnostic = errors.GetAwaiter().GetResult().Trim();
             cancellationToken.ThrowIfCancellationRequested();
+            if (child.ExitCode == 0 && inputError is not null)
+                throw new IOException("Unable to send the full syntax tree to the compiler.", inputError);
             return child.ExitCode;
         }
         finally
         {
             if (temporary != null)
             {
-                File.Delete(Path.Combine(temporary.FullName, Name));
+                File.Delete(Path.Combine(temporary.FullName, name));
                 temporary.Delete();
             }
         }

@@ -39,7 +39,7 @@ itself without .NET or GCC.
 | Compile with automatic selection and show the backend | `arcticc compile Examples/typed.arcticc --verbose` |
 | Require the compatibility backend | `arcticc compile --backend gcc Examples/typed.arcticc` |
 | Check a file with the compiler written in ArcticC | `arcticc selfhost --check Examples/typed.arcticc` |
-| Generate machine code directly | `arcticc compile --backend self Examples/typed.arcticc -o sample.exe` |
+| Require the bundled compiler without GCC | `arcticc compile --backend self Examples/workers.arcticc -o sample.exe` |
 | Inspect the verified intermediate program | `arcticc selfhost --emit-ir Examples/typed.arcticc` |
 
 Run `.\arcticc.exe` on Windows or
@@ -53,26 +53,36 @@ dotnet tool install ArcticC --tool-path ./tools --source . --version 2.0.0
 ~~~
 
 `arcticc compile` defaults to `--backend auto`. Release builds in the IDE
-use the same selection. The full package prefers the self-hosted compiler
-for supported Windows and Linux x86-64 programs. It uses GCC for debug,
-incremental and other architecture builds, an explicit `--gcc`, division,
-fractional literals, potentially wide products, and language or library
-features outside the [native subset](../compiler/README.md#language-subset).
-Keep a compatible GCC installation for these projects. Use `--verbose` to
-see the reason. I/O errors and compiler crashes stop the build.
+use the same selection. Windows and Linux x86-64 packages include two
+compilation paths. Use `--verbose` to see which handled your program.
 
-`--backend self` requires the standalone semantics. For example, `7 / 2`
-evaluates to `3` there and `3.5` in automatic mode. The standalone compiler
-has fixed-point decimal arithmetic, numeric lists, file-local enums,
-records, named and default arguments, interpolation, switches and selected
-functions from five standard modules. The CLI's `run` command uses the
-interpreter. The language server and browser runtime remain managed.
+* `Backend: self` emits x86-64 machine code directly for compact programs.
+* `Backend: self (hosted)` uses the managed front end, the
+  [ArcticC bytecode compiler](../compiler/hosted/lower.arcticc) and a prebuilt
+  native runtime. This supports fractional division, wide arithmetic, modules,
+  packages, dynamic collections, workers and standard libraries. It creates a
+  single executable without invoking GCC. Linux executables using HTTP or
+  cryptography require libcurl and libcrypto at runtime.
+
+`--backend self` accepts both paths and refuses a GCC fallback. Both automatic
+and forced self builds now compute `7 / 2` as `3.5`. Forced self also reports
+incompatible literal operands during compilation. `arcticc selfhost` exposes
+the narrower [bootstrap compiler](../compiler/README.md#language-subset)
+with integer division and fixed-point decimals.
+
+Debug, incremental, freestanding and other architecture builds still require
+a compatible GCC toolchain. `--gcc` and `--backend gcc` select it explicitly.
+Source builds with missing assets may also use GCC in automatic mode.
+I/O errors and compiler crashes stop the build. `arcticc run` continues to
+use the interpreter.
 
 ## Build and verify a release
 
 Build the [compiler](../compiler/README.md#build-from-a-checkout) on
 both systems in separate directories. Run `python -B compiler/tests/run.py
 artifacts/bootstrap` on each host. Each build checks three generations.
+Then run `python -B compiler/hosted/build.py --out artifacts/bootstrap`
+on each system. Keep the generated runtime checksums with those files.
 [QEMU tests](../compiler/os/README.md) independently compare generated
 executable bytes and run a small program on a virtual ArcticC OS desktop.
 The optional desktop image uses a separate 32-bit target and its own OS

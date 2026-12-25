@@ -3,6 +3,7 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,11 +47,14 @@ class Compatibility(unittest.TestCase):
             self.assertEqual(reference[1], b"")
 
         # Never pass --gcc to an automatic build, as it would force the GCC route.
-        flags = ["--verbose"] if backend == "gcc" else []
-        default, log = self.build(source, "default", *flags)
+        default, log = self.build(source, "default", "--verbose")
         gcc, _ = self.build(source, "gcc", "--backend", "gcc")
-        if backend == "gcc":
-            self.assertIn(b"Backend: gcc", log)
+        self.assertIn(b"Backend: self", log)
+        forced, _ = self.build(source, "forced", "--backend", "self")
+        self.assertEqual(default.read_bytes(), forced.read_bytes())
+        if backend == "hosted":
+            self.assertIn(b"Backend: self (hosted)", log)
+            self.assertEqual(default.read_bytes()[-8:], b"ACBC0001")
         elif backend == "self":
             native = self.work / ("native" + SUFFIX)
             self.invoke(*self.cli, "selfhost", source, "-o", native)
@@ -67,20 +71,44 @@ class Compatibility(unittest.TestCase):
         self.compare(EXAMPLES / "hello.arcticc", "Hello, world!\n", "self")
 
     def test_typed_record(self):
-        self.compare(EXAMPLES / "typed.arcticc", "22 C", "self")
+        source = EXAMPLES / "typed.arcticc"
+        self.compare(source, "22 C", "hosted")
+        native = self.work / ("native" + SUFFIX)
+        self.invoke(*self.cli, "selfhost", source, "-o", native)
+        self.assertEqual(self.invoke(native), (b"22 C", b""))
 
     def test_strings_are_not_division(self):
         self.compare('° 7/2 ° print("7 / 2");', "7 / 2", "self")
 
     def test_imported_division(self):
         (self.work / "math.arcticc").write_text("export func half(x){return x/2;}", encoding="utf-8")
-        self.compare('import "./math.arcticc" as m; print(m.half(7));', "3.5", "gcc")
+        self.compare('import "./math.arcticc" as m; print(m.half(7));', "3.5", "hosted")
 
     def test_force_self(self):
         source = self.source("print(7 / 2);")
         exe, log = self.build(source, "self", "--verbose", "--backend", "self")
         self.assertIn(b"Backend: self", log)
-        self.assertEqual(self.invoke(exe), (b"3", b""))
+        self.assertEqual(self.invoke(exe), (b"3.5", b""))
+
+    def test_standalone_without_toolchain(self):
+        source = self.source("print(7 / 2, null, [1, 2]);")
+        path = self.work / ("standalone" + SUFFIX)
+        empty = self.work / "empty"
+        empty.mkdir()
+        isolated = dict(os.environ, PATH=str(empty))
+        for filename in ["gcc", "lower", "host", "arcticc"]:
+            (self.work / (filename + SUFFIX)).write_bytes(b"not an executable")
+        result = subprocess.run([*self.cli, "compile", "--backend", "self", "--verbose", source, "-o", path],
+                                cwd=self.work, env=isolated, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"Backend: self (hosted)", result.stdout)
+        source.unlink()
+        moved = path.rename(empty / path.name)
+        result = subprocess.run([moved], cwd=empty, env=isolated, capture_output=True, timeout=10)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"3.5,,<array>", b""))
+
+    def test_workers(self):
+        self.compare(EXAMPLES / "workers.arcticc", "338350,2686700", "hosted")
 
     def test_default_destination_and_overwrite_guard(self):
         source = self.source("print(42);")
@@ -92,47 +120,54 @@ class Compatibility(unittest.TestCase):
         self.assertEqual(output.read_bytes(), expected)
 
     def test_division(self):
-        self.compare("print(7 / 2);", "3.5", "gcc")
+        self.compare("print(7 / 2);", "3.5", "hosted")
 
     def test_division_in_branch(self):
         self.compare("""
             func half(n) { return n / 2; }
             if (half(7) > 3) { print("high"); } else { print("low"); }
-        """, "high", "gcc")
+        """, "high", "hosted")
 
     def test_concatenation(self):
         self.compare('print("ratio=" + (7 / 2), 1 + "2", "3" + 4 + 5, "ok=" + true);',
-                     "ratio=3.5,12,345,ok=true", "gcc")
+                     "ratio=3.5,12,345,ok=true", "hosted")
 
     def test_print_values(self):
-        self.compare('print("X", null, true, [1, 2]);', "X,,true,<array>", "gcc")
+        self.compare('print("X", null, true, [1, 2]);', "X,,true,<array>", "hosted")
 
     def test_shadowed_print(self):
-        self.compare("func print(n) { izpisi(n * 2); } print(21);", "42", "gcc")
+        self.compare("func print(n) { izpisi(n * 2); } print(21);", "42", "hosted")
 
     def test_integer_overflow(self):
-        self.compare("print(100000 * 100000 * 100000 * 10000 < 0);", "false", "gcc")
+        self.compare("print(100000 * 100000 * 100000 * 10000 < 0);", "false", "hosted")
+
+    def test_repeated_doubling(self):
+        self.compare("a = 1; for (i = 0; i < 64; i = i + 1) { a = a + a; } print(a > 0);",
+                     "true", "hosted")
+
+    def test_checked_assertion(self):
+        self.compare("assert(false);", "", "hosted", exit_code=1)
 
     def test_decimal_precision(self):
-        self.compare("print(0.00001 * 0.00001 > 0);", "true", "gcc")
+        self.compare("print(0.00001 * 0.00001 > 0);", "true", "hosted")
 
     def test_project_dependency(self):
-        self.compare(EXAMPLES / "project-tools", "Tocke: 13\n", "gcc")
+        self.compare(EXAMPLES / "project-tools", "Tocke: 13\n", "hosted")
 
     def test_records_and_collections(self):
-        self.compare(EXAMPLES / "language-features.arcticc", "Tocki: 2\nA: 1, 5\nB: 7, 3\n", "gcc")
+        self.compare(EXAMPLES / "language-features.arcticc", "Tocki: 2\nA: 1, 5\nB: 7, 3\n", "hosted")
 
     def test_slovene_control_flow(self):
         self.compare(EXAMPLES / "slovenski-keywordi.arcticc", "Vsota od 1 do 6 je 21.\n")
 
     def test_runtime_diagnostic(self):
-        self.compare("print(1 / 0);", "", "gcc", exit_code=1)
+        self.compare("print(1 / 0);", "", "hosted", exit_code=1)
 
     def test_syntax_error(self):
         source = self.source("print(6 * );")
         reference = self.invoke(*self.cli, "run", source, exit_code=1)
         self.assertIn(b"error:", reference[1])
-        for name, options in [("default", []), ("gcc", ["--backend", "gcc"])]:
+        for name, options in [("default", []), ("self", ["--backend", "self"]), ("gcc", ["--backend", "gcc"])]:
             with self.subTest(compiler=name):
                 path = self.work / (name + SUFFIX)
                 result = self.invoke(*self.cli, "compile", *options, source, "-o", path, exit_code=1)
@@ -146,7 +181,7 @@ if __name__ == "__main__":
     parser.add_argument("--gcc", type=Path, help="put the directory containing gcc on PATH")
     args = parser.parse_args()
     cli = args.cli.resolve(strict=True)
-    Compatibility.cli = ["dotnet", cli] if cli.suffix.lower() == ".dll" else [cli]
+    Compatibility.cli = [shutil.which("dotnet"), cli] if cli.suffix.lower() == ".dll" else [cli]
     if args.gcc:
         if not args.gcc.is_file():
             parser.error(f"GCC not found at {args.gcc}")

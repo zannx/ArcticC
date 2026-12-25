@@ -116,7 +116,19 @@ typedef struct {
     AcValue value;
 } AcFlow;
 
+/* The packaged host shares the normal closure, module and worker machinery.
+ * Its immutable block and literal tables live as long as the loaded image. */
+#ifdef ARCTICC_HOSTED
+typedef const struct AcHostedBlock *AcBlock;
+typedef const AcValue *AcDefaults;
+static AcFlow ac_execute(AcBlock block, AcScope *scope, int call_depth);
+#define AC_DEFAULT_AT(function, index) ((function)->default_value[(index) - (function)->required])
+#else
 typedef AcFlow (*AcBlock)(AcScope *, int call_depth);
+typedef AcValue (*AcDefaults)(size_t);
+#define ac_execute(block, scope, depth) ((block)((scope), (depth)))
+#define AC_DEFAULT_AT(function, index) ((function)->default_value(index))
+#endif
 
 typedef struct AcFunction AcFunction;
 
@@ -168,7 +180,7 @@ struct AcFunction {
     const char *name;
     const char *const *parameters;
     size_t required;
-    AcValue (*default_value)(size_t);
+    AcDefaults default_value;
     size_t parameter_count;
     size_t variable_count;
     AcBlock body;
@@ -258,7 +270,7 @@ _Noreturn void ac_fail(AcSpan span, const char *format, ...);
 AcValue ac_get(AcScope *scope, size_t slot, const char *name, AcSpan span);
 void ac_assign(AcScope *scope, size_t slot, const char *name, AcValue value, AcSpan span);
 void ac_define(AcScope *scope, const char *name, const char *const *parameters, size_t required,
-    AcValue (*default_value)(size_t), size_t count, size_t variable_count, int is_exported, AcBlock body, AcSpan span);
+    AcDefaults default_value, size_t count, size_t variable_count, int is_exported, AcBlock body, AcSpan span);
 void ac_define_type(AcScope *scope, const char *name, const char *const *fields, size_t count, int is_exported,
     AcSpan span);
 AcValue ac_array(const AcValue *elements, size_t count, AcSpan span);
@@ -1180,7 +1192,7 @@ AC_API void ac_define(
     const char *name,
     const char *const *parameters,
     size_t required,
-    AcValue (*default_value)(size_t),
+    AcDefaults default_value,
     size_t count,
     size_t variable_count,
     int is_exported,
@@ -1478,7 +1490,7 @@ AC_API void ac_load_module(
     ac_modules[ac_module_count++] = module;
     ac_scope_init(&module->scope, NULL, variable_count, span);
 
-    flow = body(&module->scope, 0);
+    flow = ac_execute(body, &module->scope, 0);
     if (flow.kind == AC_BREAK)
         ac_fail(span, "'break' is only valid inside a loop or switch.");
     if (flow.kind == AC_CONTINUE)
@@ -2207,11 +2219,11 @@ AC_API AcValue ac_invoke(
                 const char *name = callable.function->parameters[index];
                 size_t source = ac_argument_index(callable, index, name);
                 AcValue value = source == SIZE_MAX
-                    ? callable.function->default_value(index) : arguments[source];
+                    ? AC_DEFAULT_AT(callable.function, index) : arguments[source];
                 ac_bind_local(&local, index, name, value, span);
             }
 
-            flow = callable.function->body(&local, call_depth + 1);
+            flow = ac_execute(callable.function->body, &local, call_depth + 1);
             ac_scope_dispose(&local);
 
             if (flow.kind == AC_NEXT)
@@ -2381,7 +2393,7 @@ AC_API int ac_run(AcBlock entry, size_t variable_count, int argc, AcArgumentChar
 #ifdef ARCTICC_ENABLE_WORKERS
     ac_entry_scope = &global;
 #endif
-    flow = entry(&global, 0);
+    flow = ac_execute(entry, &global, 0);
 #ifdef ARCTICC_ENABLE_WORKERS
     ac_workers_finish();
     ac_entry_scope = NULL;
