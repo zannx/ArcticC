@@ -4,6 +4,19 @@ namespace ArcticC.Tests;
 
 public sealed class LocalCompletionTests
 {
+    [Theory]
+    [InlineData("#jezik sl\nizpi|")]
+    [InlineData("izpis|i(1);")]
+    [InlineData("izpiš|")]
+    public void PrefersAccentedOutputSpelling(string source)
+    {
+        var item = Assert.Single(Query(source).Items);
+        Assert.Equal("izpiši", item.Name);
+        Assert.Equal(LocalCompletionKind.Function, item.Kind);
+        Assert.Empty(Query("mod.izp|").Items);
+        Assert.Empty(Query("print(\"izpis|\");").Items);
+    }
+
     [Fact]
     public void ReplacesTheEntireIdentifierAndOffersTheFunctionSignature()
     {

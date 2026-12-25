@@ -20,9 +20,9 @@ internal sealed partial class EditorForm : Form
             vrni rezultat;
         }
 
-        izpisi("Vsota od 1 do 5 je ");
-        izpisi(vsota(5));
-        izpisi(".\n");
+        izpiši("Vsota od 1 do 5 je ");
+        izpiši(vsota(5));
+        izpiši(".\n");
         """;
 
     private static readonly Color Canvas = Color.FromArgb(21, 29, 42);

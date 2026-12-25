@@ -8,8 +8,14 @@ every file. Start a file with `#jezik sl` to enable Slovenian keywords too.
 func seštej(a: število, b: število): število {
     vrni a + b;
 }
-izpisi($"Vsota je {seštej(3, 4)}.");
+izpiši($"Vsota je {seštej(3, 4)}.");
 ~~~
+
+`izpiši` is the preferred Slovenian spelling in both keyword modes.
+The extension also highlights `izpisi` and `print`. **CLI 1.0.0 users**
+can use either of those spellings in the example. To run `izpiši` and
+get accurate diagnostics, use a CLI with the updated language server
+and compiler.
 
 ## Code assistance
 

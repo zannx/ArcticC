@@ -16,7 +16,7 @@ uses the TextMate scope `source.arcticc` and Ace's plain text fallback.
 - [ ] Verify public use in hundreds of repositories and the current file threshold.
   - [Search all .arcticc files outside forks](https://github.com/search?type=code&q=NOT+is%3Afork+path%3A*.arcticc)
   - [Review results outside the primary account](https://github.com/search?type=code&q=NOT+is%3Afork+path%3A*.arcticc+NOT+user%3Azannx)
-  - [Check for characteristic syntax](https://github.com/search?type=code&q=NOT+is%3Afork+path%3A*.arcticc+%28content%3A%22%23jezik+sl%22+OR+content%3A%22izpisi%22%29)
+  - [Check for characteristic syntax](https://github.com/search?type=code&q=NOT+is%3Afork+path%3A*.arcticc+%28content%3A%22%23jezik+sl%22+OR+content%3A%22izpi%C5%A1i%22+OR+content%3A%22izpisi%22%29)
   - Review date, public file count, owner and repository distribution,
     exclusions and representative independent projects go here.
 - [ ] Include representative samples and their provenance.
@@ -26,8 +26,8 @@ uses the TextMate scope `source.arcticc` and Ace's plain text fallback.
     They can be included under Linguist's MIT license. Insert permanent links
     to the files and license at the exact source revision.
 - [x] [Public MIT grammar](https://github.com/zannx/ArcticC-Grammar) at
-  [a371d7a](https://github.com/zannx/ArcticC-Grammar/tree/a371d7a19694bba839d876e532dd5d267defd005)
-  passed its [tokenization tests](https://github.com/zannx/ArcticC-Grammar/actions/runs/51758359486).
+  [be953d9](https://github.com/zannx/ArcticC-Grammar/tree/be953d9183b2bf49d582792acc7c0404438a9935)
+  passed its [tokenization tests](https://github.com/zannx/ArcticC-Grammar/actions/runs/51760874565).
 - [ ] Confirm the exact submodule revision and repeat the upstream checks before submission.
 - [ ] Include color `#14554E`. This teal is used by the
   [ArcticC counter interface](https://github.com/zannx/ArcticC/blob/9227e7d7a35fbbb01a9b3d9cb4f5d25d64cfe082/Examples/freestanding-visual-counter/layout.arcticui#L4).

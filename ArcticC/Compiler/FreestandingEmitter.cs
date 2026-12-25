@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using ArcticC.Runtime;
 using ArcticC.Syntax;
 using ArcticC.Tooling;
 
@@ -31,6 +32,7 @@ internal static class FreestandingEmitter
     private static readonly Dictionary<string, RuntimeFunction> RuntimeFunctions = new(StringComparer.Ordinal)
     {
         ["print"] = new("boot_print", 1, AvailableToProcesses: true, Variadic: true),
+        ["izpiši"] = new("boot_print", 1, ReservedAlias: true, AvailableToProcesses: true, Variadic: true),
         ["izpisi"] = new("boot_print", 1, ReservedAlias: true, AvailableToProcesses: true, Variadic: true),
         ["readChar"] = new("boot_read_char", 0),
         ["preberiZnak"] = new("boot_read_char", 0, ReservedAlias: true),
@@ -445,11 +447,11 @@ internal static class FreestandingEmitter
                 if (statement is not FunctionStatement declaration)
                     continue;
 
-                if (declaration.Name == "izpisi")
+                if (Interpreter.IsPrintAlias(declaration.Name))
                 {
                     throw Unsupported(
                         declaration.Span,
-                        "the function name 'izpisi' is reserved.");
+                        $"the function name '{declaration.Name}' is reserved.");
                 }
 
                 if (functions.ContainsKey(declaration.Name))

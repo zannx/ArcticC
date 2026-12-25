@@ -46,7 +46,7 @@ func podvoji(x: število): število {
 }
 
 lokalno rezultat: število = podvoji(4);
-izpisi(rezultat);
+izpiši(rezultat);
 ```
 
 A declared `type` introduces a named instance type. Use `shapes.Point` for a

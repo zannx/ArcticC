@@ -247,7 +247,7 @@
         },
         {
           "name": "support.function.builtin.arcticc",
-          "match": "(?<!\\.)\\b(?:print|izpisi|abs|floor|sin|cos|sqrt|sleep|pow|len|pop|keys|assert|push|has|remove|args|readLine|preberi|list|dict)(?=\\s*\\()"
+          "match": "(?<!\\.)\\b(?:print|izpiši|izpisi|abs|floor|sin|cos|sqrt|sleep|pow|len|pop|keys|assert|push|has|remove|args|readLine|preberi|list|dict)(?=\\s*\\()"
         },
         {
           "name": "entity.name.function.call.arcticc",

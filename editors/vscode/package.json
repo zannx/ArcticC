@@ -2,7 +2,7 @@
   "name": "arcticc-language",
   "displayName": "ArcticC",
   "description": "ArcticC syntax highlighting in English and Slovenian, plus diagnostics, completion, navigation and formatting through the ArcticC language server.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "publisher": "arcticc",
   "license": "GPL-2.0-only",
   "repository": { "type": "git", "url": "https://github.com/zannx/ArcticC.git", "directory": "editors/vscode" },

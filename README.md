@@ -45,7 +45,7 @@ See the [release notes](docs/release-1.0.md) for platform limits and verificatio
 - string interpolation, named arguments and default parameter values;
 - functions, numeric math built-ins, and a bounded `sleep` built-in;
 - hosted console input with `readLine()` or `preberi()`, comma-separated output
-  with `print(first, ...)` or `izpisi(prva, ...)`, and command-line arguments
+  with `print(first, ...)` or `izpiši(prva, ...)`, and command-line arguments
   with `args()`;
 - top-level source imports with optional namespaces and bundled libraries
   for math, strings with regular expressions, and text files;
@@ -108,13 +108,14 @@ dotnet run --project ArcticC -c Release -- run Examples/module-exports/main.arct
 
 Put `#jezik sl` on its own line before the code to use aliases such as
 `če`, `dokler`, and `vrni` alongside English keywords. Use `func` to declare
-functions and `xor` for exclusive OR in either mode. Use `izpisi(value)` for
-output in Slovenian code. Existing English sources can also use `izpisi(value)`.
+functions and `xor` for exclusive OR in either mode. Use `izpiši(value)` for
+Slovenian output. The earlier `izpisi(value)` spelling still works in both
+modes. With the original CLI 1.0.0 release, use `izpisi` or `print`.
 [Example source](Examples/slovenski-keywordi.arcticc) · [Keyword table](docs/language-reference.md#slovenian-keyword-aliases)
 
 ~~~arcticc
 #jezik sl
-izpisi("Živjo, ArcticC!\n");
+izpiši("Živjo, ArcticC!\n");
 ~~~
 
 ~~~powershell

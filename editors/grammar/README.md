@@ -18,8 +18,12 @@ func pretvori(c: število): število {
     vrni c * 9 / 5 + 32;
 }
 lokalno meritev: število = 12.5;
-izpisi($"{{F}} = {pretvori(meritev)}");
+izpiši($"{{F}} = {pretvori(meritev)}");
 ~~~
+
+The grammar recognizes `izpiši`, the older `izpisi` spelling and `print`
+as output functions in both keyword modes. Running the new spelling
+requires an updated ArcticC CLI. Use `izpisi` or `print` with CLI 1.0.0.
 
 ## Test
 

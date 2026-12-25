@@ -101,7 +101,7 @@ internal static partial class SourceNavigation
         Func<IReadOnlyList<Statement>> globalScope,
         Func<IReadOnlyList<Statement>, (bool Found, Binding? Binding)> findBinding)
     {
-        if (name == "izpisi")
+        if (Interpreter.IsPrintAlias(name))
             return null;
         for (FunctionScope? owner = scope; owner is not null; owner = owner.Parent)
         {

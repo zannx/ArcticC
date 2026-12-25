@@ -18,7 +18,7 @@ func izracun(tocke, nacin = Nacin.Vsota) {
 lokalno rezultat = json.tryParse(text: "[2, 4, 7]");
 če (rezultat.ok) {
     lokalno tocke = rezultat.value;
-    izpisi($"Vsota {izracun(tocke)}, dvojno {izracun(tocke, nacin: Nacin.Dvojno)}\n");
+    izpiši($"Vsota {izracun(tocke)}, dvojno {izracun(tocke, nacin: Nacin.Dvojno)}\n");
 } sicer {
-    izpisi($"Napaka {rezultat.error}\n");
+    izpiši($"Napaka {rezultat.error}\n");
 }

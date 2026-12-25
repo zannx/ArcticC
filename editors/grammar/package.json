@@ -2,7 +2,7 @@
   "name": "arcticc-grammar",
   "displayName": "ArcticC TextMate grammar",
   "description": "Standalone TextMate grammar for ArcticC and its Slovenian keyword mode.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "private": true,
   "scripts": { "test": "node --test test/grammar.test.js" },

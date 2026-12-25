@@ -73,8 +73,8 @@ internal static class FreestandingModules
             FreestandingEmitter.CollectGlobalAssignments(statements, name => scope.Globals.Add(name));
             foreach (FunctionStatement function in statements.OfType<FunctionStatement>())
             {
-                if (function.Name == "izpisi")
-                    throw Error(function.Span, "the function name 'izpisi' is reserved.");
+                if (Interpreter.IsPrintAlias(function.Name))
+                    throw Error(function.Span, $"the function name '{function.Name}' is reserved.");
                 if (!scope.Functions.TryAdd(function.Name, function))
                     throw Error(function.Span, $"function '{function.Name}' is declared more than once.");
             }

@@ -113,11 +113,11 @@ public sealed partial class Interpreter
             case FallthroughStatement:
                 return new ControlFlow(FlowKind.Fallthrough, statement.Span);
             case FunctionStatement function:
-                if (function.Name == "izpisi" || !scope.DefineFunction(function))
+                if (IsPrintAlias(function.Name) || !scope.DefineFunction(function))
                     throw new LanguageException(function.Span, $"Function or type '{function.Name}' is already defined.");
                 break;
             case TypeStatement type:
-                if (type.Name == "izpisi" || !scope.DefineType(type))
+                if (IsPrintAlias(type.Name) || !scope.DefineType(type))
                     throw new LanguageException(type.Span, $"Function or type '{type.Name}' is already defined.");
                 break;
             case IndexAssignmentStatement assignment:
@@ -516,7 +516,7 @@ public sealed partial class Interpreter
 
     private object? Call(CallExpression call, Scope scope, int callDepth, int depth)
     {
-        Callable? callable = call.Name == "izpisi" ? null : scope.FindCallable(call.Name);
+        Callable? callable = IsPrintAlias(call.Name) ? null : scope.FindCallable(call.Name);
         if (callable is null)
             return CallBuiltin(call, scope, callDepth, depth);
 
@@ -613,13 +613,16 @@ public sealed partial class Interpreter
         _ => null,
     };
 
-    internal static bool IsBuiltin(string name) => name is "print" or "izpisi" || FixedBuiltinArity(name) is not null;
+    // Both Slovenian spellings are reserved. User functions may still shadow English print.
+    internal static bool IsPrintAlias(string name) => name is "izpiši" or "izpisi";
+
+    internal static bool IsBuiltin(string name) => name == "print" || IsPrintAlias(name) || FixedBuiltinArity(name) is not null;
 
     internal static void CheckBuiltinArity(CallExpression call)
     {
         if (call.ArgumentNames.Count != 0)
             throw new LanguageException(call.Span, $"Built-in '{call.Name}' does not accept named arguments.");
-        if (call.Name is "print" or "izpisi")
+        if (call.Name == "print" || IsPrintAlias(call.Name))
         {
             if (call.Arguments.Count == 0)
                 CheckArity(call.Name, call.Arguments, call.Span, 1);
@@ -636,7 +639,7 @@ public sealed partial class Interpreter
         CheckBuiltinArity(call);
         if (OperatingSystem.IsBrowser() && call.Name is ("sleep" or "__fs_readText" or "__fs_writeText"))
             throw new LanguageException(call.Span, $"'{call.Name}' is unavailable in the browser playground.");
-        if (call.Name is "print" or "izpisi")
+        if (call.Name == "print" || IsPrintAlias(call.Name))
         {
             string firstValue = Format(Evaluate(call.Arguments[0], scope, callDepth, depth));
             if (call.Arguments.Count == 1)

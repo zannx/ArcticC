@@ -14,9 +14,9 @@ func vsotaDo(meja) {
 
 rezultat = vsotaDo(6);
 če (rezultat == 21) {
-    izpisi("Vsota od 1 do 6 je ");
-    izpisi(rezultat);
-    izpisi(".\n");
+    izpiši("Vsota od 1 do 6 je ");
+    izpiši(rezultat);
+    izpiši(".\n");
 } sicer {
-    izpisi("Nepričakovan rezultat.\n");
+    izpiši("Nepričakovan rezultat.\n");
 }

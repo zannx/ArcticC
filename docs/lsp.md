@@ -7,8 +7,8 @@ errors to standard error. It checks source code without running the program.
 
 ## VS Code
 
-The [VS Code extension](../editors/vscode) version 1.1.0 includes the
-[standalone TextMate grammar](../editors/grammar). It recognizes English
+The [VS Code extension](../editors/vscode) version 1.1.1 includes the
+[standalone TextMate grammar](../editors/grammar) version 1.0.1. It recognizes English
 and Slovenian syntax in `.arcticc` files. Highlighting works in Restricted
 Mode and without a compiler. To use highlighting alone, set
 `arcticc.languageServer.enabled` to `false` in user settings.
@@ -16,17 +16,22 @@ Mode and without a compiler. To use highlighting alone, set
 With the local package available, run this from the repository root.
 
 ~~~sh
-code --install-extension artifacts/ArcticC-1.1.0/arcticc-language-1.1.0.vsix
+code --install-extension artifacts/ArcticC-1.1.1/arcticc-language-1.1.1.vsix
 ~~~
 
 You can also use **Extensions → Install from VSIX…**. For code assistance,
 install the ArcticC CLI separately and check that `arcticc --help` lists
-`lsp`. The 1.1.0 extension works with the 1.0.0 CLI. Open a trusted workspace
+`lsp`. The 1.1.1 extension works with the 1.0.0 CLI. Open a trusted workspace
 and an `.arcticc` file. For a CLI outside PATH, set **ArcticC: Executable**
 in user settings to the full executable path and reload the window. For
 example, after `dotnet build ArcticC/ArcticC.csproj -c Release`, select
 `ArcticC/bin/Release/net10.0/ArcticC.exe` on Windows or
 `ArcticC/bin/Release/net10.0/ArcticC` on Linux.
+
+Both keyword modes highlight the preferred Slovenian `izpiši`, the
+legacy `izpisi` and `print`. The CLI supplies the compiler and language
+server. Use an updated CLI for `izpiši` to run and pass the editor checks.
+With CLI 1.0.0, replace `izpiši` in the example with `izpisi` or `print`.
 
 Try the following example. Hover over the call to see its signature, use
 **Go to Definition** on `seštej`, then replace `2` at the call site with
@@ -37,7 +42,7 @@ import "std:math" as math;
 func seštej(a: number, b: number = 1): number {
     return a + b;
 }
-print(math.clamp(seštej(3, 2), 0, 10));
+izpiši(math.clamp(seštej(3, 2), 0, 10));
 ~~~
 
 ## Other editors
@@ -80,7 +85,7 @@ the grammar and its MIT license directly from `editors/grammar`, installs
 the locked runtime dependencies with `npm ci`, includes the GPL project
 license and generates `THIRD-PARTY-NOTICES.txt` from every dependency's license.
 It uses `@vscode/vsce@3.6.2` to create
-`artifacts/ArcticC-1.1.0/arcticc-language-1.1.0.vsix`. The client JavaScript
+`artifacts/ArcticC-1.1.1/arcticc-language-1.1.1.vsix`. The client JavaScript
 and dependencies are included as source files. The script does not install
 or publish the extension.
 
@@ -134,5 +139,5 @@ grammar during extension development. Packaging always copies the source.
    with the verified identity. This command makes the release public.
 
    ~~~sh
-   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath ../../artifacts/ArcticC-1.1.0/arcticc-language-1.1.0.vsix
+   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath ../../artifacts/ArcticC-1.1.1/arcticc-language-1.1.1.vsix
    ~~~

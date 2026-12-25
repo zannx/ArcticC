@@ -1093,6 +1093,12 @@ static AcType *ac_find_type(AcScope *scope, const char *name)
     return NULL;
 }
 
+static int ac_is_print_alias(const char *name)
+{
+    /* Emitted identifiers use UTF-8 bytes for izpiši, independent of the C execution charset. */
+    return strcmp(name, "izpi\xc5\xa1i") == 0 || strcmp(name, "izpisi") == 0;
+}
+
 static void ac_define(
     AcScope *scope,
     const char *name,
@@ -1110,7 +1116,7 @@ static void ac_define(
     if (scope == NULL || name == NULL || body == NULL || count > variable_count ||
         (count != 0 && parameters == NULL))
         ac_fail(span, "Invalid function declaration.");
-    if (strcmp(name, "izpisi") == 0 || ac_find_local_function(scope, name) != NULL ||
+    if (ac_is_print_alias(name) || ac_find_local_function(scope, name) != NULL ||
         ac_find_local_type(scope, name) != NULL)
         ac_fail(span, "Function '%s' is already defined.", name);
     if (scope->function_count == SIZE_MAX)
@@ -1147,7 +1153,7 @@ static void ac_define_type(
 
     if (scope == NULL || name == NULL || (count != 0 && fields == NULL))
         ac_fail(span, "Invalid type declaration.");
-    if (strcmp(name, "izpisi") == 0 || ac_find_local_function(scope, name) != NULL ||
+    if (ac_is_print_alias(name) || ac_find_local_function(scope, name) != NULL ||
         ac_find_local_type(scope, name) != NULL)
         ac_fail(span, "Type '%s' is already defined.", name);
     if (scope->type_count == SIZE_MAX)
@@ -1992,7 +1998,7 @@ static AcCallable ac_prepare_call_in_scope(
     if (scope == NULL || name == NULL)
         ac_fail(span, "Invalid function call.");
 
-    if (allow_builtins && strcmp(name, "izpisi") == 0) {
+    if (allow_builtins && ac_is_print_alias(name)) {
         callable.kind = AC_CALL_PRINT;
         callable.arity = 1;
         return ac_validate_call(callable, count, span);
