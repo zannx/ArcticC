@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { testPeople } from './people.mjs';
 import { testCatalog } from './catalog.mjs';
+import { testFrostRelay } from './frost-relay.mjs';
 import { testPublish } from './publish.mjs';
 import { testEcosystem, testResume } from './ecosystem.mjs';
 import { testCourse } from './learn.mjs';
@@ -160,12 +161,13 @@ try {
     }
     await testPublish(page, url);
     await testCatalog(page, url);
+    await testFrostRelay(browser, url);
     await testPeople(page, url);
     await testEcosystem(page, url);
     await testCourse(page, url);
     await testResume(page, url);
     assert.deepEqual(errors, []);
-    console.log('Passed: 6 examples, four widths, input, sharing, limits, restart, diagnostics and downloads.');
+    console.log('Passed: 6 examples, four widths, input, sharing, limits, restart, diagnostics, downloads and Frost Relay.');
 } finally {
     await browser?.close();
     server.close();

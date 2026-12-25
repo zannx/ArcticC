@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Playground.cs" />
+    <EmbeddedResource Include="../Examples/sdk/orbit/simulation.arcticc" LogicalName="FrostRelay.simulation" />
     <ProjectReference Include="runtime/ArcticC.Runtime.csproj" />
   </ItemGroup>
 </Project>

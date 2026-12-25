@@ -2,8 +2,8 @@
 
 Build a maze, fly through an aurora, plot battery readings, serve a JSON API or
 simulate a push button. Each example uses a reusable ArcticC module and runs on a computer.
-The browser examples listen on the local machine. They need no external API,
-package downloads or cloud account.
+[Play Frost Relay in your browser](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html) without installing the SDK.
+The CLI examples with a web interface listen on the local machine.
 
 ## Choose a CLI
 
@@ -54,14 +54,20 @@ by default.
 
 ## Real-time 2D games
 
+[Play Frost Relay on the Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html). Select **Launch** to start.
+Use A and D, the left and right arrows or the touch controls to steer.
+Collect ten crystals and avoid the meteors. Press Space to pause or resume.
+The browser runs the [ArcticC simulation](../Examples/sdk/orbit/simulation.arcticc)
+in WebAssembly. Each tab has its own flight and needs no local server.
+
+To host the game yourself with ArcticC 1.4.0, run this command from the SDK root.
+
 ~~~sh
 arcticc run Examples/sdk/orbit/main.arcticc -- 8083
 ~~~
 
-Open [Frost Relay](http://127.0.0.1:8083/) in a single tab. Select **Launch**,
-steer with A and D, the arrow keys or the touch controls, and collect ten
-crystals before losing three shield points. Space pauses or resumes. Stop the
-local host with Ctrl+C. Each new flight resets the same course.
+Open [the local game](http://127.0.0.1:8083/) in a single tab. The controls
+are the same. Stop the local host with Ctrl+C. Each new flight resets the same course.
 
 Run the command from the SDK root, or run `arcticc run main.arcticc` from
 `Examples/sdk/orbit`. Keep the Frost Relay comments in both browser files.

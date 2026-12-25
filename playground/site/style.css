@@ -38,6 +38,15 @@ nav { height: 70px; color: #b7c5d8; gap: clamp(22px, 3vw, 46px); font-weight: 50
 h1 { font-size: clamp(38px, 4vw, 50px); line-height: 1.18; letter-spacing: -2px; font-weight: 670 }
 p { color: #aebed4; margin-top: 9px }
 .hero p { font-size: 17px }
+.playground-intro { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 9px }
+.playground-intro p { margin: 0 }
+#play-frost-relay {
+    display: inline-flex; align-items: center; gap: 9px; max-width: 100%; overflow-wrap: anywhere;
+    padding: 8px 15px; border-radius: 9px; border: 1px solid #45cbbd;
+    font-size: 15px; font-weight: 650; color: var(--accent); background: #0c2933;
+}
+#play-frost-relay::before { content: ''; flex: none; border-block: 6px solid transparent; border-left: 10px solid currentColor }
+#play-frost-relay:hover { color: #04222e; background: var(--accent); text-decoration: none }
 .tools { gap: 10px; margin-bottom: 16px; font-weight: 500; font-size: 15px }
 .tools button, .picker {
     height: 42px; border-radius: 9px; color: #c9d7ea; justify-content: center;

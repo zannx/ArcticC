@@ -5,6 +5,7 @@ if (lang === 'sl') {
     for (const el of document.querySelectorAll('[data-sl]')) el.textContent = el.dataset.sl;
     $('nav').setAttribute('aria-label', 'Glavni meni');
     $('#categories').setAttribute('aria-label', 'Vrsta projekta');
+    $('#play-frost-relay').href = 'frost-relay.html?lang=sl';
     for (const el of document.querySelectorAll('nav a[href="./"], #create, #challenges, #sdk, #people')) el.search = '?lang=sl';
 }
 const search = $('#filter'), status = $('#directory-status'), reset = $('#reset-filter');

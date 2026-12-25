@@ -5,7 +5,10 @@ try {
     const api = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Playground;
     self.onmessage = ({ data }) => {
         try {
-            if (data.type === 'highlight') {
+            if (data.type === 'flight') {
+                const frame = api.StepFlight(data.ms, data.left, data.right, data.reset);
+                postMessage({type: 'frame', frame: JSON.parse(frame)});
+            } else if (data.type === 'highlight') {
                 postMessage({type: 'tokens', revision: data.revision, spans: api.Highlight(data.source)});
             } else if (data.type === 'run') {
                 postMessage({type: 'result', ...JSON.parse(api.Run(data.source, data.input))});

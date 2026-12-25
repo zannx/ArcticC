@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07101e">
+  <title>Frost Relay · ArcticC Playground</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="frost-relay.css">
+  <script type="module" src="frost-relay.js"></script>
+</head>
+<body>
+  <header>
+    <nav>
+      <a class="brand" id="home" href="./"><img src="mark.svg" alt="" width="34" height="32">ArcticC</a>
+      <a href="projects.html?category=game" id="games" data-sl="Igre">Games</a>
+      <a href="https://github.com/zannx/ArcticC/blob/v1.4.0/Examples/sdk/orbit/simulation.arcticc" id="code" data-sl="Koda igre">Game code</a>
+      <a id="language" lang="sl" href="?lang=sl" aria-label="Slovenščina">SL</a>
+    </nav>
+  </header>
+  <main>
+    <div class="hud">
+      <div class="stat">
+        <svg width="26" height="34" viewBox="0 0 26 34" aria-hidden="true">
+          <path fill="#40e7ce" d="M13 1 25 16 13 33 1 16Z"/><path fill="#e1fff9" d="M13 1 1 16 13 19Z"/>
+          <path fill="#169eb6" d="M13 19 25 16 13 33Z"/>
+        </svg>
+        <div><p data-sl="Kristali">Crystals</p><strong id="score">00 / 10</strong></div>
+      </div>
+      <div class="meter" aria-hidden="true"></div>
+      <div class="stat shield">
+        <div><p data-sl="Ščit">Shield</p><strong id="fuel">◆◆◆</strong></div>
+        <svg width="28" height="34" viewBox="0 0 28 34" aria-hidden="true">
+          <path fill="#ffb276" d="M14 1 27 6V16Q27 25 14 33Q1 25 1 16V6Z"/>
+          <path fill="#ffdbad" d="M14 1V33Q1 25 1 16V6Z"/>
+          <path fill="#362b40" d="M14 7 22 10V16Q22 21 14 27Q6 21 6 16V10Z"/>
+        </svg>
+      </div>
+    </div>
+    <section aria-label="Frost Relay">
+      <canvas id="sky" width="1280" height="760" aria-label="Frost Relay"></canvas>
+      <div id="screen">
+        <h1 id="title">Frost Relay</h1>
+        <p id="message" aria-live="polite" data-sl="Zberi 10 kristalov in se izogni meteoritom.">Collect 10 crystals and dodge the meteors.</p>
+        <button id="start" type="button" disabled data-sl="Nalagam igro…">Loading game…</button>
+      </div>
+    </section>
+    <div class="toolbar">
+      <div class="controls">
+        <button type="button" id="left" aria-label="Fly left"><svg width="26" height="20" viewBox="0 0 26 20"><path d="M12 2 4 10l8 8M4 10h18"/></svg></button>
+        <button type="button" id="pause" disabled aria-label="Pause">
+          <svg width="20" height="20" viewBox="0 0 20 20"><path d="M6 4v12m8-12v12"/></svg>
+        </button>
+        <button type="button" id="right" aria-label="Fly right"><svg width="26" height="20" viewBox="0 0 26 20"><path d="m14 2 8 8-8 8M4 10h18"/></svg></button>
+      </div>
+      <p class="hint"><kbd>A</kbd><kbd>D</kbd> <span data-sl="Premik">Steer</span>
+        <kbd data-sl="Preslednica">Space</kbd> <span data-sl="Premor">Pause</span></p>
+      <a href="sdk.zip" download data-sl="Prenesi SDK">Download SDK</a>
+    </div>
+    <noscript>Frost Relay requires JavaScript and WebAssembly.</noscript>
+  </main>
+</body>
+</html>
