@@ -100,7 +100,8 @@ the grammar and its MIT license directly from `editors/grammar`, installs
 the locked runtime dependencies with `npm ci`, includes the GPL project
 license and generates `THIRD-PARTY-NOTICES.txt` from every dependency's license.
 It uses `@vscode/vsce@3.6.2` to create
-`artifacts/ArcticC-1.2.0/arcticc-language-1.2.0.vsix`. The client JavaScript
+`artifacts/ArcticC-<version>/arcticc-language-<version>.vsix` with the
+version from `editors/vscode/package.json`. The client JavaScript
 and dependencies are included as source files. The script does not install
 or publish the extension.
 
@@ -125,7 +126,8 @@ code --extensionDevelopmentPath="$extension" --extensionTestsPath="$extension/te
 
 The editor test checks that the installed grammar and license match the
 standalone files byte for byte. It checks completion, Go to Definition,
-signature help and formatting on an unsaved Unicode document. Rerun
+signature help and formatting on an unsaved Unicode document. It also
+checks that Run File saves edits and runs the program successfully. Rerun
 `npm run sync-grammar` in `editors/vscode` after changing the standalone
 grammar during extension development. Packaging always copies the source.
 
@@ -152,8 +154,15 @@ grammar during extension development. Packaging always copies the source.
    both keyword modes. Retain the matching source and license notices.
 4. Once authorized to publish, upload the tested VSIX in the publisher
    portal. Alternatively, publish that same file from `editors/vscode`
-   with the verified identity. This command makes the release public.
+   with the verified identity. Run these commands in `editors/vscode`
+   to make the release public.
 
    ~~~sh
-   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath ../../artifacts/ArcticC-1.2.0/arcticc-language-1.2.0.vsix
+   version=$(node -p "require('./package.json').version")
+   npm exec --yes --package=@vscode/vsce@3.6.2 -- vsce publish --azure-credential --packagePath "../../artifacts/ArcticC-$version/arcticc-language-$version.vsix"
    ~~~
+
+5. For a separate GitHub release of the extension, use the tag
+   `vscode-v<version>` on the merged commit and attach the tested VSIX.
+   Leave **Set as the latest release** unchecked. Check that the repository's
+   latest release still provides the CLI package used by automatic installation.
