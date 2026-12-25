@@ -1,37 +1,114 @@
 'use strict';
 
 const vscode = require('vscode');
+const path = require('node:path');
+const { findRuntime, installCli } = require('./cli');
 
 let client;
+let stopped = false;
+let pending = Promise.resolve();
 
 async function activate(context) {
-    if (!vscode.workspace.isTrusted) {
-        context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(startServer));
-        return;
+    stopped = false;
+    const output = vscode.window.createOutputChannel('ArcticC CLI');
+    let active;
+    const env = context.environmentVariableCollection;
+    env.persistent = false;
+    const usesArcticC = () => vscode.workspace.textDocuments.some(doc =>
+        doc.languageId === 'arcticc' && ['file', 'untitled'].includes(doc.uri.scheme));
+
+    async function configure(force) {
+        if (stopped || !vscode.workspace.isTrusted) return;
+        const config = vscode.workspace.getConfiguration('arcticc');
+        if (!config.get('languageServer.enabled')) return;
+        const explicit = config.get('executable')?.trim();
+        const managed = !explicit && config.get('cli.autoInstall');
+        let next;
+        if (managed) {
+            next = await vscode.window.withProgress({
+                location: vscode.ProgressLocation.Window, title: 'ArcticC CLI'
+            }, async progress => {
+                const dotnet = await findRuntime(() => vscode.commands.executeCommand('dotnet.acquire', {
+                    version: '10.0', requestingExtensionId: context.extension.id, mode: 'runtime'
+                }));
+                return installCli({
+                    root: context.globalStorageUri.fsPath, state: context.globalState, dotnet, force,
+                    report: message => progress.report({ message })
+                });
+            });
+            if (stopped) return;
+            if (next.updateError) {
+                const message = next.updateError + ' Continuing with ArcticC ' + next.version + '.';
+                output.appendLine(message);
+                if (force) void vscode.window.showWarningMessage(message);
+            } else if (force) {
+                void vscode.window.showInformationMessage('ArcticC ' + next.version + ' is ready. Open a new terminal to use it.');
+            }
+            output.appendLine('ArcticC ' + next.version + ' in ' + next.directory);
+            env.prepend('PATH', next.directory + path.delimiter);
+        } else {
+            if (force) {
+                void vscode.window.showInformationMessage('Clear ArcticC: Executable and enable automatic installation to manage the CLI.');
+                return;
+            }
+            next = { command: explicit || 'arcticc', args: [] };
+        }
+        if (client && active?.directory !== next.directory) {
+            await client.stop();
+            client = undefined;
+        }
+        active = next;
     }
-    await startServer();
+
+    // Installation can start after startup. Start a server only for ArcticC documents.
+    function schedule(force = false) {
+        pending = pending.then(async () => {
+            if (stopped || !vscode.workspace.isTrusted) return;
+            if (!active || force) await configure(force);
+            if (!stopped && active && !client && usesArcticC()) {
+                client = await startServer(active);
+            }
+        }).catch(error => {
+            if (stopped) return;
+            output.appendLine(error.message);
+            void vscode.window.showWarningMessage('ArcticC: ' + error.message +
+                ' Syntax highlighting is still available.', 'Show Output').then(choice => {
+                if (choice) output.show();
+            });
+        });
+        return pending;
+    }
+
+    context.subscriptions.push(output,
+        vscode.commands.registerCommand('arcticc.updateCli', () => schedule(true)),
+        vscode.workspace.onDidGrantWorkspaceTrust(() => schedule()),
+        vscode.workspace.onDidOpenTextDocument(doc => {
+            if (doc.languageId === 'arcticc') void schedule();
+        }));
+    await schedule();
 }
 
-async function startServer() {
-    const config = vscode.workspace.getConfiguration('arcticc');
-    if (!config.get('languageServer.enabled')) return;
+async function startServer(cli) {
     const { LanguageClient } = require('vscode-languageclient/node');
-    const command = config.get('executable');
     // The executable transport defaults to stdio. An explicit transport
     // adds a separate --stdio argument to the language command.
-    const server = { command, args: ['lsp'] };
+    const server = { command: cli.command, args: [...cli.args, 'lsp'] };
     const options = {
         documentSelector: [
             { scheme: 'file', language: 'arcticc' },
             { scheme: 'untitled', language: 'arcticc' }
         ]
     };
-    client = new LanguageClient('arcticc', 'ArcticC', server, options);
-    await client.start();
+    const serverClient = new LanguageClient('arcticc', 'ArcticC', server, options);
+    await serverClient.start();
+    return serverClient;
 }
 
 async function deactivate() {
+    stopped = true;
+    await pending;
     await client?.stop();
+    client = undefined;
 }
 
 module.exports = { activate, deactivate };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Install the latest stable ArcticC CLI in trusted VS Code windows and make it available in new integrated terminals.
+- Check for updates on activation after 24 hours or with **ArcticC: Install or Update CLI**. Keep the last working copy if the check fails.
+- Use the .NET 10 runtime on PATH or acquire a private runtime through Microsoft's .NET Install Tool. Respect manual CLI paths, highlighting-only mode and Restricted Mode.
+
 ## 1.1.1
 
 - Highlight `izpiši` in both English and Slovenian mode. Keep `izpisi` and `print` highlighted for existing code.

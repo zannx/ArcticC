@@ -1,7 +1,9 @@
 # ArcticC for VS Code
 
-Open an `.arcticc` file for syntax highlighting. English keywords work in
-every file. Start a file with `#jezik sl` to enable Slovenian keywords too.
+Install the extension and open a trusted VS Code window. ArcticC automatically
+installs the latest stable CLI privately for VS Code. Open an `.arcticc` file
+for diagnostics and completion. English keywords work in every file. Start a
+file with `#jezik sl` to enable Slovenian keywords too.
 
 ~~~arcticc
 #jezik sl
@@ -11,25 +13,44 @@ func seštej(a: število, b: število): število {
 izpiši($"Vsota je {seštej(3, 4)}.");
 ~~~
 
-`izpiši` is the preferred Slovenian spelling in both keyword modes.
-The extension also highlights `izpisi` and `print`. **CLI 1.0.0 users**
-can use either of those spellings in the example. To run `izpiši` and
-get accurate diagnostics, use a CLI with the updated language server
-and compiler.
+`izpiši` works with CLI 1.0.1 and later. The older `izpisi` and English
+`print` also work. Save the example as `hello.arcticc`. After installation,
+open a **new integrated terminal** and run these commands.
+
+~~~sh
+arcticc --version
+arcticc run hello.arcticc
+~~~
+
+## CLI installation and updates
+
+The extension checks [ArcticC releases on GitHub](https://github.com/zannx/ArcticC/releases)
+at startup in a trusted window, reusing a successful check for 24 hours.
+To check immediately, run **ArcticC: Install or Update CLI** from the Command
+Palette. It verifies the package size and SHA-256 digest from GitHub and checks
+the CLI version before switching. A failed update keeps the working copy.
+
+ArcticC uses the .NET 10 runtime. When it cannot find that runtime on PATH,
+it requests a local runtime from Microsoft's
+[.NET Install Tool](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.vscode-dotnet-runtime).
+The CLI lives in VS Code extension storage. Only new integrated terminals get
+its PATH entry. Existing terminals and system installations are unchanged.
+Native compilation still needs a compatible GCC toolchain.
+
+- Set `arcticc.executable` to your own executable to skip managed installation.
+- Set `arcticc.cli.autoInstall` to `false` to use `arcticc` on PATH instead.
+- Set `arcticc.languageServer.enabled` to `false` for highlighting alone.
+
+Reload the window after changing these settings. In Restricted Mode the
+extension provides highlighting without downloading or running the CLI.
+For a first offline setup, provide an existing executable. Use the **ArcticC CLI**
+output channel for installation details.
 
 ## Code assistance
 
-Install the [ArcticC CLI](https://github.com/zannx/ArcticC/releases)
-with `arcticc lsp` support to get diagnostics, completion for locals and
-module exports, hover, signature help, Go to Definition and Format Document.
-The extension launches the server over standard input and output in
-trusted workspaces.
-
-If the CLI is outside PATH, set **ArcticC: Executable** to its full path
-in VS Code user settings. For syntax highlighting alone, turn off
-**ArcticC › Language Server: Enabled**. Reload the window after changing
-either setting. In Restricted Mode, highlighting remains available and
-the extension leaves the server off.
+The language server starts when you open ArcticC code. It provides
+diagnostics, completion for locals and module exports, hover, signature
+help, Go to Definition and Format Document.
 
 Try typing `math.` after the import to explore the module.
 

@@ -1,35 +1,80 @@
 {
   "name": "arcticc-language",
   "displayName": "ArcticC",
-  "description": "ArcticC syntax highlighting in English and Slovenian, plus diagnostics, completion, navigation and formatting through the ArcticC language server.",
-  "version": "1.1.1",
+  "description": "English and Slovenian syntax highlighting, completion and diagnostics with automatic installation of the latest stable ArcticC CLI.",
+  "version": "1.2.0",
   "publisher": "arcticc",
   "license": "GPL-2.0-only",
-  "repository": { "type": "git", "url": "https://github.com/zannx/ArcticC.git", "directory": "editors/vscode" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zannx/ArcticC.git",
+    "directory": "editors/vscode"
+  },
   "homepage": "https://github.com/zannx/ArcticC",
-  "bugs": { "url": "https://github.com/zannx/ArcticC/issues" },
-  "engines": { "vscode": "^1.82.0" },
-  "categories": ["Programming Languages", "Formatters", "Linters"],
-  "keywords": ["ArcticC", "Slovenian", "syntax highlighting", "language server", "LSP"],
+  "bugs": {
+    "url": "https://github.com/zannx/ArcticC/issues"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Linters"
+  ],
+  "keywords": [
+    "ArcticC",
+    "Slovenian",
+    "syntax highlighting",
+    "language server",
+    "LSP"
+  ],
   "main": "./extension.js",
+  "extensionDependencies": ["ms-dotnettools.vscode-dotnet-runtime"],
   "scripts": {
+    "test": "node --test test/cli.test.js test/releases.test.js test/unpack.test.js",
     "sync-grammar": "node grammar.js",
     "package": "node package.js"
   },
-  "activationEvents": ["onLanguage:arcticc"],
+  "activationEvents": [
+    "onStartupFinished",
+    "onLanguage:arcticc"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Syntax highlighting is available. The language server starts only in trusted workspaces."
+      "description": "Only syntax highlighting is available. CLI installation and the language server require trust."
     },
-    "virtualWorkspaces": { "supported": false }
+    "virtualWorkspaces": {
+      "supported": false
+    }
   },
   "contributes": {
+    "commands": [
+      {
+        "command": "arcticc.updateCli",
+        "title": "ArcticC: Install or Update CLI",
+        "enablement": "isWorkspaceTrusted && config.arcticc.languageServer.enabled && config.arcticc.cli.autoInstall"
+      }
+    ],
     "languages": [
-      { "id": "arcticc", "aliases": ["ArcticC"], "extensions": [".arcticc"], "configuration": "./language-configuration.json" }
+      {
+        "id": "arcticc",
+        "aliases": [
+          "ArcticC"
+        ],
+        "extensions": [
+          ".arcticc"
+        ],
+        "configuration": "./language-configuration.json"
+      }
     ],
     "grammars": [
-      { "language": "arcticc", "scopeName": "source.arcticc", "path": "./syntaxes/arcticc.tmLanguage.json" }
+      {
+        "language": "arcticc",
+        "scopeName": "source.arcticc",
+        "path": "./syntaxes/arcticc.tmLanguage.json"
+      }
     ],
     "configuration": {
       "title": "ArcticC",
@@ -43,13 +88,20 @@
         "arcticc.executable": {
           "type": "string",
           "scope": "machine",
-          "default": "arcticc",
-          "description": "ArcticC executable on PATH or an absolute path. Reload the window after changing this setting."
+          "default": "",
+          "description": "Optional ArcticC executable on PATH or an absolute path. Setting this overrides automatic installation. Reload the window after changing this setting."
+        },
+        "arcticc.cli.autoInstall": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Install the latest stable CLI privately for VS Code, check for updates daily and use it in new integrated terminals. Disable to use arcticc on PATH. Reload the window after changing this setting."
         }
       }
     }
   },
   "dependencies": {
-    "vscode-languageclient": "9.0.1"
+    "vscode-languageclient": "9.0.1",
+    "yauzl": "3.4.0"
   }
 }
