@@ -1,0 +1,98 @@
+° Check optimized IR before writing any machine code. A label must be
+  local to the function, and every path reaching it must have exactly
+  the same stack height. A work list keeps loops and long blocks iterative. °
+func irVisit(depths: list, todo: list, pc: number, height: number, line: number): number {
+    if (pc < 0 or pc >= len(irOp) or irOp[pc] == 28) {
+        return panic("IR falls through a function boundary", line);
+    }
+    if (depths[pc] == -1) {
+        depths[pc] = height;
+        push(todo, pc);
+    } else if (depths[pc] != height) {
+        return panic("IR stack mismatch at merge", line);
+    }
+    return 0;
+}
+
+func verify(): number {
+    local labels = list();
+    local owner = list();
+    local depths = list();
+    local todo = list();
+    local fn = -1;
+    local slots = 0;
+    local pc = 0;
+    while (pc < len(irOp)) {
+        local op = irOp[pc];
+        local a = irA[pc];
+        local b = irB[pc];
+        local line = irLine[pc];
+        push(depths, -1);
+        if (op == 28) {
+            fn = fn + 1;
+            if (fn != a or fn >= len(ckFnNode) or b != ckFirst[fn + 1] - ckFirst[fn]
+                or pc + 1 >= len(irOp) or irOp[pc + 1] != 29 or irA[pc + 1] < b) {
+                return panic("invalid IR function", line);
+            }
+            slots = irA[pc + 1];
+        } else if (op == 29) {
+            if (pc == 0 or irOp[pc - 1] != 28) { return panic("unexpected IR frame", line); }
+            irVisit(depths, todo, pc, 0, line);
+        } else if (op == 27) {
+            while (len(labels) <= a) { push(labels, -1); }
+            if (labels[a] >= 0) { return panic("duplicate IR label", line); }
+            labels[a] = pc;
+        } else if (op == 30) {
+            if (a <= 0 or a >= len(ckFnNode) or b != ckFirst[a + 1] - ckFirst[a]) {
+                return panic("invalid IR call", line);
+            }
+        } else if ((op == 3 or op == 4) and (a < 0 or a >= irGlobals)) {
+            return panic("invalid IR global", line);
+        } else if ((op == 5 or op == 6) and (a < 0 or a >= slots)) {
+            return panic("invalid IR local", line);
+        }
+        push(owner, fn);
+        pc = pc + 1;
+    }
+    local cursor = 0;
+    local peak = 0;
+    while (cursor < len(todo)) {
+        pc = todo[cursor];
+        cursor = cursor + 1;
+        local k = irOp[pc];
+        local row = irLine[pc];
+        local popCount = 0;
+        local add = 0;
+        if (k == 1 or k == 2 or k == 3 or k == 5 or k == 32 or k == 40 or k == 43) {
+            add = 1;
+        } else if (k == 4 or k == 6 or k == 9 or k == 26 or k == 31) {
+            popCount = 1;
+        } else if (k == 7 or (k >= 10 and k <= 20) or k == 34 or k == 38) {
+            popCount = 2;
+            add = 1;
+        } else if (k == 8) {
+            popCount = 3;
+        } else if (k == 30) {
+            popCount = irB[pc];
+            add = 1;
+        } else if (k == 23 or k == 24 or (k >= 33 and k <= 45)) {
+            popCount = 1;
+            add = 1;
+        } else if (k != 0 and k != 25 and k != 27 and k != 29) {
+            return panic("unknown IR operation", row);
+        }
+        local height = depths[pc] - popCount;
+        if (height < 0 or (k == 31 and height != 0)) { return panic("invalid IR stack", row); }
+        height = height + add;
+        if (height > peak) { peak = height; }
+        if (k == 25 or k == 26) {
+            local label = irA[pc];
+            if (label < 0 or label >= len(labels) or labels[label] < 0 or owner[labels[label]] != owner[pc]) {
+                return panic("invalid IR jump", row);
+            }
+            irVisit(depths, todo, labels[label], height, row);
+        }
+        if (k != 25 and k != 31) { irVisit(depths, todo, pc + 1, height, row); }
+    }
+    return peak;
+}

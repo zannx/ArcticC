@@ -1,0 +1,68 @@
+° One ordered compilation unit. Resolve each path against the list file's
+  directory, retaining native units in the directory part. File names
+  inside the list use portable ASCII and forward slashes. °
+func cliSeparator(b: number): bool {
+    return b == 47 or b == 92;
+}
+
+func cliPath(root: number, names: list, start: number, end: number, line: number): list {
+    local path = list();
+    local i = 0;
+    while (i < root) {
+        push(path, cliInput[i]);
+        i = i + 1;
+    }
+    i = start;
+    local segment = true;
+    while (i < end) {
+        local unit = names[i];
+        if (unit < 32 or unit > 126 or unit == 58 or unit == 92
+            or (segment and (unit == 46 or unit == 47))) {
+            panic("invalid relative source path in list", line);
+        }
+        segment = unit == 47;
+        push(path, unit);
+        i = i + 1;
+    }
+    if (segment) { panic("expected source file name", line); }
+    return path;
+}
+
+func cliAppend(unit: list, part: list): number {
+    local i = 0;
+    if (len(part) >= 3 and part[0] == 239 and part[1] == 187 and part[2] == 191) { i = 3; }
+    while (i < len(part)) {
+        local b = part[i];
+        i = i + 1;
+        if (b == 13) {
+            if (i < len(part) and part[i] == 10) { i = i + 1; }
+            b = 10;
+        }
+        push(unit, b);
+    }
+    return push(unit, 10);
+}
+
+func cliSource(): list {
+    local input = readSource();
+    if (not cliSources) { return input; }
+    local root = len(cliInput);
+    while (root > 0 and not cliSeparator(cliInput[root - 1])) { root = root - 1; }
+    local unit = list();
+    local pos = 0;
+    local line = 1;
+    while (pos < len(input)) {
+        local start = pos;
+        while (pos < len(input) and input[pos] != 10 and input[pos] != 13) { pos = pos + 1; }
+        if (pos > start) {
+            local path = cliPath(root, input, start, pos, line);
+            if (openInput(path) != 0) { panic("cannot open source listed on this line", line); }
+            cliAppend(unit, readSource());
+        }
+        if (pos < len(input) and input[pos] == 13) { pos = pos + 1; }
+        if (pos < len(input) and input[pos] == 10) { pos = pos + 1; }
+        line = line + 1;
+    }
+    if (len(unit) == 0) { panic("empty source list", 0); }
+    return unit;
+}

@@ -1,0 +1,338 @@
+° Parallel AST columns. The row at index 0 is the empty list or optional
+  node. ndNext links statements, arguments and parameters in source order.
+  ndType is filled for function return types. °
+ndKind = list();
+ndA = list();
+ndB = list();
+ndC = list();
+ndLine = list();
+ndNext = list();
+ndType = list();
+ndRoot = 0;
+psPos = 0;
+psDepth = 0;
+psHeight = list();
+
+func psFail(message: string): number {
+    return panic(message, lxLine[psPos]);
+}
+
+func psEnter(): number {
+    psDepth = psDepth + 1;
+    if (psDepth > 48) { return psFail("nesting limit exceeded"); }
+    return 0;
+}
+
+° Bound left-deep expression trees too. The precedence loop itself uses
+  no recursion for long chains of additions or repeated index suffixes. °
+func psNode(kind: number, a: number, b: number, c: number, line: number): number {
+    local id = len(ndKind);
+    local height = 1;
+    if (kind == 7) {
+        height = psHeight[b] + 1;
+    } else if (kind == 5 or kind == 8) {
+        local left = a;
+        local right = b;
+        if (kind == 8) {
+            left = b;
+            right = c;
+        }
+        height = psHeight[left] + 1;
+        if (psHeight[right] >= height) { height = psHeight[right] + 1; }
+    } else if (kind == 6) {
+        local arg = b;
+        while (arg != 0) {
+            if (psHeight[arg] >= height) { height = psHeight[arg] + 1; }
+            arg = ndNext[arg];
+        }
+    }
+    if (height > 80) { return panic("expression nesting limit exceeded", line); }
+    push(psHeight, height);
+    push(ndKind, kind);
+    push(ndA, a);
+    push(ndB, b);
+    push(ndC, c);
+    push(ndLine, line);
+    push(ndNext, 0);
+    push(ndType, 0);
+    return id;
+}
+
+func psTake(kind: number): bool {
+    if (lxKind[psPos] != kind) { return false; }
+    psPos = psPos + 1;
+    return true;
+}
+
+func psExpect(kind: number, message: string): number {
+    if (not psTake(kind)) { return psFail(message); }
+    return lxValue[psPos - 1];
+}
+
+func psAnnotation(allowVoid: bool): number {
+    if (not psTake(58)) { return 0; }
+    local line = lxLine[psPos];
+    local name = psExpect(4, "expected type name");
+    if (nameIs(name, "number")) { return 1; }
+    if (nameIs(name, "bool") or nameIs(name, "boolean")) { return 2; }
+    if (nameIs(name, "list")) { return 3; }
+    if (nameIs(name, "string")) { return 4; }
+    if (allowVoid and nameIs(name, "void")) { return 5; }
+    if (lxSlovenian) {
+        if (lxAccent(name, "", 197, 161, "tevilo")) { return 1; }
+        if (lxAccent(name, "logi", 196, 141, "no")) { return 2; }
+        if (nameIs(name, "seznam")) { return 3; }
+        if (nameIs(name, "niz")) { return 4; }
+        if (allowVoid and nameIs(name, "brez")) { return 5; }
+    }
+    return panic("unsupported type", line);
+}
+
+func psPrecedence(op: number): number {
+    if (op == 22) { return 1; }
+    if (op == 28) { return 2; }
+    if (op == 21) { return 3; }
+    if (op == 15 or op == 16) { return 4; }
+    if (op >= 17 and op <= 20) { return 5; }
+    if (op == 10 or op == 11) { return 6; }
+    if (op >= 12 and op <= 14) { return 7; }
+    return 0;
+}
+
+° The opening parenthesis belongs to the caller. Functions and calls
+  share the same comma and closing parenthesis rules. °
+func psArguments(params: bool): number {
+    if (psTake(41)) { return 0; }
+    local head = 0;
+    local tail = 0;
+    local more = true;
+    while (more) {
+        local arg = 0;
+        if (params) {
+            local line = lxLine[psPos];
+            local name = psExpect(4, "expected parameter name");
+            arg = psNode(37, name, psAnnotation(false), 0, line);
+        } else {
+            arg = psExpr(1);
+        }
+        if (head == 0) { head = arg; } else { ndNext[tail] = arg; }
+        tail = arg;
+        more = psTake(44);
+    }
+    psExpect(41, "expected ')' after arguments");
+    return head;
+}
+
+func psPrimary(): number {
+    local kind = lxKind[psPos];
+    local line = lxLine[psPos];
+    local value = lxValue[psPos];
+    local node = 0;
+    if (kind >= 1 and kind <= 4) {
+        psPos = psPos + 1;
+        if (kind == 4 and psTake(40)) {
+            node = psNode(6, value, psArguments(false), 0, line);
+        } else {
+            node = psNode(kind, value, 0, 0, line);
+        }
+    } else if (psTake(40)) {
+        node = psExpr(1);
+        psExpect(41, "expected ')' after expression");
+    } else {
+        return psFail("expected expression");
+    }
+    while (psTake(91)) {
+        local bracketLine = lxLine[psPos - 1];
+        local index = psExpr(1);
+        psExpect(93, "expected ']' after index");
+        node = psNode(5, node, index, 0, bracketLine);
+    }
+    return node;
+}
+
+° Precedence climbing. A strictly higher minimum on the right makes
+  binary operations of equal precedence associate to the left. °
+func psExpr(minimum: number): number {
+    psEnter();
+    local node = 0;
+    local prefix = lxKind[psPos];
+    if (prefix == 10 or prefix == 11 or prefix == 24) {
+        local prefixLine = lxLine[psPos];
+        psPos = psPos + 1;
+        if (prefix == 11) { prefix = 23; }
+        node = psNode(7, prefix, psExpr(8), 0, prefixLine);
+    } else {
+        node = psPrimary();
+    }
+    local precedence = psPrecedence(lxKind[psPos]);
+    while (precedence >= minimum) {
+        local op = lxKind[psPos];
+        local line = lxLine[psPos];
+        psPos = psPos + 1;
+        local rhs = psExpr(precedence + 1);
+        ° xor is eager and Boolean-only. Comparing the two negations
+          checks both operands and evaluates each exactly once. °
+        if (op == 28) {
+            node = psNode(7, 24, node, 0, line);
+            rhs = psNode(7, 24, rhs, 0, line);
+            op = 16;
+        }
+        node = psNode(8, op, node, rhs, line);
+        precedence = psPrecedence(lxKind[psPos]);
+    }
+    psDepth = psDepth - 1;
+    return node;
+}
+
+func psFunction(line: number): number {
+    local name = psExpect(4, "expected function name");
+    psExpect(40, "expected '(' after function name");
+    local params = psArguments(true);
+    local result = psAnnotation(true);
+    local body = psBlock();
+    local node = psNode(36, name, params, body, line);
+    ndType[node] = result;
+    return node;
+}
+
+func psConditional(kind: number, line: number): number {
+    psEnter();
+    psExpect(40, "expected '(' before condition");
+    local condition = psExpr(1);
+    psExpect(41, "expected ')' after condition");
+    local body = psBlock();
+    local other = 0;
+    if (kind == 32 and psTake(8)) {
+        if (psTake(7)) {
+            other = psConditional(32, lxLine[psPos - 1]);
+        } else {
+            other = psBlock();
+        }
+    }
+    psDepth = psDepth - 1;
+    return psNode(kind, condition, body, other, line);
+}
+
+° The local declaration keyword is contextual, so that a call or
+  assignment to a variable spelled local stays a normal expression. °
+func psLocal(): bool {
+    if (lxKind[psPos] != 4 or lxWord[lxValue[psPos]] != 6 or lxKind[psPos + 1] != 4) {
+        return false;
+    }
+    psPos = psPos + 1;
+    return true;
+}
+
+° Simple statements also appear without a trailing semicolon in a for
+  header. Only the initializer can declare a new lexical binding. °
+func psSimple(allowLocal: bool): number {
+    local line = lxLine[psPos];
+    local node = 0;
+    if (psLocal()) {
+        if (not allowLocal) { return panic("local declaration in for step", line); }
+        local name = psExpect(4, "expected local name");
+        local annotation = psAnnotation(false);
+        psExpect(61, "expected '=' in local declaration");
+        node = psNode(30, name, psExpr(1), annotation, line);
+    } else {
+        local expr = psExpr(1);
+        if (psTake(61)) {
+            ° Reuse the left-hand node as a store. Its base and index
+              children remain intact, each evaluated exactly once. °
+            if (ndKind[expr] != 4 and ndKind[expr] != 5) { return panic("invalid assignment target", line); }
+            local rhs = psExpr(1);
+            if (ndKind[expr] == 4) {
+                ndKind[expr] = 30;
+                ndB[expr] = rhs;
+                ndC[expr] = -1;
+            } else {
+                ndKind[expr] = 31;
+                ndC[expr] = rhs;
+            }
+            node = expr;
+        } else {
+            node = psNode(35, expr, 0, 0, line);
+        }
+    }
+    return node;
+}
+
+° Loop node 33 has a condition, a body and an optional header.
+  Header 38 stores initializer and step. Header 39 stores the
+  element name and collection. An omitted condition means true. °
+func psFor(line: number): number {
+    psEnter();
+    psExpect(40, "expected '(' after for");
+    local header = 0;
+    local condition = 0;
+    if (lxKind[psPos] == 4 and lxKind[psPos + 1] == 58) {
+        local item = lxValue[psPos];
+        psPos = psPos + 2;
+        header = psNode(39, item, psExpr(1), 0, line);
+    } else {
+        local init = 0;
+        local step = 0;
+        if (lxKind[psPos] != 59) { init = psSimple(true); }
+        psExpect(59, "expected ';' after for initializer");
+        if (lxKind[psPos] != 59) { condition = psExpr(1); }
+        psExpect(59, "expected ';' after for condition");
+        if (lxKind[psPos] != 41) { step = psSimple(false); }
+        header = psNode(38, init, step, 0, line);
+    }
+    psExpect(41, "expected ')' after for clauses");
+    local body = psBlock();
+    psDepth = psDepth - 1;
+    return psNode(33, condition, body, header, line);
+}
+
+func psStatement(top: bool): number {
+    local line = lxLine[psPos];
+    if (psTake(5)) {
+        if (not top) { return panic("nested functions are not supported", line); }
+        return psFunction(line);
+    }
+    if (psTake(7)) { return psConditional(32, line); }
+    if (psTake(9)) { return psConditional(33, line); }
+    if (psTake(29)) { return psFor(line); }
+    local node = 0;
+    if (psTake(25)) {
+        local value = 0;
+        if (lxKind[psPos] != 59) { value = psExpr(1); }
+        node = psNode(34, value, 0, 0, line);
+    } else if (psTake(30)) {
+        node = psNode(40, 0, 0, 0, line);
+    } else if (psTake(31)) {
+        node = psNode(41, 0, 0, 0, line);
+    } else {
+        node = psSimple(true);
+    }
+    psExpect(59, "expected ';' after statement");
+    return node;
+}
+
+func psSequence(top: bool): number {
+    local head = 0;
+    local tail = 0;
+    while (lxKind[psPos] != 0 and lxKind[psPos] != 125) {
+        if (not psTake(59)) {
+            local stmt = psStatement(top);
+            if (head == 0) { head = stmt; } else { ndNext[tail] = stmt; }
+            tail = stmt;
+        }
+    }
+    return head;
+}
+
+func psBlock(): number {
+    psExpect(123, "expected '{' to start block");
+    local body = psSequence(false);
+    psExpect(125, "expected '}' to end block");
+    return body;
+}
+
+func parse(): number {
+    psNode(0, 0, 0, 0, 0);
+    ndRoot = psSequence(true);
+    if (lxKind[psPos] != 0) { return psFail("unexpected closing brace"); }
+    return ndRoot;
+}

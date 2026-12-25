@@ -1,0 +1,67 @@
+° I/O for the ArcticC 1.6 seed only. Native stages implement the same
+  operations inside the generated executable and take raw bytes on stdin. °
+
+func textBytes(s: string): list {
+    local points = __stdlib("string.regexCodePoints", [s]);
+    local result = list();
+    for (localIndex = 0; localIndex < len(points); localIndex = localIndex + 1) {
+        local n = points[localIndex];
+        if (n < 128) {
+            push(result, n);
+        } else if (n < 2048) {
+            push(result, 192 + floor(n / 64));
+            push(result, 128 + n % 64);
+        } else if (n < 65536) {
+            push(result, 224 + floor(n / 4096));
+            push(result, 128 + floor(n / 64) % 64);
+            push(result, 128 + n % 64);
+        } else {
+            push(result, 240 + floor(n / 262144));
+            push(result, 128 + floor(n / 4096) % 64);
+            push(result, 128 + floor(n / 64) % 64);
+            push(result, 128 + n % 64);
+        }
+    }
+    return result;
+}
+
+° The bootstrap seed only uses stdin and stdout. °
+func argsUnits(): list { return list(); }
+func openInput(path: list): number { return 1; }
+func createOutput(path: list): number { return 1; }
+
+func readSource(): list {
+    local inputBytes = list();
+    local row = readLine();
+    while (row != null) {
+        local part = textBytes(row);
+        for (i = 0; i < len(part); i = i + 1) {
+            push(inputBytes, part[i]);
+        }
+        push(inputBytes, 10);
+        row = readLine();
+    }
+    return inputBytes;
+}
+
+func panic(message: string, line: number): number {
+    print("line " + line + " - " + message + "\n");
+    assert(false);
+    return 0;
+}
+
+func writeImage(image: list): number {
+    ° 1.6 has text-only output. Encode bytes as hex, in bounded chunks. °
+    local digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"];
+    local chunk = "";
+    for (i = 0; i < len(image); i = i + 1) {
+        local byteValue = image[i];
+        chunk = chunk + digits[floor(byteValue / 16)] + digits[byteValue % 16];
+        if (i % 64 == 63) {
+            print(chunk + "\n");
+            chunk = "";
+        }
+    }
+    print(chunk + "\n");
+    return len(image);
+}

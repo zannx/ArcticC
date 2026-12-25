@@ -1,0 +1,194 @@
+° Leaf routines in the generated image. Calls use the private ABI in x64.
+  Helper labels 1..31 are internal. 32..45 are the built-in IR operators.
+  Each label is a real relocation, independent of instruction sizes. °
+func rtLabel(id: number): number {
+    return cgMark(cgHelpers, id);
+}
+
+func rtJump(cc: number, id: number): number {
+    cgByte(15);
+    cgByte(cc);
+    return cgRef(4, id);
+}
+
+func rtExit(code: number): number {
+    cgByte(191);
+    cgWord(code);
+    return cgPlatformExit();
+}
+
+func rtText(fd: number, text: string): number {
+    ° call past inline data, pop its start address into rsi °
+    local data = textBytes(text);
+    cgByte(232);
+    cgWord(len(data));
+    local i = 0;
+    while (i < len(data)) {
+        cgByte(data[i]);
+        i = i + 1;
+    }
+    cgHex("5ebf");
+    cgWord(fd);
+    cgByte(186);
+    cgWord(len(data));
+    return cgCall(4);
+}
+
+func rtOutput(): number {
+    rtLabel(1);
+    rtText(2, "runtime error\n");
+    rtExit(2);
+
+    ° 4: write all bytes at rsi, retry interrupted and short writes.
+      Treat a closed stream as an error without recursively reporting it. °
+    rtLabel(4);
+    cgHex("4885d2");
+    rtJump(132, 8);
+    cgPlatformWrite();
+    cgHex("4883f8fc");
+    rtJump(132, 4);
+    cgHex("4885c0");
+    rtJump(142, 2);
+    cgHex("4801c64829c2");
+    rtJump(133, 4);
+    rtLabel(8);
+    cgHex("31c0c3");
+    rtLabel(2);
+    rtExit(3);
+
+    ° 3: signed decimal rax to fd edi, generated backwards on the stack.
+      The unsigned divide also handles the magnitude of INT64_MIN. °
+    rtLabel(3);
+    cgHex("4989c04885c0790348f7d8");
+    cgHex("4889e64883ec20b90a000000");
+    rtLabel(5);
+    cgHex("31d248f7f180c23048ffce88164885c0");
+    rtJump(133, 5);
+    cgHex("4d85c0");
+    rtJump(137, 6);
+    cgHex("48ffcec6062d");
+    rtLabel(6);
+    cgHex("488d5424204829f2");
+    cgCall(4);
+    cgHex("4883c420c3");
+
+    rtLabel(35);
+    cgHex("4889f8bf01000000");
+    cgCall(3);
+    cgByte(195);
+    rtLabel(36);
+    cgHex("488b17488d7708bf01000000");
+    cgCall(4);
+    cgByte(195);
+    rtLabel(37);
+    cgHex("4885ff");
+    rtJump(132, 10);
+    rtText(1, "true");
+    cgByte(195);
+    rtLabel(10);
+    rtText(1, "false");
+    cgByte(195);
+
+    ° panic(message, line) writes to stderr. Never mix errors with ELF. °
+    rtLabel(38);
+    cgHex("5756");
+    rtText(2, "line ");
+    cgHex("58bf02000000");
+    cgCall(3);
+    rtText(2, " - ");
+    cgHex("5e488b164883c608bf02000000");
+    cgCall(4);
+    rtText(2, "\n");
+    rtExit(1);
+    return 0;
+}
+
+func rtLists(): number {
+    ° 7: xadd reserves rax bytes in zero-initialized memory and returns
+      the old cursor. The arena ends at 0x30000000. No storage is reused.
+      Each descriptor has a data pointer, length and capacity. °
+    rtLabel(7);
+    cgHex("490fc1c44981fc00000030");
+    cgTrapIf(135);
+    cgByte(195);
+
+    rtLabel(32);
+    cgHex("b818000000");
+    cgCall(7);
+    cgByte(195);
+
+    ° push(rdi, rsi). Keep descriptor and value in r8 and r9. When full
+      allocate 2*capacity+8 cells and copy the live prefix with rep movsq. °
+    rtLabel(34);
+    cgHex("4989f84989f1488b4f08488b57104839d1");
+    rtJump(130, 9);
+    cgHex("488d54120849895010488d04d500000000");
+    cgCall(7);
+    cgHex("4889c7498b30498900f348a5");
+    rtLabel(9);
+    cgHex("498b4008498b104c890cc248ffc049894008c3");
+
+    ° textBytes takes a length-prefixed literal and creates a fresh list.
+      A caller can safely change the returned bytes. °
+    rtLabel(39);
+    cgCall(32);
+    cgHex("4989c0488b0f4989480849894810488d04cd00000000");
+    cgCall(7);
+    cgHex("4989004883c7084885c9");
+    rtJump(132, 12);
+    rtLabel(11);
+    cgHex("0fb61748891048ffc74883c00848ffc9");
+    rtJump(133, 11);
+    rtLabel(12);
+    cgHex("4c89c0c3");
+    return 0;
+}
+
+func rtStreams(): number {
+    ° readSource: read up to 4096 bytes per syscall. Keep the descriptor
+      on the stack, rbx as the index and r10 as the chunk size. °
+    rtLabel(40);
+    cgCall(32);
+    cgByte(80);
+    rtLabel(13);
+    cgHex("31ff4c89f6ba00100000");
+    cgPlatformRead();
+    cgHex("4883f8fc");
+    rtJump(132, 13);
+    cgHex("4885c0");
+    rtJump(132, 15);
+    cgTrapIf(136);
+    cgHex("4989c231db");
+    rtLabel(14);
+    cgHex("488b3c24410fb6341e");
+    cgCall(34);
+    cgHex("48ffc34c39d3");
+    rtJump(130, 14);
+    cgByte(233);
+    cgRef(4, 13);
+    rtLabel(15);
+    cgHex("58c3");
+
+    ° writeImage: pack list elements into a bounded byte buffer. °
+    rtLabel(41);
+    cgHex("4c8b17488b5f0853");
+    rtLabel(16);
+    cgHex("4885db");
+    rtJump(132, 19);
+    cgHex("31d2");
+    rtLabel(17);
+    cgHex("498b02483dff000000");
+    cgTrapIf(135);
+    cgHex("418804164983c20848ffc248ffcb");
+    rtJump(132, 18);
+    cgHex("4881fa00100000");
+    rtJump(130, 17);
+    rtLabel(18);
+    cgHex("bf010000004c89f6");
+    cgCall(4);
+    cgByte(233);
+    cgRef(4, 16);
+    rtLabel(19);
+    cgHex("58c3");
+    return cgPlatformFiles();
+}

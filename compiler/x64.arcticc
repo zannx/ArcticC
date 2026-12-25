@@ -1,0 +1,246 @@
+° AMD64 backend. All values use one 8-byte stack slot. The caller
+  pushes arguments left to right and removes them after the return.
+  r12 is the arena cursor, r13 the stack guard, r14 the I/O buffer and
+  r15 the global base. The other registers are scratch across calls. °
+cgImage = list();
+cgFunctions = list();
+cgLabels = list();
+cgStrings = list();
+cgHelpers = list();
+cgSites = list();
+cgGroups = list();
+cgIds = list();
+cgParams = 0;
+
+func cgByte(value: number): number {
+    return push(cgImage, value);
+}
+
+func cgNibble(c: number): number {
+    if (c >= 48 and c <= 57) { return c - 48; }
+    if (c >= 97 and c <= 102) { return c - 87; }
+    return panic("invalid opcode digit", 0);
+}
+
+° Literal instruction bytes, written in the same order as in objdump. °
+func cgHex(code: string): number {
+    local units = textBytes(code);
+    local i = 0;
+    while (i < len(units)) {
+        cgByte(cgNibble(units[i]) * 16 + cgNibble(units[i + 1]));
+        i = i + 2;
+    }
+    return len(cgImage);
+}
+
+func cgPatch32(at: number, value: number): number {
+    local i = 0;
+    while (i < 4) {
+        local low = value % 256;
+        if (low < 0) { low = low + 256; }
+        cgImage[at + i] = low;
+        value = (value - low) / 256;
+        i = i + 1;
+    }
+    return at;
+}
+
+func cgWord(value: number): number {
+    local at = len(cgImage);
+    cgByte(0);
+    cgByte(0);
+    cgByte(0);
+    cgByte(0);
+    return cgPatch32(at, value);
+}
+
+func cgQuad(value: number): number {
+    cgWord(value);
+    return cgWord(0);
+}
+
+func cgMark(table: list, id: number): number {
+    while (len(table) <= id) { push(table, 0); }
+    if (table[id] != 0) { return panic("duplicate code label", 0); }
+    table[id] = len(cgImage);
+    return 0;
+}
+
+° Separate relocation tables for functions, branches, literals and helpers. °
+func cgRef(group: number, id: number): number {
+    push(cgGroups, group);
+    push(cgIds, id);
+    push(cgSites, cgWord(0));
+    return 0;
+}
+
+func cgFix(at: number, to: number): number {
+    if (to == 0) { return panic("unbound code label", 0); }
+    return cgPatch32(at, to - at - 4);
+}
+
+func cgResolve(): number {
+    local i = 0;
+    while (i < len(cgSites)) {
+        local group = cgGroups[i];
+        local id = cgIds[i];
+        local dest = 0;
+        if (group == 1) { dest = cgFunctions[id]; }
+        else if (group == 2) { dest = cgLabels[id]; }
+        else if (group == 3) { dest = cgStrings[id]; }
+        else { dest = cgHelpers[id]; }
+        cgFix(cgSites[i], dest);
+        i = i + 1;
+    }
+    return 0;
+}
+
+func cgCall(id: number): number {
+    cgByte(232);
+    return cgRef(4, id);
+}
+
+func cgTrapIf(condition: number): number {
+    cgByte(15);
+    cgByte(condition);
+    return cgRef(4, 1);
+}
+
+func cgFrame(count: number): number {
+    cgHex("554889e54881ec");
+    cgWord(count * 8);
+    cgHex("4c39ec");
+    cgTrapIf(130);
+    local i = 0;
+    while (i < cgParams) {
+        cgHex("488b85");
+        cgWord((cgParams - i + 1) * 8);
+        cgHex("488985");
+        cgWord(-8 * (i + 1));
+        i = i + 1;
+    }
+    return 0;
+}
+
+func cgBinary(k: number): number {
+    cgHex("5958");
+    if (k == 10) { cgHex("4801c8"); }
+    else if (k == 11) { cgHex("4829c8"); }
+    else if (k == 12) { cgHex("480fafc1"); }
+    else if (k == 13 or k == 14) {
+        ° Reject zero and INT64_MIN / -1 before idiv. °
+        cgHex("4885c9");
+        cgTrapIf(132);
+        cgHex("4883f9ff750c4889c248f7da");
+        cgTrapIf(128);
+        cgHex("489948f7f9");
+        if (k == 14) { cgHex("4889d0"); }
+    } else {
+        cgHex("4839c80f");
+        if (k == 15) { cgByte(148); }
+        else if (k == 16) { cgByte(149); }
+        else if (k == 17) { cgByte(156); }
+        else if (k == 18) { cgByte(158); }
+        else if (k == 19) { cgByte(159); }
+        else if (k == 20) { cgByte(157); }
+        else { return panic("unknown comparison", 0); }
+        cgHex("c00fb6c0");
+    }
+    return cgByte(80);
+}
+
+func cgInstruction(k: number, a: number, b: number): number {
+    if (k == 0 or k == 42) { return 0; }
+    if (k == 1) {
+        cgByte(104);
+        cgWord(a);
+    } else if (k == 2) {
+        cgHex("488d05");
+        cgRef(3, a);
+        cgByte(80);
+    } else if (k == 3 or k == 4) {
+        if (k == 3) { cgHex("41ffb7"); }
+        else { cgHex("418f87"); }
+        cgWord(a * 8);
+    } else if (k == 5 or k == 6) {
+        if (k == 5) { cgHex("ffb5"); }
+        else { cgHex("8f85"); }
+        cgWord(-8 * (a + 1));
+    } else if (k == 7 or k == 8) {
+        ° Pop the optional value, index and descriptor. Unsigned bounds
+          comparison also rejects negative indices. °
+        if (k == 8) { cgByte(90); }
+        cgHex("5958483b4808");
+        cgTrapIf(131);
+        cgHex("488b00");
+        if (k == 7) { cgHex("ff34c8"); }
+        else { cgHex("488914c8"); }
+    } else if (k == 9) { cgByte(88); }
+    else if (k >= 10 and k <= 20) { cgBinary(k); }
+    else if (k == 23) { cgHex("48f71c24"); }
+    else if (k == 24) { cgHex("4883342401"); }
+    else if (k == 25 or k == 26) {
+        if (k == 25) { cgByte(233); }
+        else { cgHex("584885c00f84"); }
+        cgRef(2, a);
+    } else if (k == 27) { cgMark(cgLabels, a); }
+    else if (k == 28) {
+        cgMark(cgFunctions, a);
+        cgParams = b;
+    } else if (k == 29) { cgFrame(a); }
+    else if (k == 30) {
+        cgByte(232);
+        cgRef(1, a);
+        if (b > 0) {
+            cgHex("4881c4");
+            cgWord(b * 8);
+        }
+        cgByte(80);
+    } else if (k == 31) { cgHex("58c9c3"); }
+    else if (k >= 32 and k <= 45) {
+        if (k == 34 or k == 38) { cgByte(94); }
+        if (k != 32 and k != 40 and k != 43) { cgByte(95); }
+        if (k == 33) { cgHex("ff7708"); }
+        else {
+            cgCall(k);
+            cgByte(80);
+        }
+    } else { return panic("invalid IR instruction", 0); }
+    return 0;
+}
+
+func cgCode(): number {
+    ° Initialize storage, call entry 0, exit with its status. °
+    cgHex("41be");
+    cgWord(536870912);
+    cgHex("41bf");
+    cgWord(536875008);
+    cgHex("41bc");
+    cgWord(536875008 + irGlobals * 8);
+    cgHex("4989e54981ed00004000e8");
+    cgRef(1, 0);
+    cgHex("89c7");
+    cgPlatformExit();
+    local pc = 0;
+    while (pc < len(irOp)) {
+        cgInstruction(irOp[pc], irA[pc], irB[pc]);
+        pc = pc + 1;
+    }
+    return 0;
+}
+
+func cgStringData(): number {
+    local id = 1;
+    while (id < len(lxLiterals)) {
+        cgMark(cgStrings, id);
+        local size = literalLen(id);
+        cgQuad(size);
+        local i = 0;
+        while (i < size) {
+            cgByte(lxBytes[literalStart(id) + i]);
+            i = i + 1;
+        }
+        id = id + 1;
+    }
+    return 0;
+}

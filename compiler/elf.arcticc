@@ -1,0 +1,125 @@
+° Linux syscall ABI. fd or exit status in edi, buffer in rsi, size in rdx. °
+func cgPlatformExit(): number {
+    return cgHex("b83c0000000f05");
+}
+
+func cgPlatformRead(): number {
+    return cgHex("31c00f05");
+}
+
+func cgPlatformWrite(): number {
+    return cgHex("b8010000000f05");
+}
+
+func cgPlatformFiles(): number {
+    ° The Linux entry stack holds argc, argv[0], argv[1], ... and a null
+      pointer. r13 is the original stack pointer minus the 4 MiB guard.
+      Keep the result descriptor on the stack, rbx on the argument array
+      and r10 on the current byte. Include the separator after each arg. °
+    rtLabel(43);
+    cgCall(32);
+    cgHex("50498d9d10004000");
+    rtLabel(50);
+    cgHex("4c8b134883c3084d85d2");
+    rtJump(132, 52);
+    rtLabel(51);
+    cgHex("488b3c24410fb632");
+    cgCall(34);
+    cgHex("498d520141803a004989d2");
+    rtJump(133, 51);
+    cgByte(233);
+    cgRef(4, 50);
+    rtLabel(52);
+    cgHex("58c3");
+
+    ° r8 is the target descriptor, 0 for stdin or 1 for stdout.
+      Copy path units into the shared I/O buffer. Reject internal NUL,
+      non-byte elements, empty names and names too long for the buffer. °
+    rtLabel(44);
+    cgHex("4531c0");
+    cgByte(233);
+    cgRef(4, 53);
+    rtLabel(45);
+    cgHex("41b801000000");
+    rtLabel(53);
+    cgHex("488b4f08488b3f4885c9");
+    rtJump(132, 58);
+    cgHex("4881f9ff0f0000");
+    rtJump(135, 58);
+    cgHex("31d2");
+    rtLabel(54);
+    cgHex("488b04d74885c0");
+    rtJump(132, 58);
+    cgHex("483dff000000");
+    rtJump(135, 58);
+    cgHex("4188041648ffc24839ca");
+    rtJump(130, 54);
+    cgHex("41c60416004c89f731f64585c0");
+    rtJump(132, 55);
+    ° open(path, O_WRONLY | O_CREAT | O_EXCL, 0755) or O_RDONLY. °
+    cgHex("bec1000000baed010000");
+    rtLabel(55);
+    cgHex("b8020000000f054885c0");
+    rtJump(136, 58);
+    cgHex("4c39c0");
+    rtJump(132, 57);
+    ° dup2(opened, target), then close the original descriptor. °
+    cgHex("4889c74c89c6b8210000000f054989c1b8030000000f054d85c9");
+    rtJump(136, 58);
+    rtLabel(57);
+    cgHex("31c0c3");
+    rtLabel(58);
+    return cgHex("b801000000c3");
+}
+
+° ELF64 little-endian standalone executable. Three program headers:
+  read/execute image, read/write zero-fill arena, non-executable stack.
+  The first instruction follows the 64-byte header and three 56-byte entries. °
+func elfHeader(): number {
+    cgHex("7f454c46020101000000000000000000");
+    cgHex("02003e0001000000");
+    cgQuad(4194536);
+    cgQuad(64);
+    cgQuad(0);
+    cgWord(0);
+    cgHex("400038000300000000000000");
+    cgWord(1);
+    cgWord(5);
+    cgQuad(0);
+    cgQuad(4194304);
+    cgQuad(4194304);
+    cgQuad(0);
+    cgQuad(0);
+    cgQuad(4096);
+    cgWord(1);
+    cgWord(6);
+    cgQuad(0);
+    cgQuad(536870912);
+    cgQuad(536870912);
+    cgQuad(0);
+    cgQuad(268435456);
+    cgQuad(4096);
+    cgHex("51e5746406000000");
+    cgQuad(0);
+    cgQuad(0);
+    cgQuad(0);
+    cgQuad(0);
+    cgQuad(0);
+    cgQuad(16);
+    if (len(cgImage) != 232) { return panic("ELF header size mismatch", 0); }
+    return 0;
+}
+
+func generate(): number {
+    elfHeader();
+    cgCode();
+    rtOutput();
+    rtLists();
+    rtStreams();
+    cgStringData();
+    cgResolve();
+    if (len(cgImage) > 532676608) { return panic("image too large", 0); }
+    cgPatch32(96, len(cgImage));
+    cgPatch32(104, len(cgImage));
+    return len(cgImage);
+}

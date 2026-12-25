@@ -1,0 +1,10 @@
+#jezik sl
+func faktoriela(n: število): število {
+    če (n <= 1) { vrni 1; }
+    vrni n * faktoriela(n - 1);
+}
+
+izpiši("Živjo, ArcticC!\n");
+izpiši("6! = ");
+izpiši(faktoriela(6));
+izpiši("\n");

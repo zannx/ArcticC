@@ -1,0 +1,711 @@
+° ArcticC compiler. Resolve names and types while lowering the AST to
+  stack instructions. All tables use numeric indices so the same source
+  can be checked and executed by both the seed and the native stages. °
+irOp = list();
+irA = list();
+irB = list();
+irLine = list();
+irGlobals = 0;
+ckLabelCount = 0;
+
+func ckEmit(op: number, x: number, y: number, line: number): number {
+    push(irOp, op);
+    push(irA, x);
+    push(irB, y);
+    push(irLine, line);
+    return len(irOp) - 1;
+}
+
+func ckLabel(): number {
+    ckLabelCount = ckLabelCount + 1;
+    return ckLabelCount - 1;
+}
+
+° Types 1..5 are number, bool, list, string, void. Each unannotated
+  declaration gets a fresh variable. All calls to a function share one
+  signature, even across forward references and recursive calls. °
+ckTypes = list();
+ckNeeded = list();
+ckNeededLine = list();
+
+func ckFresh(annotation: number): number {
+    if (annotation != 0) { return annotation; }
+    local t = len(ckTypes);
+    push(ckTypes, t);
+    return t;
+}
+
+func ckFind(t: number): number {
+    local root = t;
+    while (ckTypes[root] != root) {
+        root = ckTypes[root];
+    }
+    local cursor = t;
+    while (cursor != root) {
+        local previous = ckTypes[cursor];
+        ckTypes[cursor] = root;
+        cursor = previous;
+    }
+    return root;
+}
+
+func ckMatch(expected: number, actual: number, line: number): number {
+    local left = ckFind(expected);
+    local right = ckFind(actual);
+    if (left != right) {
+        if (left <= 5 and right <= 5) { return panic("type mismatch", line); }
+        if (left < right) {
+            ckTypes[right] = left;
+        } else {
+            ckTypes[left] = right;
+        }
+    }
+    return left;
+}
+
+° Function IDs are positive except for synthetic entry 0. Negative IDs
+  in the name table denote builtins and encode their instruction. °
+ckFunction = list();
+ckFnNode = list();
+ckFirst = list();
+ckParamType = list();
+ckResult = list();
+ckCurrent = 0;
+ckSlots = 0;
+ckDepth = 0;
+
+func ckBuiltin(name: number): number {
+    if (nameIs(name, "list")) { return 32; }
+    if (nameIs(name, "len")) { return 33; }
+    if (nameIs(name, "push")) { return 34; }
+    if (name == lxPrintAlias or nameIs(name, "print") or nameIs(name, "izpisi")) { return 35; }
+    if (nameIs(name, "panic")) { return 38; }
+    if (nameIs(name, "textBytes")) { return 39; }
+    if (nameIs(name, "readSource")) { return 40; }
+    if (nameIs(name, "writeImage")) { return 41; }
+    if (nameIs(name, "floor")) { return 42; }
+    if (nameIs(name, "argsUnits")) { return 43; }
+    if (nameIs(name, "openInput")) { return 44; }
+    if (nameIs(name, "createOutput")) { return 45; }
+    return 0;
+}
+
+° Variables use separate binding IDs. Positive addresses select globals,
+  negative addresses select frame slots. Address zero is never bound. °
+ckBinding = list();
+ckAddress = list();
+ckVarType = list();
+ckVarName = list();
+ckDepthOf = list();
+ckOuter = list();
+ckPrevious = list();
+ckLast = 0;
+ckReady = list();
+ckMark = list();
+
+func ckDeclare(name: number, valueType: number, scoped: bool, line: number): number {
+    local old = ckBinding[name];
+    if (old != 0 and ckDepthOf[old] == ckDepth) {
+        return panic("duplicate local or parameter", line);
+    }
+    if (ckFunction[name] != 0) { return panic("name already used by function", line); }
+    local id = len(ckAddress);
+    ckBinding[name] = id;
+    push(ckVarName, name);
+    push(ckVarType, valueType);
+    push(ckOuter, old);
+    push(ckReady, 0);
+    push(ckMark, 0);
+    push(ckPrevious, ckLast);
+    if (ckDepth == 0) {
+        irGlobals = irGlobals + 1;
+        push(ckAddress, irGlobals);
+    } else {
+        ckSlots = ckSlots + 1;
+        push(ckAddress, -ckSlots);
+    }
+    if (scoped) {
+        ckLast = id;
+        push(ckDepthOf, ckDepth);
+    } else {
+        push(ckDepthOf, -1);
+    }
+    return id;
+}
+
+° Track the first write to each binding along a path. A branch can roll
+  back to its input state without copying the entire symbol table. °
+ckWrites = list();
+ckEarlier = list();
+ckHead = 0;
+
+func ckSet(id: number): number {
+    if (ckReady[id] == 0) {
+        ckReady[id] = 1;
+        push(ckEarlier, ckHead);
+        ckHead = push(ckWrites, id) - 1;
+    }
+    return 0;
+}
+
+func ckRewind(before: number): number {
+    while (ckHead != before) {
+        ckReady[ckWrites[ckHead]] = 0;
+        ckHead = ckEarlier[ckHead];
+    }
+    return 0;
+}
+
+° Top-level initializers may call functions. Record the highest global
+  slot used by each function and its range of edges in the call graph. °
+ckRequires = list();
+ckCallStart = list();
+ckCallee = list();
+ckCallLine = list();
+ckAvailable = list();
+
+func ckAccess(id: number, store: number, line: number): number {
+    local address = ckAddress[id];
+    if (address > 0) {
+        if (address > ckRequires[ckCurrent]) {
+            ckRequires[ckCurrent] = address;
+        }
+        ckEmit(3 + store, address - 1, 0, line);
+    } else {
+        ckEmit(5 + store, -address - 1, 0, line);
+    }
+    return 0;
+}
+
+func ckCall(node: number): number {
+    local line = ndLine[node];
+    local name = ndA[node];
+    local fn = ckFunction[name];
+    if (fn == 0) { return panic("unknown function", line); }
+    local op = -fn;
+    local arg = ndB[node];
+    local count = 0;
+    local arity = 0;
+    local first = 0;
+    if (fn > 0) {
+        arity = ckFirst[fn + 1] - ckFirst[fn];
+    } else if (op == 34 or op == 38) {
+        arity = 2;
+    } else if (op != 32 and op != 40 and op != 43) {
+        arity = 1;
+    }
+    while (arg != 0) {
+        if (count >= arity) { return panic("too many arguments", line); }
+        local t = ckExpr(arg);
+        if (count == 0) { first = t; }
+        if (fn > 0) {
+            ckMatch(ckParamType[ckFirst[fn] + count], t, ndLine[arg]);
+        } else if (op != 35) {
+            local expected = 1;
+            if (count == 0) {
+                if (op == 33 or op == 34 or op == 41 or op == 44 or op == 45) { expected = 3; }
+                if (op == 38 or op == 39) { expected = 4; }
+            }
+            ckMatch(expected, t, ndLine[arg]);
+        }
+        count = count + 1;
+        arg = ndNext[arg];
+    }
+    if (count != arity) { return panic("too few arguments", line); }
+    if (fn > 0) {
+        push(ckCallee, fn);
+        if (ckCurrent == 0) {
+            push(ckCallLine, line);
+            push(ckAvailable, irGlobals);
+        }
+        ckEmit(30, fn, count, line);
+        return ckResult[fn];
+    }
+    if (op == 35) {
+        ° Resolve the overload after collecting all constraints. °
+        ckEmit(35, first, 0, line);
+        return 5;
+    }
+    ckEmit(op, 0, 0, line);
+    if (op == 32 or op == 39 or op == 40 or op == 43) { return 3; }
+    return 1;
+}
+
+func ckIndex(base: number, offset: number, line: number): number {
+    ckMatch(3, ckExpr(base), line);
+    ckMatch(1, ckExpr(offset), line);
+    return 1;
+}
+
+func ckLogic(op: number, rhs: number, line: number): number {
+    local other = ckLabel();
+    local end = ckLabel();
+    ckEmit(26, other, 0, line);
+    if (op == 21) {
+        ckMatch(2, ckExpr(rhs), line);
+    } else {
+        ckEmit(1, 1, 0, line);
+    }
+    ckEmit(25, end, 0, line);
+    ckEmit(27, other, 0, line);
+    if (op == 21) {
+        ckEmit(1, 0, 0, line);
+    } else {
+        ckMatch(2, ckExpr(rhs), line);
+    }
+    ckEmit(27, end, 0, line);
+    return 2;
+}
+
+func ckExpr(node: number): number {
+    local kind = ndKind[node];
+    local line = ndLine[node];
+    local x = ndA[node];
+    local y = ndB[node];
+    if (kind == 1 or kind == 2) {
+        ckEmit(1, x, 0, line);
+        return kind;
+    }
+    if (kind == 3) {
+        ckEmit(2, x, 0, line);
+        return 4;
+    }
+    if (kind == 4) {
+        local binding = ckBinding[x];
+        if (binding == 0 or ckReady[binding] == 0) {
+            return panic("undefined or uninitialized variable", line);
+        }
+        ckAccess(binding, 0, line);
+        return ckVarType[binding];
+    }
+    if (kind == 5) {
+        ckIndex(x, y, line);
+        ckEmit(7, 0, 0, line);
+        return 1;
+    }
+    if (kind == 6) {
+        local result = ckCall(node);
+        push(ckNeeded, result);
+        push(ckNeededLine, line);
+        return result;
+    }
+    if (kind == 7) {
+        local operand = ckExpr(y);
+        if (x == 24) {
+            ckMatch(2, operand, line);
+            ckEmit(24, 0, 0, line);
+            return 2;
+        }
+        ckMatch(1, operand, line);
+        if (x == 23) { ckEmit(23, 0, 0, line); }
+        return 1;
+    }
+    if (kind == 8) {
+        local left = ckExpr(y);
+        if (x == 21 or x == 22) {
+            ckMatch(2, left, line);
+            return ckLogic(x, ndC[node], line);
+        }
+        local right = ckExpr(ndC[node]);
+        if (x == 15 or x == 16) {
+            ckMatch(left, right, line);
+        } else {
+            ckMatch(1, left, line);
+            ckMatch(1, right, line);
+        }
+        ckEmit(x, 0, 0, line);
+        if (x >= 15) { return 2; }
+        return 1;
+    }
+    return panic("invalid expression", line);
+}
+
+func ckAssign(node: number): number {
+    local name = ndA[node];
+    local annotation = ndC[node];
+    local line = ndLine[node];
+    local value = ckExpr(ndB[node]);
+    local binding = ckBinding[name];
+    if (annotation >= 0 or binding == 0) {
+        if (annotation == 5) { return panic("void local", line); }
+        if (annotation > 0) { ckMatch(annotation, value, line); }
+        binding = ckDeclare(name, value, annotation >= 0, line);
+    } else {
+        ckMatch(ckVarType[binding], value, line);
+    }
+    ckSet(binding);
+    ckAccess(binding, 1, line);
+    return 0;
+}
+
+func ckLeaveScope(saved: number): number {
+    while (ckLast != saved) {
+        ckBinding[ckVarName[ckLast]] = ckOuter[ckLast];
+        ckLast = ckPrevious[ckLast];
+    }
+    ckDepth = ckDepth - 1;
+    return 0;
+}
+
+func ckBlock(head: number): bool {
+    local saved = ckLast;
+    ckDepth = ckDepth + 1;
+    local done = ckStatements(head);
+    ckLeaveScope(saved);
+    return done;
+}
+
+func ckBranch(node: number): bool {
+    local line = ndLine[node];
+    local other = ckLabel();
+    local end = ckLabel();
+    ckMatch(2, ckExpr(ndA[node]), line);
+    ckEmit(26, other, 0, line);
+    local before = ckHead;
+    local thenDone = ckBlock(ndB[node]);
+    local written = ckHead;
+    ckRewind(before);
+    ckEmit(25, end, 0, line);
+    ckEmit(27, other, 0, line);
+    local elseDone = ckBlock(ndC[node]);
+    ckEmit(27, end, 0, line);
+    ° Keep writes common to both paths, ignoring paths that leave. °
+    if (not thenDone) {
+        local cursor = written;
+        while (cursor != before) {
+            local id = ckWrites[cursor];
+            if (elseDone or ckReady[id] == 1) { ckMark[id] = node; }
+            cursor = ckEarlier[cursor];
+        }
+        ckRewind(before);
+        cursor = written;
+        while (cursor != before) {
+            local item = ckWrites[cursor];
+            if (ckMark[item] == node) { ckSet(item); }
+            cursor = ckEarlier[cursor];
+        }
+    }
+    return thenDone and elseDone;
+}
+
+° Save targets around each nested loop. A continue in a counting or
+  element loop must run the step before testing the condition again. °
+ckBreakTo = -1;
+ckNextTo = -1;
+ckHasBreak = false;
+
+func ckLoop(node: number): bool {
+    local line = ndLine[node];
+    local condition = ndA[node];
+    local header = ndC[node];
+    local init = ndA[header];
+    local step = ndB[header];
+    local elements = ndKind[header] == 39;
+    local saved = ckLast;
+    local oldBreak = ckBreakTo;
+    local oldNext = ckNextTo;
+    local oldExit = ckHasBreak;
+    local start = ckLabel();
+    ckBreakTo = ckLabel();
+    ckNextTo = start;
+    if (step != 0) { ckNextTo = ckLabel(); }
+    ckHasBreak = false;
+
+    ° Ordinary assignments keep the enclosing scope. In contrast the
+      lifetime of an explicit local or an element ends with this loop. °
+    if (not elements and init != 0 and (ndKind[init] != 30 or ndC[init] < 0)) {
+        ckStatement(init);
+        init = 0;
+    }
+    ckDepth = ckDepth + 1;
+    local sequence = ckSlots;
+    local index = sequence + 1;
+    if (elements) {
+        ° Cache the list once in a private slot, but test its current
+          length on each pass, as in the 1.6 element loop. °
+        ckSlots = ckSlots + 2;
+        ckMatch(3, ckExpr(step), line);
+        ckEmit(6, sequence, 0, line);
+        ckEmit(1, 0, 0, line);
+        ckEmit(6, index, 0, line);
+    } else if (init != 0) {
+        ckStatement(init);
+    }
+    local before = ckHead;
+    ckEmit(27, start, 0, line);
+    if (elements) {
+        ckEmit(5, index, 0, line);
+        ckEmit(5, sequence, 0, line);
+        ckEmit(33, 0, 0, line);
+        ckEmit(17, 0, 0, line);
+        ckEmit(26, ckBreakTo, 0, line);
+        ckEmit(5, sequence, 0, line);
+        ckEmit(5, index, 0, line);
+        ckEmit(7, 0, 0, line);
+        local item = ckDeclare(init, 1, true, line);
+        ckSet(item);
+        ckAccess(item, 1, line);
+    } else if (condition != 0) {
+        ckMatch(2, ckExpr(condition), line);
+        ckEmit(26, ckBreakTo, 0, line);
+    }
+    ckBlock(ndB[node]);
+    ° Neither a possibly skipped body nor a step bypassed by break
+      guarantees a write after the loop. Continue can skip body writes. °
+    ckRewind(before);
+    if (step != 0) {
+        ckEmit(27, ckNextTo, 0, line);
+        if (elements) {
+            ckEmit(5, index, 0, line);
+            ckEmit(1, 1, 0, line);
+            ckEmit(10, 0, 0, line);
+            ckEmit(6, index, 0, line);
+        } else {
+            ckStatement(step);
+            ckRewind(before);
+        }
+    }
+    ckEmit(25, start, 0, line);
+    ckEmit(27, ckBreakTo, 0, line);
+    local forever = condition == 0 or (ndKind[condition] == 2 and ndA[condition] == 1);
+    local done = forever and not elements and not ckHasBreak;
+    ckBreakTo = oldBreak;
+    ckNextTo = oldNext;
+    ckHasBreak = oldExit;
+    ckLeaveScope(saved);
+    return done;
+}
+
+func ckStatement(node: number): bool {
+    local kind = ndKind[node];
+    local line = ndLine[node];
+    local x = ndA[node];
+    if (kind == 30) {
+        ckAssign(node);
+    } else if (kind == 31) {
+        ckIndex(x, ndB[node], line);
+        ckMatch(1, ckExpr(ndC[node]), line);
+        ckEmit(8, 0, 0, line);
+    } else if (kind == 32) {
+        return ckBranch(node);
+    } else if (kind == 33) {
+        return ckLoop(node);
+    } else if (kind == 40) {
+        if (ckBreakTo < 0) { panic("break outside loop", line); }
+        ckHasBreak = true;
+        ckEmit(25, ckBreakTo, 0, line);
+        return true;
+    } else if (kind == 41) {
+        if (ckNextTo < 0) { panic("continue outside loop", line); }
+        ckEmit(25, ckNextTo, 0, line);
+        return true;
+    } else if (kind == 34) {
+        if (ckCurrent == 0) { panic("return outside function", line); }
+        if (x == 0) {
+            ckMatch(5, ckResult[ckCurrent], line);
+            ckEmit(1, 0, 0, line);
+        } else {
+            ckMatch(ckResult[ckCurrent], ckExpr(x), line);
+        }
+        ckEmit(31, 0, 0, line);
+        return true;
+    } else if (kind == 35) {
+        if (ndKind[x] == 6) {
+            ckCall(x);
+        } else {
+            ckExpr(x);
+        }
+        ckEmit(9, 0, 0, line);
+    } else if (kind != 36 or ckDepth != 0) {
+        panic("unsupported statement", line);
+    }
+    return false;
+}
+
+func ckStatements(head: number): bool {
+    local done = false;
+    local node = head;
+    while (node != 0) {
+        if (ckStatement(node)) { done = true; }
+        node = ndNext[node];
+    }
+    return done;
+}
+
+func ckSignatures(): number {
+    local node = ndRoot;
+    while (node != 0) {
+        if (ndKind[node] == 36) {
+            local name = ndA[node];
+            if (ckFunction[name] != 0) {
+                return panic("duplicate or reserved function name", ndLine[node]);
+            }
+            ckFunction[name] = len(ckFnNode);
+            push(ckFnNode, node);
+            push(ckResult, ckFresh(ndType[node]));
+            push(ckRequires, 0);
+            local param = ndB[node];
+            while (param != 0) {
+                if (ndB[param] == 5) { return panic("void parameter", ndLine[param]); }
+                push(ckParamType, ckFresh(ndB[param]));
+                param = ndNext[param];
+            }
+            push(ckFirst, len(ckParamType));
+        }
+        node = ndNext[node];
+    }
+    return 0;
+}
+
+func ckLower(fn: number): number {
+    ckCurrent = fn;
+    push(ckCallStart, len(ckCallee));
+    ckSlots = 0;
+    local node = ckFnNode[fn];
+    local body = ndRoot;
+    local line = 1;
+    local bindingStart = len(ckAddress);
+    local saved = ckLast;
+    local before = ckHead;
+    if (fn != 0) {
+        line = ndLine[node];
+        body = ndC[node];
+        ckDepth = 1;
+        local param = ndB[node];
+        local offset = ckFirst[fn];
+        while (param != 0) {
+            local id = ckDeclare(ndA[param], ckParamType[offset], true, ndLine[param]);
+            ckSet(id);
+            param = ndNext[param];
+            offset = offset + 1;
+        }
+    }
+    ckEmit(28, fn, ckSlots, line);
+    local frame = ckEmit(29, 0, 0, line);
+    local returns = ckStatements(body);
+    irA[frame] = ckSlots;
+    if (not returns) {
+        if (fn != 0) {
+            local t = ckFind(ckResult[fn]);
+            if (t <= 4) { return panic("missing return value", line); }
+            ckMatch(5, t, line);
+        }
+        ckEmit(1, 0, 0, line);
+        ckEmit(31, 0, 0, line);
+    }
+    if (fn != 0) {
+        ckRewind(before);
+        ckLast = saved;
+        local end = len(ckAddress);
+        while (end > bindingStart) {
+            end = end - 1;
+            ckBinding[ckVarName[end]] = ckOuter[end];
+        }
+        ckDepth = 0;
+    } else {
+        ° A variable created only in a nested entry block belongs to
+          the entry frame. It is not a global a function can read. °
+        local i = bindingStart;
+        while (i < len(ckAddress)) {
+            if (ckAddress[i] < 0 and ckBinding[ckVarName[i]] == i) {
+                ckBinding[ckVarName[i]] = ckOuter[i];
+            }
+            i = i + 1;
+        }
+    }
+    return 0;
+}
+
+func ckStartup(): number {
+    ° Entry calls occur in source order. The first call reaching a
+      function has the fewest globals available. Visit each function
+      once, including cycles, and mark it with -1 after checking. °
+    push(ckCallStart, len(ckCallee));
+    local work = list();
+    local next = 0;
+    local entry = 0;
+    while (entry < len(ckAvailable) and ckAvailable[entry] < irGlobals) {
+        push(work, ckCallee[entry]);
+        while (next < len(work)) {
+            local fn = work[next];
+            next = next + 1;
+            if (ckRequires[fn] > ckAvailable[entry]) {
+                return panic("call before global initialization", ckCallLine[entry]);
+            }
+            if (ckRequires[fn] >= 0) {
+                ckRequires[fn] = -1;
+                local edge = ckCallStart[fn];
+                while (edge < ckCallStart[fn + 1]) {
+                    push(work, ckCallee[edge]);
+                    edge = edge + 1;
+                }
+            }
+        }
+        entry = entry + 1;
+    }
+    return 0;
+}
+
+func ckFinalize(): number {
+    local i = 0;
+    while (i < len(ckNeeded)) {
+        if (ckFind(ckNeeded[i]) == 5) {
+            return panic("void expression used as a value", ckNeededLine[i]);
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while (i < len(irOp)) {
+        if (irOp[i] == 35) {
+            local t = ckFind(irA[i]);
+            if (t == 2) {
+                irOp[i] = 37;
+            } else if (t == 4) {
+                irOp[i] = 36;
+            } else if (t != 1) {
+                return panic("print requires number, bool or string", irLine[i]);
+            }
+            irA[i] = 0;
+        }
+        i = i + 1;
+    }
+    return ckStartup();
+}
+
+func check(): number {
+    local i = 0;
+    while (i <= 5) {
+        push(ckTypes, i);
+        i = i + 1;
+    }
+    push(ckFunction, 0);
+    push(ckBinding, 0);
+    i = 1;
+    while (i < len(lxNameLen)) {
+        push(ckFunction, -ckBuiltin(i));
+        push(ckBinding, 0);
+        i = i + 1;
+    }
+    push(ckAddress, 0);
+    push(ckVarType, 0);
+    push(ckVarName, 0);
+    push(ckDepthOf, 0);
+    push(ckOuter, 0);
+    push(ckReady, 0);
+    push(ckMark, 0);
+    push(ckPrevious, 0);
+    push(ckEarlier, 0);
+    push(ckWrites, 0);
+    push(ckFnNode, 0);
+    push(ckResult, 1);
+    push(ckRequires, 0);
+    push(ckFirst, 0);
+    push(ckFirst, 0);
+    ckSignatures();
+    i = 0;
+    while (i < len(ckFnNode)) {
+        ckLower(i);
+        i = i + 1;
+    }
+    return ckFinalize();
+}

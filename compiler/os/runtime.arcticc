@@ -1,0 +1,153 @@
+° Platform glue for the diskless 32-bit ArcticC kernel. A guest receives
+  one source, emits one image and powers off. Lists are stable offsets to
+  length, capacity and data offset, all in one checked std:memory buffer.
+  The entire arena, including abandoned ranges, dies with this compilation. °
+import "std:memory" as arena;
+
+func panic(message, line) {
+    print("\nERROR ");
+    print(line);
+    print(" ");
+    print(message);
+    print("\n");
+    while (true) { readChar(); }
+    return 0;
+}
+
+guestLimit = 67108864;
+guestBuffer = arena.allocate(guestLimit);
+if (guestBuffer == null) { panic("guest memory unavailable", 0); }
+guestNext = 0;
+
+func guestAlloc(bytes) {
+    if (bytes < 0 or guestNext > guestLimit - bytes) {
+        panic("guest arena exhausted", 0);
+    }
+    local start = guestNext;
+    guestNext = guestNext + bytes;
+    return start;
+}
+
+func guestRead(pos) {
+    return arena.readByte(guestBuffer, pos)
+        + 256 * arena.readByte(guestBuffer, pos + 1)
+        + 65536 * arena.readByte(guestBuffer, pos + 2)
+        + 16777216 * arena.readByte(guestBuffer, pos + 3);
+}
+
+func guestWrite(pos, value) {
+    local stop = pos + 4;
+    while (pos < stop) {
+        local digit = value % 256;
+        if (digit < 0) { digit = digit + 256; }
+        if (not arena.writeByte(guestBuffer, pos, digit)) {
+            panic("invalid guest write", 0);
+        }
+        value = (value - digit) / 256;
+        pos = pos + 1;
+    }
+    return 0;
+}
+
+func guestList() {
+    local table = guestAlloc(12 + 32);
+    guestWrite(table + 4, 8);
+    guestWrite(table + 8, table + 12);
+    return table;
+}
+
+func guestIndex(table, index) {
+    if (index < 0 or index >= guestRead(table)) {
+        panic("list index out of bounds", 0);
+    }
+    return guestRead(table + 8) + index * 4;
+}
+
+func guestGet(table, index) {
+    return guestRead(guestIndex(table, index));
+}
+
+func guestSet(table, index, value) {
+    return guestWrite(guestIndex(table, index), value);
+}
+
+func guestPush(table, value) {
+    local n = guestRead(table);
+    local data = guestRead(table + 8);
+    if (n == guestRead(table + 4)) {
+        local newData = guestAlloc(n * 8);
+        if (not arena.copy(guestBuffer, newData, guestBuffer, data, n * 4)) {
+            panic("cannot grow guest list", 0);
+        }
+        data = newData;
+        guestWrite(table + 8, data);
+        guestWrite(table + 4, n * 2);
+    }
+    guestWrite(data + n * 4, value);
+    guestWrite(table, n + 1);
+    return n + 1;
+}
+
+° Division on this target already truncates. The core applies floor to
+  nonnegative quotients or to exact integers only. °
+func guestFloor(value) { return value; }
+
+func guestDigit() {
+    local c = readChar();
+    if (c == '0') { return 0; }
+    if (c == '1') { return 1; }
+    if (c == '2') { return 2; }
+    if (c == '3') { return 3; }
+    if (c == '4') { return 4; }
+    if (c == '5') { return 5; }
+    if (c == '6') { return 6; }
+    if (c == '7') { return 7; }
+    if (c == '8') { return 8; }
+    if (c == '9') { return 9; }
+    if (c == 'A') { return 10; }
+    if (c == 'B') { return 11; }
+    if (c == 'C') { return 12; }
+    if (c == 'D') { return 13; }
+    if (c == 'E') { return 14; }
+    if (c == 'F') { return 15; }
+    return panic("invalid serial byte", 0);
+}
+
+° The diskless compiler gets no command-line options and uses COM1. °
+func argsUnits() { return guestList(); }
+func openInput(path) { return 1; }
+func createOutput(path) { return 1; }
+
+func readSource() {
+    print("READY\n");
+    local size = 0;
+    local i = 0;
+    while (i < 6) {
+        size = size * 16 + guestDigit();
+        i = i + 1;
+    }
+    if (size > 262144) { panic("guest source too large", 0); }
+    local source = guestList();
+    while (guestRead(source) < size) {
+        ° Pace host writes to stay below the UART FIFO trigger level. °
+        if (guestRead(source) % 4 == 0) { print(">"); }
+        local high = guestDigit();
+        guestPush(source, high * 16 + guestDigit());
+    }
+    return source;
+}
+
+func writeImage(image) {
+    local size = guestRead(image);
+    print("IMAGE ");
+    print(size);
+    print("\n");
+    local i = 0;
+    while (i < size) {
+        print(guestGet(image, i));
+        print(" ");
+        i = i + 1;
+    }
+    print("\nDONE\n");
+    return 0;
+}

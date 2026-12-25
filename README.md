@@ -5,8 +5,12 @@
 [![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 
 ArcticC is a general-purpose programming language with English and Slovenian
-keywords. The interpreter and native compiler are written in C#. Source files
+keywords. The 1.6 interpreter and compiler are written in C#. Source files
 use the `.arcticc` extension.
+
+The [ArcticC 2.0.0 development compiler](compiler/README.md) is written in
+ArcticC. It compiles its own source to x86-64 executables for Windows and
+Linux. It supports a smaller language subset while 1.6 remains the stable CLI.
 
 Try the [ArcticC Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with six editable programs,
 including a Slovenian example, or [run it locally](playground/README.md).

@@ -1,0 +1,305 @@
+° PE32+ for the Windows x64 console. The shared runtime uses the fixed
+  0x20000000 arena, so this executable has no base relocations. Reserve
+  its zero-filled memory separately from executable code and imports. °
+func pePad(end: number): number {
+    if (len(cgImage) > end) { return panic("PE layout overflow", 0); }
+    while (len(cgImage) < end) { cgByte(0); }
+    return end;
+}
+
+func peHeader(): number {
+    cgHex("4d5a");
+    pePad(60);
+    cgWord(64);
+    ° AMD64, two sections, no timestamp, 240-byte optional header.
+      Executable, fixed base, large-address aware. °
+    cgHex("5045000064860200");
+    pePad(84);
+    cgHex("f0002300");
+    cgHex("0b020100");
+    cgWord(0);
+    cgWord(0);
+    cgWord(0);
+    cgWord(4096);
+    cgWord(4096);
+    cgQuad(4194304);
+    cgWord(4096);
+    cgWord(512);
+    cgHex("060000000000000006000000");
+    cgWord(0);
+    cgWord(0);
+    cgWord(512);
+    cgWord(0);
+    cgHex("03000001");
+    ° Commit the whole stack so large frames cannot skip a Windows
+      guard page before the shared 4 MiB runtime limit is checked. °
+    cgQuad(8388608);
+    cgQuad(8388608);
+    cgQuad(1048576);
+    cgQuad(4096);
+    cgWord(0);
+    cgWord(16);
+    pePad(328);
+
+    ° Section headers. Code starts at file offset 512, RVA 0x1000. °
+    cgHex("2e74657874000000");
+    cgWord(0);
+    cgWord(4096);
+    cgWord(0);
+    cgWord(512);
+    pePad(364);
+    cgHex("20000060");
+    cgHex("2e69646174610000");
+    pePad(404);
+    cgHex("400000c0");
+    return pePad(512);
+}
+
+func peName(s: string): number {
+    local bytes = textBytes(s);
+    local j = 0;
+    while (j < len(bytes)) {
+        cgByte(bytes[j]);
+        j = j + 1;
+    }
+    cgByte(0);
+    if (len(cgImage) % 2 != 0) { cgByte(0); }
+    return 0;
+}
+
+° Across .text and .idata every RVA equals its file offset plus 3584.
+  This lets cgResolve patch RIP-relative IAT references exactly as for
+  local code, with no Windows-specific relocation logic. °
+func peImport(base: number, index: number, name: string): number {
+    local rva = len(cgImage) + 3584;
+    cgPatch32(base + 64 + index * 8, rva);
+    cgPatch32(base + 184 + index * 8, rva);
+    cgHex("0000");
+    return peName(name);
+}
+
+func peImports(): number {
+    local codeSize = len(cgImage) - 512;
+    if (codeSize > 532668416) { return panic("PE image too large", 0); }
+    local padded = codeSize;
+    while (padded % 4096 != 0) { padded = padded + 1; }
+    cgPatch32(92, padded);
+    cgPatch32(336, codeSize);
+    cgPatch32(344, padded);
+    local base = pePad(512 + padded);
+    local rva = base + 3584;
+    cgPatch32(144, rva + 4096);
+    cgPatch32(208, rva);
+    cgPatch32(212, 60);
+    cgPatch32(296, rva + 184);
+    cgPatch32(300, 120);
+    cgPatch32(380, rva);
+    cgPatch32(388, base);
+    ° Two DLL descriptors and a terminator, padded to 64 bytes.
+      Lookup and address tables each have 15 pointers (120 bytes):
+      12 kernel entries, null, 1 shell entry, null. Names start at 304. °
+    cgWord(rva + 64);
+    cgQuad(0);
+    cgWord(rva + 304);
+    cgWord(rva + 184);
+    cgWord(rva + 168);
+    cgQuad(0);
+    cgWord(0);
+    cgWord(rva + 288);
+    pePad(base + 184);
+    local i = 0;
+    while (i < 10) {
+        rtLabel(50 + i);
+        cgQuad(0);
+        i = i + 1;
+    }
+    rtLabel(63);
+    cgQuad(0);
+    rtLabel(64);
+    cgQuad(0);
+    cgQuad(0);
+    rtLabel(65);
+    cgQuad(0);
+    cgQuad(0);
+    peName("KERNEL32.dll");
+    cgPatch32(base + 32, len(cgImage) + 3584);
+    peName("SHELL32.dll");
+    peImport(base, 0, "ExitProcess");
+    peImport(base, 1, "GetStdHandle");
+    peImport(base, 2, "ReadFile");
+    peImport(base, 3, "WriteFile");
+    peImport(base, 4, "GetLastError");
+    peImport(base, 5, "VirtualAlloc");
+    peImport(base, 6, "GetCommandLineW");
+    peImport(base, 7, "LocalFree");
+    peImport(base, 8, "CreateFileW");
+    peImport(base, 9, "SetStdHandle");
+    peImport(base, 10, "GetFileType");
+    peImport(base, 11, "CloseHandle");
+    peImport(base, 13, "CommandLineToArgvW");
+    cgPatch32(376, len(cgImage) - base);
+    while (len(cgImage) % 512 != 0) { cgByte(0); }
+    cgPatch32(96, len(cgImage) - base);
+    cgPatch32(384, len(cgImage) - base);
+    return len(cgImage);
+}
+
+func peCall(label: number): number {
+    cgHex("ff15");
+    return cgRef(4, label);
+}
+
+func cgPlatformExit(): number {
+    ° mov ecx,edi / align rsp / reserve shadow space / ExitProcess °
+    cgHex("89f94883e4f04883ec20");
+    peCall(50);
+    return cgHex("0f0b");
+}
+
+func peTransfer(reading: bool): number {
+    local done = 62;
+    if (reading) { done = 61; }
+    ° Save rbp, rdx, r8, r10. The other live registers are nonvolatile
+      under Win64. Align rsp and make room for 32 bytes of shadow space,
+      a null OVERLAPPED pointer and a DWORD byte count. °
+    cgHex("5552415041524889e54883e4f04883ec30");
+    ° GetStdHandle(-10 - fd). °
+    cgHex("b9f6ffffff29f9");
+    peCall(51);
+    ° rcx=handle, rdx=rsi, r8d=saved count, r9=&transferred. °
+    cgHex("4889c14889f2448b45104c8d4c242848c744242000000000");
+    if (reading) { peCall(52); } else { peCall(53); }
+    cgHex("85c08b442428");
+    rtJump(133, done);
+    if (reading) {
+        ° A closed input pipe or end of file means no further bytes. °
+        peCall(54);
+        cgHex("83f86d");
+        rtJump(132, 60);
+        cgHex("83f826");
+        rtJump(132, 60);
+    }
+    cgHex("48c7c0ffffffff");
+    if (reading) {
+        cgHex("eb02");
+        rtLabel(60);
+        cgHex("31c0");
+    }
+    rtLabel(done);
+    return cgHex("4889ec415a41585a5d");
+}
+
+func cgPlatformRead(): number {
+    return peTransfer(true);
+}
+
+func cgPlatformWrite(): number {
+    return peTransfer(false);
+}
+
+func peArguments(): number {
+    ° argsUnits() uses Windows quoting rules, preserving UTF-16 and
+      empty arguments. Above the shadow space save argc, argv, list, rbx. °
+    rtLabel(43);
+    cgHex("554889e54883e4f04883ec4048895c2438");
+    cgCall(32);
+    cgHex("4889442430");
+    peCall(56);
+    cgHex("4889c1488d542420");
+    peCall(65);
+    cgHex("4885c0");
+    cgTrapIf(132);
+    cgHex("4889442428bb01000000");
+    ° Skip argv[0]. rbx is the argument index, r10 the current unit.
+      The list push routine preserves both registers. °
+    rtLabel(66);
+    cgHex("3b5c2420");
+    rtJump(131, 68);
+    cgHex("488b4424284c8b14d8");
+    rtLabel(67);
+    cgHex("488b7c2430410fb732");
+    cgCall(34);
+    cgHex("4983c2026641837afe00");
+    rtJump(133, 67);
+    cgHex("ffc3e9");
+    cgRef(4, 66);
+    rtLabel(68);
+    cgHex("488b4c2428");
+    peCall(57);
+    return cgHex("488b442430488b5c2438c9c3");
+}
+
+func cgPlatformFiles(): number {
+    peArguments();
+    ° openInput and createOutput share validation. Save the stream
+      number (0 or 1) at rsp+56 above the seven Win64 arguments.
+      The committed stack has room for a 64 KiB path at rsp+64. °
+    rtLabel(44);
+    cgHex("31c0eb05");
+    rtLabel(45);
+    cgHex("b801000000");
+    cgHex("554889e54883e4f04881ec4000010089442438");
+    cgHex("488b4f084885c9");
+    rtJump(132, 73);
+    cgHex("4881f9fe7f0000");
+    rtJump(135, 73);
+    ° Copy 1..32766 units and append one NUL. Unsigned comparisons
+      reject negative values and input NULs cannot truncate paths. °
+    cgHex("488b37488d7c2440");
+    rtLabel(69);
+    cgHex("48ad4885c0");
+    rtJump(132, 73);
+    cgHex("483dffff0000");
+    rtJump(135, 73);
+    cgHex("66ab48ffc9");
+    rtJump(133, 69);
+    cgHex("31c066ab");
+    ° CreateFileW(path, access, share, null, disposition, NORMAL, null).
+      Read uses OPEN_EXISTING with read sharing. Output uses CREATE_NEW
+      with no sharing, so a pre-existing path can never be replaced. °
+    cgHex("488d4c24404531c948c74424288000000048c744243000000000");
+    cgHex("837c243800");
+    rtJump(133, 70);
+    cgHex("ba0000008041b80100000048c744242003000000e9");
+    cgRef(4, 71);
+    rtLabel(70);
+    cgHex("ba000000404531c048c744242001000000");
+    rtLabel(71);
+    peCall(58);
+    cgHex("4883f8ff");
+    rtJump(132, 73);
+    ° Accept only disk files. Leave stderr and the other standard
+      stream alone. On failure release the handle and return 1. °
+    cgHex("4889c64889c1");
+    peCall(63);
+    cgHex("83f801");
+    rtJump(133, 72);
+    cgHex("b9f6ffffff2b4c24384889f2");
+    peCall(59);
+    cgHex("85c0");
+    rtJump(132, 72);
+    cgHex("31c0c9c3");
+    rtLabel(72);
+    cgHex("4889f1");
+    peCall(64);
+    rtLabel(73);
+    return cgHex("b801000000c9c3");
+}
+
+func generate(): number {
+    peHeader();
+    ° VirtualAlloc(0x20000000, 256 MiB, MEM_COMMIT | MEM_RESERVE,
+      PAGE_READWRITE). Enforce the runtime's required arena address. °
+    cgHex("4883e4f04883ec20b900000020ba0000001041b80030000041b904000000");
+    peCall(55);
+    cgHex("4883c420483d00000020");
+    cgTrapIf(133);
+    cgCode();
+    rtOutput();
+    rtLists();
+    rtStreams();
+    cgStringData();
+    peImports();
+    cgResolve();
+    return len(cgImage);
+}
