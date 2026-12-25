@@ -1,0 +1,14 @@
+import "std:json" as json;
+local data = json.parse(readLine());
+
+local current = 0;
+local low = 0;
+local high = 0;
+for (change : data) {
+    current = current + change;
+    if (current < low) { low = current; }
+    if (current > high) { high = current; }
+}
+local charge = 0 - low;
+local size = high - low;
+print($"{charge}/{size}");

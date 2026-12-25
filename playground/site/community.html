@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Community · ArcticC</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="learn.css">
+  <link rel="stylesheet" href="hub.css">
+  <script type="module" src="community.js"></script>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
+      <a href="./">Playground</a>
+      <a href="academy.html">Academy</a>
+      <a href="docs.html">Docs</a>
+      <a href="projects.html">Projects</a>
+      <a class="active" aria-current="page" href="community.html">Community</a>
+      <a class="github" href="https://github.com/zannx/ArcticC">GitHub ↗</a>
+    </nav>
+  </header>
+  <main class="wrap hub">
+    <div class="hero">
+      <select id="lang" aria-label="Language / Jezik"><option value="en">English</option><option value="sl">Slovenščina</option></select>
+      <h1>ArcticC Community</h1>
+      <p id="subtitle"></p>
+      <div class="actions" id="start"></div>
+    </div>
+    <noscript>Enable JavaScript or open the <a href="docs.html">manual</a>.</noscript>
+    <section id="libraries-list">
+      <div class="heading"><h2></h2><input id="filter" type="search" maxlength="100"></div>
+      <p id="note"></p>
+      <div class="grid" id="catalog" aria-live="polite"></div>
+      <div class="actions" id="registry-actions"></div>
+    </section>
+    <section id="sdk" class="strip"><h2></h2><p></p><div class="actions"></div></section>
+    <section id="statistics"><div class="heading"><h2></h2><span id="date"></span></div>
+      <div id="counts" class="grid" aria-live="polite"></div><p></p>
+      <div class="actions" id="sources"></div>
+    </section>
+    <div class="actions" id="more"></div>
+  </main>
+</body>
+</html>

@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { testEcosystem, testResume } from './ecosystem.mjs';
 import { testCourse } from './learn.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -83,7 +84,10 @@ try {
     assert.match(await text('error'), /Line 2/);
     await page.click('#error');
     assert.ok(await page.evaluate(() => document.activeElement.id === 'source'));
-    for (const source of ['import "std:http" as http;', 'import "./hidden.arcticc" as localFile;',
+    assert.equal(await run('import "std:game" as game; import "std:ui" as ui; import "std:board" as board; ' +
+        'print(len(game.route(game.grid([[".","*"]]), [0,0], [1,0]))); print(ui.sparkline([0,7],0,7)); ' +
+        'print(board.elapsed(3,4294967290));'), '1▁█9');
+    for (const source of ['import "std:http" as http;', 'import "std:web" as web;', 'import "./hidden.arcticc" as localFile;',
         '__stdlib("http." + "get", []);', '__fs_readText("private");', 'sleep(1);']) {
         await run(source);
         assert.match(await text('error'), /unavailable in the browser/, source);
@@ -109,7 +113,8 @@ try {
     await page.keyboard.press('Escape');
     for (const path of ['source.zip', 'community.zip', 'arcticc-starter.zip',
         'desktop.zip', 'microcontroller.zip', 'game.zip', 'registry/index.json',
-        'registry/series/1.0.0.json', 'registry/telemetry/1.0.0.json']) {
+        'school-kit.zip', 'sdk.zip', 'ecosystem.json', 'registry/catalog.json',
+        'registry/sensor-units/1.0.0.json', 'registry/series/1.0.0.json', 'registry/telemetry/1.0.0.json']) {
         const response = await page.request.get(url + path);
         assert.equal(response.status(), 200);
         assert.ok((await response.body()).length > 100);
@@ -129,7 +134,7 @@ try {
     await page.waitForURL(url + 'docs-language-reference.html#slovenian-keyword-aliases');
     assert.ok(await page.isVisible('#slovenian-keyword-aliases'));
     await page.goto(url + 'docs-course.html');
-    assert.equal(await page.locator('article a[href^="./?lesson="]').count(), 16);
+    assert.equal(await page.locator('article a[href^="./?lesson="]').count(), 64);
     for (const path of ['docs.html', 'docs-language-reference.html', 'docs-standard-library.html', 'projects.html']) {
         await page.goto(url + path);
         for (const width of [320, 390, 800, 1280]) {
@@ -147,7 +152,9 @@ try {
         await status('Ready');
         assert.equal(await run(), '7');
     }
+    await testEcosystem(page, url);
     await testCourse(page, url);
+    await testResume(page, url);
     assert.deepEqual(errors, []);
     console.log('Passed: 6 examples, four widths, input, sharing, limits, restart, diagnostics and downloads.');
 } finally {

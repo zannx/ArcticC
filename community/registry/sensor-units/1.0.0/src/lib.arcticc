@@ -1,0 +1,24 @@
+° Convert temperature readings, not temperature differences. °
+export func toCelsius(fahrenheit: number): number {
+    delta = fahrenheit - 32;
+    return delta * 5 / 9;
+}
+export func toFahrenheit(celsius: number): number {
+    return celsius * 9 / 5 + 32;
+}
+export func toKelvin(celsius: number): number {
+    return celsius + 273.15;
+}
+export func toKmh(metersPerSecond: number): number {
+    return metersPerSecond * 3.6;
+}
+export func toMps(kilometersPerHour: number): number {
+    return kilometersPerHour / 3.6;
+}
+° Linear two-point calibration. Extrapolate beyond the measured range. °
+export func calibrate(raw: number, rawA: number, valueA: number, rawB: number, valueB: number) {
+    if (rawA == rawB) {
+        return null;
+    }
+    return valueA + (raw - rawA) * (valueB - valueA) / (rawB - rawA);
+}

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Build a static registry from the two source packages and check fresh consumers."""
+"""Build the bundled libraries and curated releases and check fresh consumers."""
 
 import argparse
 import csv
@@ -11,6 +11,11 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+
+if __package__:
+    from .registry import compiler, publish_catalog
+else:
+    from registry import compiler, publish_catalog
 
 
 HERE = Path(__file__).resolve().parent
@@ -53,7 +58,7 @@ def check_sensors(output):
 def build(stage, options):
     registry = stage / "registry"
     if options.arcticc:
-        cli = [options.arcticc]
+        cli = compiler(options.arcticc)
     else:
         build_dir = stage / "build"
         run("dotnet", "build", HERE.parent / "ArcticC/ArcticC.csproj", "-c", "Release",
@@ -109,6 +114,9 @@ def build(stage, options):
     run(*cli, "run", stage / "sensor-report/main.arcticc", "--", bad, "25", "21", "10",
         rejected="timestamp in record 2")
 
+    # Finish all execution tests before introducing third-party source.
+    entries = publish_catalog(stage, registry, cli)
+    print(f"Verified {len(entries)} catalog entries and their archive digests", flush=True)
     shutil.copyfile(HERE / "LICENSE", registry / "LICENSE.txt")
     index = json.loads((registry / "index.json").read_bytes())
     for key, digest in index.items():
@@ -121,7 +129,7 @@ def build(stage, options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--arcticc", type=Path, help="use an existing ArcticC 1.0 executable")
+    parser.add_argument("--arcticc", type=Path, help="use an existing ArcticC executable or DLL")
     parser.add_argument("--output", type=Path, default=HERE.parent / "artifacts/community-registry")
     parser.add_argument("--native", action="store_true", help="compile and run both applications with GCC")
     parser.add_argument("--gcc", type=Path, help="explicit compiler for --native")

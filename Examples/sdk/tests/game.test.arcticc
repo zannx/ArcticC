@@ -1,0 +1,24 @@
+import "std:game" as game;
+import "std:test" as test;
+world = game.grid([[".", "#", "*"], [".", ".", "."]]);
+start = [0, 0];
+test.equal(game.canEnter(world, -1, 0), false);
+test.equal(game.canEnter(world, 0.5, 0), false);
+test.equal(game.move(world, start, "w"), null);
+test.equal(game.move(world, start, "d"), null);
+test.equal(game.move(world, start, "x"), null);
+route = game.route(world, start, [2, 0]);
+test.equal(len(route), 4);
+player = start;
+for (key : route) {
+    player = game.move(world, player, key);
+}
+test.equal(player[0], 2);
+test.equal(player[1], 0);
+test.equal(game.render(world, start), "@#*\n...\n");
+test.equal(game.render(world, player, "X"), ".#X\n...\n");
+test.equal(len(game.route(world, player, player)), 0);
+test.equal(game.route(world, start, [1, 0]), null);
+test.equal(game.route(world, start, [3, 0]), null);
+test.equal(game.route(game.grid([[".", "x", "."]], "x"), start, [2, 0]), null);
+test.equal(len(game.route(game.grid([[".", ".", "."], [".", ".", "."]]), start, [2, 0])), 2);

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lessons } from '../site/course.js';
+import { lessons, modules, progressKey } from '../site/course.js';
 
 const cli = fileURLToPath(new URL('../../ArcticC/bin/Release/net10.0/ArcticC.dll', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'arcticc-course-'));
@@ -24,7 +24,14 @@ function execute(label, args, input = '') {
 }
 
 try {
-    assert.ok(lessons.length > 0);
+    assert.equal(lessons.length, 32);
+    assert.deepEqual(modules.map(group => group.id), ['weather', 'trail', 'robot', 'network']);
+    assert.deepEqual(lessons, modules.flatMap(group => group.lessons));
+    for (const group of modules) {
+        assert.equal(group.lessons.length, 8, group.id);
+        assert.ok(group.en && group.sl, group.id);
+    }
+    assert.equal(progressKey('sl', lessons[0]), 'arcticc.course.1.sl.signal');
     for (const { id, cases, ...translations } of lessons) {
         assert.match(id, /^[a-z][a-z0-9-]*$/);
         assert.ok(!ids.has(id), `Duplicate lesson ${id}`);
@@ -37,6 +44,7 @@ try {
         }
         for (const lang of ['en', 'sl']) {
             const content = translations[lang];
+            assert.notEqual(content.starter, content.solution, `${id} ${lang} starter`);
             for (const key of ['title', 'intro', 'task', 'hint', 'starter', 'solution']) {
                 assert.match(content[key], /\S/, `${id} ${lang} ${key}`);
             }

@@ -14,7 +14,9 @@ var pipeline = new MarkdownPipelineBuilder().UsePipeTables()
     .UseAutoIdentifiers(AutoIdentifierOptions.GitHub).DisableHtml().Build();
 var topics = new Dictionary<string, string>
 {
-    ["getting-started"] = "First steps", ["course"] = "Beginner course", ["templates"] = "Project templates",
+    ["getting-started"] = "First steps", ["course"] = "Academy", ["education"] = "Classroom",
+    ["challenges"] = "Challenges", ["sdk"] = "SDK", ["registry"] = "Library registry",
+    ["ecosystem"] = "Project statistics", ["templates"] = "Project templates",
     ["packages"] = "Packages", ["language-reference"] = "Language", ["standard-library"] = "Standard library",
     ["types"] = "Types", ["concurrency"] = "Concurrency", ["lsp"] = "Editor tools",
     ["linux-targets"] = "Linux targets", ["optimizations"] = "Optimization", ["compatibility"] = "Compatibility"
@@ -23,7 +25,7 @@ string Page(string name) => name == "getting-started" ? "docs.html" : $"docs-{na
 string Link(string url)
 {
     const string playground = "https://arcticc-playground.clean-gecko-7746.chatgpt.site/";
-    if (url.StartsWith(playground + "?lesson=", StringComparison.Ordinal)) return "./" + url[playground.Length..];
+    if (url.StartsWith(playground, StringComparison.Ordinal)) return "./" + url[playground.Length..];
     if (url == "../playground/site/course.js") return "course.js";
     const string starters = "../Examples/starters/";
     if (url.StartsWith(starters, StringComparison.Ordinal)) return "starters/" + url[starters.Length..] + ".txt";
@@ -66,3 +68,42 @@ foreach (var (name, title) in topics)
     File.WriteAllText(Path.Combine(output, Page(name)), html);
 }
 File.WriteAllText(Path.Combine(output, "topics.json"), JsonSerializer.Serialize(sections));
+
+// Self-contained print copies work in a classroom without a local web server.
+foreach (var language in new[] { "en", "sl" })
+foreach (var role in new[] { "worksheet", "teacher" })
+{
+    string name = $"{role}-{language}";
+    string source = File.ReadAllText($"community/education/{name}.md");
+    string title = WebUtility.HtmlEncode(source.Split('\n')[0].TrimStart('#', ' ').TrimEnd());
+    string html = $$"""
+        <!doctype html>
+        <html lang="{{language}}">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{{title}}</title>
+        <style>
+        body { max-width: 800px; margin: auto; padding: 2rem; color: #122335; background: white; font: 16px/1.5 system-ui, sans-serif }
+        h1 { font-size: 1.6em; padding-bottom: .4em; border-bottom: 3px solid #19766f }
+        h2 { font-size: 1.35em; color: #12534d }
+        h3 { font-size: 1.12em }
+        table { width: 100%; border-collapse: collapse }
+        th, td { padding: .5em; border: 1px solid #789; text-align: left }
+        th { background: #e6f4f4 }
+        code { font-size: .95em }
+        @page { size: A4; margin: 15mm }
+        @media print {
+            body { font: 10.5pt/1.34 Arial, sans-serif; padding: 0 }
+            h1, h2, h3 { break-after: avoid }
+            tr, li, p, table { break-inside: avoid }
+            h2[id^="b-"] { break-before: page; margin-top: 0 }
+            hr { display: none }
+        }
+        </style>
+        </head>
+        <body>{{Markdown.ToHtml(source, pipeline)}}</body>
+        </html>
+        """;
+    File.WriteAllText(Path.Combine(output, name + ".html"), html.ReplaceLineEndings("\n"));
+}

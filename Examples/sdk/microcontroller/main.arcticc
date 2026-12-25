@@ -1,0 +1,23 @@
+import "std:board" as board;
+pin = 2;
+debounceMs = 25;
+options = args();
+if (len(options) == 0) {
+    button = board.button(debounceMs);
+    led = false;
+    ° Each pair is a millisecond tick and the logical button state. °
+    readings = [[0, false], [20, true], [24, false], [27, true], [52, true], [70, true], [100, false], [125, false], [160, true], [185, true]];
+    for (reading : readings) {
+        if (board.sample(button, reading[0], reading[1]) == 1) {
+            led = not led;
+            if (led) {
+                print($"{reading[0]} ms  ON\n");
+            } else {
+                print($"{reading[0]} ms  OFF\n");
+            }
+        }
+    }
+} else {
+    assert(len(options) == 1 and options[0] == "sketch");
+    print(board.toggleSketch(pin, debounceMs));
+}

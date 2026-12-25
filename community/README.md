@@ -6,21 +6,26 @@ shows how to try it, choose a first contribution and share an original project.
 The [directory data](projects.json) distinguishes examples maintained here
 from projects maintained by other teams.
 
-## Community libraries for ArcticC 1.0
+## Community libraries for ArcticC
 
 [Series](series/src/lib.arcticc) maintains a numeric summary without storing
 samples. [Telemetry](telemetry/src/lib.arcticc) uses it to monitor irregular
-measurements and distinguish an outage from an observed interval. Both are
-hosted ArcticC source packages. All code, test fixtures and examples in this
-directory use the [MIT license](LICENSE). Each published module includes the
-full notice.
+measurements and distinguish an outage from an observed interval.
+[Sensor Units](registry/sensor-units/1.0.0/src/lib.arcticc) converts temperature
+and speed measurements and calibrates sensors. All three are ArcticC source
+packages. Each published module carries its own full MIT notice.
+
+To share your library, follow the [submission guide](../docs/registry.md).
+The command `python community/registry.py prepare --help` shows how to stage a
+local copy for review. Each release has its own folder and archive digest.
 
 ## Build and verify the registry
 
 Run the following command at the repository root with Python 3.10+ and the
-.NET 10 SDK. It builds the CLI in a temporary directory, tests both libraries,
-restores both applications with their checked-in locks, checks their output
-and verifies the archive hashes.
+.NET 10 SDK. It builds the CLI in a temporary directory, tests both bundled
+libraries, restores both applications with their checked-in locks and checks
+their output. It then verifies release hashes, installs each reviewed release
+in a fresh consumer and checks its imports without executing it.
 
 ```sh
 python community/build_registry.py
@@ -33,7 +38,7 @@ GCC using `arcticc compile --debug` and the same output checks. Use
 
 The resulting `artifacts/community-registry/` is a static directory. Serve its
 contents from a single HTTPS base URL. Preserve the exact bytes and paths of
-`index.json`, `series/1.0.0.json`, `telemetry/1.0.0.json` and `LICENSE.txt`.
+`index.json`, `catalog.json`, all `<name>/<version>.json` archives and `LICENSE.txt`.
 The command rechecks identical output and refuses to replace different files.
 Use `--output PATH` for another destination. Keep the sources and locks in LF
 format, as specified by [the local attributes](.gitattributes).
@@ -50,6 +55,22 @@ The list includes `telemetry@1.0.0` directly and `series@1.0.0` transitively.
 Import `dep:telemetry` from that project. Add `series` directly when your
 own code imports `dep:series`. See [package management](../docs/packages.md)
 for the registry protocol, trust model and versioning rules.
+
+## Calibrate a sensor
+
+Install `sensor-units@1.0.0` using the [registry instructions](../docs/registry.md).
+Use `toCelsius` for Fahrenheit readings and `toFahrenheit` or `toKelvin` for
+Celsius readings. Convert meters per second to kilometers per hour with
+`toKmh` and back with `toMps`.
+
+~~~arcticc
+import "dep:sensor-units" as units;
+print(units.toCelsius(68), units.calibrate(50, 0, 20, 100, 40));
+~~~
+
+The output is `20,30`. The two calibration pairs map a raw reading of 0
+to 20 and a reading of 100 to 40. The conversion extrapolates outside this
+interval and returns null for equal raw reference points.
 
 ## Compare repeated timings
 

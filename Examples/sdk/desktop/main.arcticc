@@ -1,0 +1,17 @@
+import "std:ui" as ui;
+func History(input) {
+    local readings = ui.numbers(input, 0, 100, 16);
+    if (readings == null) {
+        return "Enter 1 to 16 numbers from 0 to 100, separated by commas.";
+    }
+    local change = readings[len(readings) - 1] - readings[0];
+    return $"{ui.sparkline(readings, 0, 100)}  Change: {change} percentage points";
+}
+func Latest(input) {
+    local readings = ui.numbers(input, 0, 100, 16);
+    if (readings == null) {
+        return "Enter 1 to 16 numbers from 0 to 100, separated by commas.";
+    }
+    local latest = readings[len(readings) - 1];
+    return $"{ui.progress(latest, 100)}  {latest}% charged";
+}

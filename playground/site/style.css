@@ -146,6 +146,9 @@ dialog pre, dialog textarea { width: 100%; padding: 12px; border-radius: 8px; ba
     footer { flex-wrap: wrap; gap: 10px 18px }
     #toast { width: max-content; max-width: 90% }
 }
+@media (max-width: 385px) {
+    header nav.wrap a[href^="community.html"] { position: absolute; top: 10px; right: 78px; height: auto }
+}
 @media (max-width: 420px) {
     .tools { display: grid; grid-template-columns: 1fr auto auto auto }
     .picker { grid-column: 1 / 4 }

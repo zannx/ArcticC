@@ -1,6 +1,8 @@
 // The playground and the CLI tests use the same examples and exact outputs.
 // Each case starts a fresh program. Neither print nor izpiši adds a newline.
-export const lessons = [
+import {trail, robot, network} from './academy-exercises.js';
+
+const weather = [
     {
         id: 'signal',
         en: {
@@ -397,3 +399,12 @@ izpiši($"{hladne}/{len(podatki)}");`
         ]
     }
 ];
+
+export const modules = [
+    {id: 'weather', en: 'Weather station', sl: 'Vremenska postaja', lessons: weather},
+    {id: 'trail', en: 'Trail planner', sl: 'Načrt poti', lessons: trail},
+    {id: 'robot', en: 'Rover', sl: 'Raziskovalni robot', lessons: robot},
+    {id: 'network', en: 'Sensor network', sl: 'Mreža senzorjev', lessons: network}
+];
+export const lessons = modules.flatMap(group => group.lessons);
+export const progressKey = (lang, item) => 'arcticc.course.1.' + lang + '.' + item.id;

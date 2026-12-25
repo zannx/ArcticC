@@ -1,0 +1,97 @@
+import "std:collections" as collections;
+type Grid {
+    rows;
+    width;
+    height;
+    wall;
+}
+type SearchNode {
+    x;
+    y;
+    previous;
+    direction;
+}
+° Cells are strings. Coordinates start at the upper left. °
+export func grid(rows, wall = "#") {
+    assert(len(rows) > 0 and len(rows[0]) > 0);
+    for (row : rows) {
+        assert(len(row) == len(rows[0]));
+    }
+    return Grid(rows, len(rows[0]), len(rows), wall);
+}
+export func canEnter(world, x, y) {
+    return x >= 0 and x < world.width and y >= 0 and y < world.height and x == floor(x) and y == floor(y) and world.rows[y][x] != world.wall;
+}
+° Return a fresh position so a rejected move cannot change the caller's state. °
+export func move(world, position, direction) {
+    local x = position[0];
+    local y = position[1];
+    if (direction == "w") {
+        y = y - 1;
+    } else if (direction == "a") {
+        x = x - 1;
+    } else if (direction == "s") {
+        y = y + 1;
+    } else if (direction == "d") {
+        x = x + 1;
+    } else {
+        return null;
+    }
+    if (canEnter(world, x, y)) {
+        return [x, y];
+    }
+    return null;
+}
+func directions(node) {
+    local reversed = list();
+    while (node.previous != null) {
+        push(reversed, node.direction);
+        node = node.previous;
+    }
+    local result = list();
+    while (len(reversed) > 0) {
+        push(result, pop(reversed));
+    }
+    return result;
+}
+° Breadth-first search. Enqueue each reachable tile at most once. °
+export func route(world, start, goal) {
+    if (not canEnter(world, start[0], start[1]) or not canEnter(world, goal[0], goal[1])) {
+        return null;
+    }
+    local pending = collections.queue();
+    local seen = dict();
+    seen[$"{start[0]},{start[1]}"] = true;
+    collections.enqueue(pending, SearchNode(start[0], start[1], null, null));
+    while (collections.queueLength(pending) > 0) {
+        local node = collections.dequeue(pending);
+        if (node.x == goal[0] and node.y == goal[1]) {
+            return directions(node);
+        }
+        for (key : ["w", "a", "s", "d"]) {
+            local next = move(world, [node.x, node.y], key);
+            if (next != null) {
+                local id = $"{next[0]},{next[1]}";
+                if (not has(seen, id)) {
+                    seen[id] = true;
+                    collections.enqueue(pending, SearchNode(next[0], next[1], node, key));
+                }
+            }
+        }
+    }
+    return null;
+}
+export func render(world, position, marker = "@") {
+    local result = "";
+    for (local y = 0; y < world.height; y = y + 1) {
+        for (local x = 0; x < world.width; x = x + 1) {
+            if (position[0] == x and position[1] == y) {
+                result = result + marker;
+            } else {
+                result = result + world.rows[y][x];
+            }
+        }
+        result = result + "\n";
+    }
+    return result;
+}

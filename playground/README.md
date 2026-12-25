@@ -40,6 +40,23 @@ refuses to overwrite a modified output directory.
   `arcticc-starter.zip` project includes a GitHub Actions workflow.
   See the [submission guide](../community/SHOWCASE.md) for directory reviews.
 
+- [Academy](http://127.0.0.1:8000/academy.html?lang=sl) groups 32 exercises,
+  links to three challenge editors and offers six localized GitHub ZIPs.
+  [The instructor pack](../docs/education.md) includes separate student and
+  solution folders. Download edits separately before replacing the starter.
+- [Community](http://127.0.0.1:8000/community.html) displays the
+  [reviewed library catalog](../docs/registry.md), portable [SDK](../docs/sdk.md)
+  and [project snapshot](../docs/ecosystem.md). To update the snapshot, run
+  `python -B community/metrics.py --refresh`, review the diff and rebuild.
+
+To test the CLI paths separately after a Release build, run
+
+~~~sh
+python -B community/challenges.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll
+python -B Examples/sdk/verify.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll
+python -B -m unittest discover -s community -p 'test_*.py'
+~~~
+
 ## How programs run
 
 - The project in `runtime/` links the same C# sources and standard library
@@ -55,7 +72,10 @@ refuses to overwrite a modified output directory.
   budget is 65,536 units including standard error. These limits cannot
   guarantee a memory bound. Keep very large workloads in the CLI.
 - Supported imports are `std:math`, `std:string`, `std:collections`, `std:io`,
-  `std:test`, `std:json`, `std:csv`, `std:diff` and internal regex helpers.
+  `std:test`, `std:json`, `std:csv`, `std:diff`, `std:game`, `std:ui`, `std:board`
+  and internal regex helpers. The [SDK](../docs/sdk.md) supports game logic,
+  text charts, button simulation and sketch generation in the playground.
+  Run the visual form host and `std:web` servers with the CLI.
   Browser checks cover dynamic calls to the standard library too. Use the
   CLI for local files, network APIs, workers and external packages.
 

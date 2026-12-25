@@ -1,0 +1,23 @@
+import "std:web" as web;
+import "std:string" as text;
+options = args();
+port = 8081;
+mode = "html";
+if (len(options) > 0) {
+    port = text.parseNumber(options[0]);
+}
+if (len(options) > 1) {
+    mode = options[1];
+}
+assert(port != null and port >= 1 and port <= 65535 and port == floor(port));
+assert(len(options) <= 2 and (mode == "html" or mode == "json"));
+status = dict();
+status["station"] = "Ice & Snow";
+status["temperatureC"] = -3.5;
+print($"One {mode} response at http://127.0.0.1:{port}/ (30 seconds)\n");
+if (mode == "json") {
+    request = web.serveJson(port, status, 30000);
+} else {
+    request = web.serveReport(port, "Weather station", status, 30000);
+}
+print($"Served {request.method}\n");

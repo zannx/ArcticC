@@ -28,6 +28,10 @@ Use `arcticc install series --bundled --project station` to import
 [community registry](../community/README.md). Use `--locked` only for
 restoring an existing lock file without changing it.
 
+The [community registry guide](registry.md) covers the additional
+`sensor-units` package and the review process for independent maintainers.
+Build a static registry locally or use its deployed URL with `--registry`.
+
 Select one source for the entire dependency graph. An explicit `--registry`
 or `--bundled` takes precedence over `ARCTICC_REGISTRY`. Without any of
 these settings the CLI reads the local registry in `~/.arcticc/registry`

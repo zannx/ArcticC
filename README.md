@@ -34,6 +34,21 @@ Choose another [template](docs/templates.md), learn how to
 [install packages offline](docs/packages.md#install-a-library)
 or [start an independent project with automated tests](community/SHOWCASE.md).
 
+### Explore the ecosystem in this checkout
+
+| Want to… | Start here |
+| --- | --- |
+| Learn ArcticC | [32 English and Slovenian exercises](docs/course.md) across four projects |
+| Build an independent project | [Three challenges](docs/challenges.md) with local checks and a GitHub Actions workflow |
+| Use or submit libraries | [Package registry](docs/registry.md) with source, license and version checks |
+| Build an application | [Game, dashboard, local HTTP and microcontroller SDK](docs/sdk.md) |
+| Teach a class | [School and university kit](docs/education.md) with printable worksheets |
+| Verify public adoption | [Snapshot and counting method](docs/ecosystem.md) |
+
+Use the [local site build](playground/README.md#run-locally) to preview these
+pages before deployment. The standalone SDK ZIP works with the released CLI.
+The new `std:` imports require the CLI built from this checkout.
+
 ## ArcticC 1.1.0
 
 [Download ArcticC 1.1.0](https://github.com/zannx/ArcticC/releases/tag/v1.1.0)

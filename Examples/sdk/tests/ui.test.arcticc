@@ -1,0 +1,15 @@
+import "std:ui" as ui;
+import "std:test" as test;
+values = ui.numbers(" -1, 0, 2.5 ", -1, 2.5, 3);
+test.equal(len(values), 3);
+test.equal(values[0], -1);
+test.equal(values[2], 2.5);
+test.equal(ui.numbers("1,2", 0, 2, 1), null);
+test.equal(ui.numbers("1,2,", 0, 2), null);
+test.equal(ui.numbers("1,x", 0, 2), null);
+test.equal(ui.numbers("", 0, 2), null);
+test.equal(ui.numbers("3", 0, 2), null);
+test.equal(ui.sparkline([-8, 0, 1, 2, 3, 4, 5, 6, 7, 99], 0, 7), "▁▁▂▃▄▅▆▇██");
+test.equal(ui.progress(1, 2, 4), "██░░");
+test.equal(ui.progress(-1, 10, 4), "░░░░");
+test.equal(ui.progress(11, 10, 4), "████");
