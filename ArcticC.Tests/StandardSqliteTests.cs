@@ -112,16 +112,16 @@ public sealed class StandardSqliteTests : IDisposable
     }
 
     [Fact]
-    public void HostedDatabaseModuleIsExcludedFromBrowserAndNativeBuilds()
+    public void HostedDatabaseModuleIsExcludedFromBrowserAndGccBuilds()
     {
         Assert.False(ModuleLoader.BrowserImport("std:sqlite"));
         string file = Path.Combine(folder.FullName, "query.arcticc");
         string output = Path.Combine(folder.FullName, "query.exe");
         File.WriteAllText(file, Header + """db.query(p, "SELECT 1");""");
         using var error = new StringWriter();
-        int exit = Program.Run(["compile", file, "-o", output], TextReader.Null, TextWriter.Null, error, false);
+        int exit = Program.Run(["compile", file, "--backend", "gcc", "-o", output], TextReader.Null, TextWriter.Null, error, false);
         Assert.NotEqual(0, exit);
-        Assert.Contains("std:sqlite requires the hosted interpreter", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("std:sqlite requires the bundled hosted compiler", error.ToString(), StringComparison.Ordinal);
         Assert.False(File.Exists(output));
     }
 

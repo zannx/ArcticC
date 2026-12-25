@@ -1,0 +1,22 @@
+if (cliRead(argsUnits())) {
+    lex(cliSource());
+    parse();
+    check();
+    if (cliOptimize) {
+        optimize();
+    }
+    if (cliMode == 2) {
+        local peak = verify();
+        cliOutput();
+        dumpIR(peak);
+    } else {
+        verify();
+        if (cliMode == 1) {
+            print("OK\n");
+        } else {
+            generate();
+            cliOutput();
+            writeImage(cgImage);
+        }
+    }
+}

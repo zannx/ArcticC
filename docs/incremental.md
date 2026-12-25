@@ -1,5 +1,25 @@
 # Incremental native builds
 
+## Bundled compiler
+
+The full x64 CLI uses the hosted compiler for `--incremental` by default.
+Run `arcticc compile trip --incremental -o trip-1.exe` and repeat with
+a new destination. The summary reports blocks lowered, reused and linked.
+Functions, modules and the entry point are separate blocks. Each build
+still resolves imports and generates fresh declaration, literal and source
+tables. A change to a literal can reuse instructions that reference the
+same table index. A change to slot numbering can invalidate several bodies.
+The cache holds intermediate register instructions. Native x64 generation
+and branch relocation run again for the assembled program. This allows
+debug and release builds to share the same lowered blocks.
+
+The most recent blocks for an entry are cached under `ArcticC/lower-v1`
+in local application data. The compiler fingerprints the lowering worker
+and each serialized block. The cache is disposable. Missing or corrupt
+entries are rebuilt. Omit `--incremental` for a build without this cache.
+
+## GCC object files
+
 Use `--incremental` for repeated GCC builds when editing one module at a
 time. In the Windows IDE, check **Inkrementalno** in the build toolbar.
 Ordinary builds still compile one C translation unit, which gives GCC more
@@ -12,8 +32,8 @@ where the new project and output names are available.
 
 ```sh
 arcticc new modular trip
-arcticc compile trip --incremental -o trip-1.exe
-arcticc compile trip --incremental -o trip-2.exe
+arcticc compile trip --backend gcc --incremental -o trip-1.exe
+arcticc compile trip --backend gcc --incremental -o trip-2.exe
 ```
 
 On Linux the same commands work with or without the `.exe` suffix.
@@ -32,7 +52,7 @@ Change the implementation of `total` in `trip/src/distance.arcticc`, for
 example by changing `return km;` to `return km + 1;`. Run the build again.
 
 ```sh
-arcticc compile trip --incremental -o trip-3.exe
+arcticc compile trip --backend gcc --incremental -o trip-3.exe
 ```
 
 With the same compiler and flags, the distance module is the only object

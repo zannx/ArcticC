@@ -8,7 +8,7 @@ public sealed class ExportCommandTests : IDisposable
 {
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("arcticc-export-");
     private static readonly string[] RequiredFiles =
-        ["index.html", "worker.js", "_framework/dotnet.js", "source.zip", "ArcticC-1.6.0.txt"];
+        ["index.html", "worker.js", "_framework/dotnet.js", "source.zip", "ArcticC-2.1.0.txt"];
 
     [Fact]
     public void WasmUsesUnsignedSectionSizesAndOnlyExportsPublicFunctions()
@@ -124,14 +124,17 @@ public sealed class ExportCommandTests : IDisposable
         Assert.Equal(program, File.ReadAllText(source));
     }
 
-    [Fact]
-    public void BrowserKeepsRuntimeFilesAndAddsUtf8ProgramExactlyOnce()
+    [Theory]
+    [InlineData("ArcticC-2.1.0.txt")]
+    [InlineData("ArcticC-1.6.0.txt")]
+    public void BrowserKeepsRuntimeFilesAndAddsUtf8ProgramExactlyOnce(string marker)
     {
         const string source = """
             import "std:game" as game;
             print("Živjo, 🧊", game.axis(true, false));
             """;
-        string kit = Kit(RequiredFiles);
+        string[] files = [.. RequiredFiles[..^1], marker];
+        string kit = Kit(files);
         byte[] before = File.ReadAllBytes(kit);
         string target = FilePath("app.zip");
         var result = Run("browser", Source(source), "-o", target, "--runtime", kit);
@@ -139,7 +142,7 @@ public sealed class ExportCommandTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(kit));
         using var app = ZipFile.OpenRead(target);
         Assert.Equal(RequiredFiles.Length + 1, app.Entries.Count);
-        foreach (string name in RequiredFiles.Append("main.arcticc"))
+        foreach (string name in files.Append("main.arcticc"))
         {
             using var stream = app.GetEntry(name)!.Open();
             using var content = new MemoryStream();

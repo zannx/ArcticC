@@ -82,6 +82,7 @@ def sources(site):
              "playground/manual/Program.cs", "playground/manual/page.html")]
     paths.extend(select(HERE / "browser", {".js", ".css", ".html", ".txt"}))
     paths.extend(select(ROOT / "docs", {".md"}))
+    paths.extend(select(ROOT / "compiler", {".arcticc", ".txt", ".py", ".md", ".s"}))
     paths.extend(select(ROOT / "Examples/starters", {".arcticui", ".arcticc"}, {"arcticc.json", "README.md"}))
     paths.extend(sdk_sources())
     paths.extend(select(ROOT / "ArcticC", {".cs", ".s", ".c"}))

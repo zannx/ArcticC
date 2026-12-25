@@ -1,0 +1,257 @@
+° Members occupy a contiguous range in declaration order. A reference
+  lowers to an ordinary integer node. Its otherwise unused ndB stores
+  the owner only for the parser's switch coverage check. °
+enFirst = list();
+enEnd = list();
+enNames = list();
+enValues = list();
+
+func enMember(owner: number, member: number, line: number): number {
+    local i = enFirst[owner];
+    while (i < enEnd[owner]) {
+        if (enNames[i] == member) { return psNode(1, enValues[i], owner, 0, line); }
+        i = i + 1;
+    }
+    return panic("unknown enum member", line);
+}
+
+func enValue(line: number): number {
+    if (lxKind[psPos] == 11 and lxKind[psPos + 1] == 39) {
+        psPos = psPos + 2;
+        return -2147483647 - 1;
+    }
+    local node = psExpr(1);
+    local negative = false;
+    if (ndKind[node] == 7 and (ndA[node] == 23 or ndA[node] == 10)) {
+        negative = ndA[node] == 23;
+        node = ndB[node];
+    }
+    if (ndKind[node] != 1 and (ndKind[node] != 9 or ndB[node] != 0)) {
+        return panic("expected integer enum value", line);
+    }
+    local value = ndA[node];
+    if (not negative) { return value; }
+    if (value < -2147483647) { return panic("enum value out of range", line); }
+    return -value;
+}
+
+func enParse(): number {
+    local name = psExpect(4, "expected enum name");
+    if (enFirst[name] >= 0) { return panic("duplicate enum", lxLine[psPos - 1]); }
+    psExpect(123, "expected '{' after enum name");
+    local first = len(enNames);
+    local value = -1;
+    local more = true;
+    while (more) {
+        local row = lxLine[psPos];
+        local member = psExpect(4, "expected enum member");
+        if (psTake(61)) {
+            value = enValue(row);
+        } else {
+            if (value == 2147483647) { return panic("enum value out of range", row); }
+            value = value + 1;
+        }
+        local i = first;
+        while (i < len(enNames)) {
+            if (enNames[i] == member) { return panic("duplicate enum member", row); }
+            if (enValues[i] == value) { return panic("duplicate enum value", row); }
+            i = i + 1;
+        }
+        push(enNames, member);
+        push(enValues, value);
+        more = (psTake(44) or psTake(59)) and lxKind[psPos] != 125;
+    }
+    psExpect(125, "expected '}' after enum members");
+    enFirst[name] = first;
+    enEnd[name] = len(enNames);
+    return 0;
+}
+
+func enOwner(node: number): number {
+    if (ndKind[node] == 1) { return ndB[node]; }
+    return 0;
+}
+
+func enCases(subject: number, head: number, otherwise: bool, line: number): number {
+    local owner = enOwner(subject);
+    local arm = head;
+    while (arm != 0) {
+        local name = enOwner(ndA[arm]);
+        if (name != 0) {
+            if (owner != 0 and owner != name) { return panic("cannot mix enums in switch", ndLine[arm]); }
+            owner = name;
+        }
+        arm = ndNext[arm];
+    }
+    if (owner == 0) { return 0; }
+    local covered = list();
+    arm = head;
+    while (arm != 0) {
+        local test = ndA[arm];
+        if (ndKind[test] == 1 or (ndKind[test] == 9 and ndB[test] == 0)) {
+            local i = 0;
+            while (i < len(covered)) {
+                if (covered[i] == ndA[test]) { return panic("duplicate case for enum", ndLine[arm]); }
+                i = i + 1;
+            }
+            push(covered, ndA[test]);
+        }
+        arm = ndNext[arm];
+    }
+    if (otherwise) { return 0; }
+    local member = enFirst[owner];
+    while (member < enEnd[owner]) {
+        local j = 0;
+        while (j < len(covered) and covered[j] != enValues[member]) { j = j + 1; }
+        if (j == len(covered)) { return panic("missing enum cases or default", line); }
+        member = member + 1;
+    }
+    return 0;
+}
+
+° Switch nodes carry a subject and an ordered chain of arms. An arm
+  has a test (zero for default), statements and a later IR label. °
+func psSwitch(line: number): number {
+    psEnter();
+    psExpect(40, "expected '(' after switch");
+    local subject = psExpr(1);
+    psExpect(41, "expected ')' after switch subject");
+    psExpect(123, "expected '{' before switch arms");
+    local head = 0;
+    local tail = 0;
+    local otherwise = false;
+    while (not psTake(125)) {
+        local row = lxLine[psPos];
+        local test = 0;
+        if (psTake(35)) {
+            test = psExpr(1);
+        } else if (psTake(36)) {
+            if (otherwise) { return panic("duplicate default arm", row); }
+            otherwise = true;
+        } else {
+            return panic("expected case or default", row);
+        }
+        psExpect(58, "expected ':' after switch label");
+        local arm = psNode(43, test, psSequence(false, true), 0, row);
+        if (head == 0) { head = arm; } else { ndNext[tail] = arm; }
+        tail = arm;
+    }
+    if (head == 0) { return panic("empty switch", line); }
+    enCases(subject, head, otherwise, line);
+    psDepth = psDepth - 1;
+    return psNode(42, subject, head, 0, line);
+}
+
+swEnd = -1;
+swFallTo = -1;
+swBefore = 0;
+swWrites = list();
+swCount = 0;
+swDone = true;
+
+° An exit can be an ordinary arm end, a break or final fallthrough.
+  Intersect the bindings written on these paths. Return and continue
+  leave the surrounding block, so they do not participate. °
+func swExit(): number {
+    if (swDone) {
+        local cursor = ckHead;
+        while (cursor != swBefore) {
+            push(swWrites, ckWrites[cursor]);
+            cursor = ckEarlier[cursor];
+        }
+        swCount = len(swWrites);
+        swDone = false;
+    } else {
+        local write = 0;
+        local i = 0;
+        while (i < swCount) {
+            local id = swWrites[i];
+            if (ckReady[id] != 0) {
+                swWrites[write] = id;
+                write = write + 1;
+            }
+            i = i + 1;
+        }
+        swCount = write;
+    }
+    return 0;
+}
+
+° Dispatch visits case expressions in order. A successful comparison
+  jumps directly to its body. The second pass emits bodies in order, so
+  fallthrough skips the next test even when the arm is a default. °
+func swDispatch(node: number): number {
+    local slot = argReserve(1);
+    local t = ckExpr(ndA[node]);
+    ckEmit(6, slot, 0, ndLine[node]);
+    local fallback = swEnd;
+    local arm = ndB[node];
+    while (arm != 0) {
+        local row = ndLine[arm];
+        local label = ckLabel();
+        ndC[arm] = label;
+        if (ndA[arm] == 0) {
+            fallback = label;
+        } else {
+            local other = ckLabel();
+            ckEmit(5, slot, 0, row);
+            ckMatch(t, ckExpr(ndA[arm]), row);
+            ckEmit(15, t, 0, row);
+            ckEmit(26, other, 0, row);
+            ckEmit(25, label, 0, row);
+            ckEmit(27, other, 0, row);
+        }
+        arm = ndNext[arm];
+    }
+    ckSlots = slot;
+    if (fallback == swEnd) { swExit(); }
+    return ckEmit(25, fallback, 0, ndLine[node]);
+}
+
+func ckSwitch(node: number): bool {
+    local oldBreak = ckBreakTo;
+    local oldExit = ckHasBreak;
+    local oldEnd = swEnd;
+    local oldFall = swFallTo;
+    local oldBefore = swBefore;
+    local oldWrites = swWrites;
+    local oldCount = swCount;
+    local oldDone = swDone;
+    ckBreakTo = ckLabel();
+    swEnd = ckBreakTo;
+    swBefore = ckHead;
+    swWrites = list();
+    swCount = 0;
+    swDone = true;
+
+    swDispatch(node);
+    local arm = ndB[node];
+    while (arm != 0) {
+        local row = ndLine[arm];
+        swFallTo = swEnd;
+        if (ndNext[arm] != 0) { swFallTo = ndC[ndNext[arm]]; }
+        ckEmit(27, ndC[arm], 0, row);
+        if (not ckBlock(ndB[arm])) {
+            swExit();
+            ckEmit(25, swEnd, 0, row);
+        }
+        ckRewind(swBefore);
+        arm = ndNext[arm];
+    }
+    ckEmit(27, swEnd, 0, ndLine[node]);
+    local i = 0;
+    while (i < swCount) {
+        ckSet(swWrites[i]);
+        i = i + 1;
+    }
+    local done = swDone;
+    ckBreakTo = oldBreak;
+    ckHasBreak = oldExit;
+    swEnd = oldEnd;
+    swFallTo = oldFall;
+    swBefore = oldBefore;
+    swWrites = oldWrites;
+    swCount = oldCount;
+    swDone = oldDone;
+    return done;
+}

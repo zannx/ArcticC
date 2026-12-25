@@ -66,8 +66,9 @@ public sealed partial class Interpreter
         return expanded;
     }
 
-    private void ExecuteExpanded(IReadOnlyList<Statement> expanded, IInterpreterDebugger? debugger = null,
-        DebugSites? sites = null)
+    internal void ExecuteExpanded(IReadOnlyList<Statement> expanded) => ExecuteExpanded(expanded, null, null);
+
+    private void ExecuteExpanded(IReadOnlyList<Statement> expanded, IInterpreterDebugger? debugger, DebugSites? sites)
     {
         var state = new ExecutionState();
         var global = new Scope(state);
@@ -685,6 +686,7 @@ public sealed partial class Interpreter
             if (OperatingSystem.IsBrowser() && operation.Split('.', 2)[0] is not
                 ("io" or "test" or "string" or "json" or "csv" or "diff"))
                 throw new LanguageException(call.Span, $"'{operation}' is unavailable in the browser playground.");
+            SafeExecutionPolicy.DemandOperation(operation, call.Span);
             if (Evaluate(call.Arguments[1], scope, callDepth, depth) is not ArrayValue arguments)
                 throw new LanguageException(call.Span, "Standard library arguments must be an array.");
             if (operation is "async.spawn" or "async.isDone" or "async.join")
@@ -792,14 +794,14 @@ public sealed partial class Interpreter
         if (call.Name == "__fs_readText")
         {
             string path = EvaluateStringArgument(call, 0, scope, callDepth, depth);
-            return ReadTextFile(path);
+            return ReadTextFile(path, call.Span);
         }
 
         if (call.Name == "__fs_writeText")
         {
             string path = EvaluateStringArgument(call, 0, scope, callDepth, depth);
             string text = EvaluateStringArgument(call, 1, scope, callDepth, depth);
-            return WriteTextFile(path, text);
+            return WriteTextFile(path, text, call.Span);
         }
 
         if (call.Name is "len" or "$count")
@@ -999,11 +1001,11 @@ public sealed partial class Interpreter
             : null;
     }
 
-    private static ArrayValue ReadTextFile(string path)
+    private static ArrayValue ReadTextFile(string path, SourceSpan span)
     {
         try
         {
-            byte[] bytes = File.ReadAllBytes(path);
+            byte[] bytes = SafeExecutionPolicy.ReadBytes(path, span);
             int offset = bytes.Length >= 3 &&
                 bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf
                 ? 3
@@ -1028,12 +1030,20 @@ public sealed partial class Interpreter
     private static ArrayValue FileReadResult(decimal status, string text) =>
         new([status, text]);
 
-    private static object? WriteTextFile(string path, string text)
+    private static object? WriteTextFile(string path, string text, SourceSpan span)
     {
+        path = SafeExecutionPolicy.ResolvePath(path, span, write: true);
         string? temporaryPath = null;
         try
         {
+            if (SafeExecutionPolicy.ProjectRoot is not null)
+                SafeExecutionPolicy.ReserveWrite(StrictUtf8.GetByteCount(text), span);
             byte[] bytes = StrictUtf8.GetBytes(text);
+            if (SafeExecutionPolicy.Linux is { } project)
+            {
+                project.Write(path, bytes);
+                return null;
+            }
             string destinationPath = Path.GetFullPath(path);
             string? directory = Path.GetDirectoryName(destinationPath);
             if (string.IsNullOrEmpty(directory))

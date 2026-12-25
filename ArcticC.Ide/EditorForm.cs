@@ -60,6 +60,7 @@ internal sealed partial class EditorForm : Form
     private readonly IdeIconButton saveButton = MakeCommandButton(IdeIcon.Save);
     private readonly IdeIconButton runButton = MakeCommandButton(IdeIcon.Run, primary: true);
     private readonly IdeIconButton runCurrentButton = MakeCommandButton(IdeIcon.RunFile);
+    private readonly IdeIconButton safeRunButton = MakeCommandButton(IdeIcon.SafeRun);
     private readonly IdeIconButton stopButton = MakeCommandButton(IdeIcon.Stop);
     private readonly IdeIconButton browserPreviewButton = MakeCommandButton(IdeIcon.Browser);
     private readonly IdeIconButton projectSearchButton = MakeCommandButton(IdeIcon.Search);
@@ -188,10 +189,12 @@ internal sealed partial class EditorForm : Form
         AddToolbarButton(toolbar, runButton, "Zaženi program", "Zaženi program (F5)", () => _ = RunWorkspaceAsync());
         AddToolbarButton(toolbar, runCurrentButton, "Zaženi trenutno datoteko", "Zaženi trenutno datoteko (Ctrl+Alt+F5)",
             () => _ = RunCurrentDocumentAsync());
+        AddToolbarButton(toolbar, safeRunButton, "Varni zagon", "Varni zagon datoteke brez pisanja in omrežja (Ctrl+Shift+F5)",
+            () => _ = RunCurrentDocumentAsync(safe: true));
         AddToolbarButton(toolbar, stopButton, "Ustavi program", "Ustavi program (Shift+F5)", StopProgram);
         AddToolbarButton(toolbar, browserPreviewButton, "Predogled v brskalniku", "Odpri lokalni predogled v brskalniku (Ctrl+F5)",
             () => _ = RunWorkspaceAsync(browserPreview: true));
-        AddToolbarButton(toolbar, debugButton, "Razhrošči program", "Razhrošči samostojni .exe (F6)", StartOrResumeDebug);
+        AddToolbarButton(toolbar, debugButton, "Razhrošči program", "Razhrošči izvorno kodo (F6)", StartOrResumeDebug);
         AddToolbarButton(toolbar, projectSearchButton, "Iskanje po projektu", "Poišči besedilo po projektu (Ctrl+Shift+F)", ShowProjectSearch);
         AddToolbarButton(toolbar, definitionButton, "Pojdi na definicijo", "Pojdi na definicijo ali dogodek (F12)", () => _ = NavigateToDefinitionAsync());
         AddToolbarButton(toolbar, problemsButton, "Težave", "Pokaži seznam težav (Ctrl+Shift+M)", ShowProblemsPane);
@@ -235,6 +238,8 @@ internal sealed partial class EditorForm : Form
                 SaveAllDocuments, "Ctrl+Shift+S", !IsDocumentLocked),
             new("Zmogljivost", "Pokaži trajanje, CPU in izmerjeni pomnilnik", IdeIcon.Memory,
                 () => activityTabs.SelectedTab = performancePage),
+            new("Razhrošči z GDB", "Prevedi program z GCC in odpri sejo GDB", IdeIcon.Debug,
+                StartGdbDebug, "Ctrl+F6", CanStartProgram && !workspaceIsFreestanding && CanRunProject),
         };
         if (!bootImageInspectorButton.Visible)
             commands.Add(new(BootImageInspectorName, BootImageInspectorHint, IdeIcon.Search, ShowBootImageInspector, Enabled: !IsDocumentLocked));
@@ -503,6 +508,9 @@ internal sealed partial class EditorForm : Form
             case Keys.Control | Keys.Alt | Keys.F5:
                 _ = RunCurrentDocumentAsync();
                 return true;
+            case Keys.Control | Keys.Shift | Keys.F5:
+                _ = RunCurrentDocumentAsync(safe: true);
+                return true;
             case Keys.Shift | Keys.F5:
                 StopProgram();
                 return true;
@@ -528,7 +536,7 @@ internal sealed partial class EditorForm : Form
         outputTimer.Start();
         if (session is null)
         {
-            status.Text = "Izvajanje …";
+            status.Text = run.IsRestricted ? "Varni zagon · samo branje · brez omrežja …" : "Izvajanje …";
             consoleInput.Focus();
         }
 
@@ -672,6 +680,7 @@ internal sealed partial class EditorForm : Form
         runButton.Enabled = CanStartProgram && CanRunProject;
         SetCommandVisible(runCurrentButton, workspaceProjectRoot is not null);
         runCurrentButton.Enabled = CanStartProgram && CanRunCurrentDocument;
+        safeRunButton.Enabled = CanStartProgram && CanRunCurrentDocument;
         UpdateBrowserPreviewControl();
         stopButton.Enabled = activeCancellation is { IsCancellationRequested: false }
             || nativeDebugCancellation is { IsCancellationRequested: false }
@@ -679,7 +688,8 @@ internal sealed partial class EditorForm : Form
             || pixelPreviewCancellation is { IsCancellationRequested: false }
             || appPackageCancellation is { IsCancellationRequested: false }
             || testCancellation is { IsCancellationRequested: false };
-        consoleInput.Enabled = activeRun is { IsVisualPreview: false } || debugInferiorRunning && nativeSession?.HasLocalTerminal == true;
+        consoleInput.Enabled = activeRun is { IsVisualPreview: false } ||
+            debugInferiorRunning && (nativeSession?.HasLocalTerminal == true || sourceDebugInput is not null);
         UpdateDebugControls();
         UpdateBuildControls();
         UpdateActivityControls();

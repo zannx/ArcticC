@@ -70,8 +70,14 @@ internal sealed class ProjectWorkspace
 
     internal static string? FindSourcePath(string root) => FindProjectFile(root, SourceDirectoryName, MainFileName);
 
-    internal static string ResolveEntry(string path) => !Directory.Exists(path) ? path :
-        FindSourcePath(path) ?? throw new FileNotFoundException($"Expected main.arcticc or src/main.arcticc in '{path}'.");
+    internal static string ResolveEntry(string path)
+    {
+        string entry = !Directory.Exists(path) ? path :
+            FindSourcePath(path) ?? throw new FileNotFoundException($"Expected main.arcticc or src/main.arcticc in '{path}'.");
+        // Windows TEMP may contain an 8.3 alias. Match the native compiler's
+        // absolute source name while preserving relative CLI diagnostics.
+        return OperatingSystem.IsWindows() && Path.IsPathFullyQualified(entry) ? Path.GetFullPath(entry) : entry;
+    }
 
     internal static string SourceFilePath(string root) => FindSourcePath(root) ??
         (Directory.Exists(Path.Combine(root, SourceDirectoryName)) || Directory.Exists(Path.Combine(root, VisualDirectoryName))

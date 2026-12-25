@@ -1,0 +1,85 @@
+° Text form of the same stack IR that the native backend consumes. °
+func irName(k: number): string {
+    if (k == 80) { return "string.concat"; }
+    if (k == 81) { return "string.eq"; }
+    if (k == 82) { return "string.ne"; }
+    if (k == 83) { return "assert"; }
+    if (k == 84) { return "string.bytes"; }
+    if (k == 85) { return "string.build"; }
+    if (k == 86) { return "string.byte"; }
+    if (k == 0) { return "nop"; }
+    if (k == 1) { return "const"; }
+    if (k == 2) { return "literal"; }
+    if (k == 3) { return "global.load"; }
+    if (k == 4) { return "global.store"; }
+    if (k == 5) { return "local.load"; }
+    if (k == 6) { return "local.store"; }
+    if (k == 7) { return "index.load"; }
+    if (k == 8) { return "index.store"; }
+    if (k == 9) { return "drop"; }
+    if (k == 10) { return "add"; }
+    if (k == 11) { return "sub"; }
+    if (k == 12) { return "mul"; }
+    if (k == 13) { return "div"; }
+    if (k == 14) { return "rem"; }
+    if (k == 15) { return "eq"; }
+    if (k == 16) { return "ne"; }
+    if (k == 17) { return "lt"; }
+    if (k == 18) { return "le"; }
+    if (k == 19) { return "gt"; }
+    if (k == 20) { return "ge"; }
+    if (k == 21) { return "and"; }
+    if (k == 22) { return "or"; }
+    if (k == 23) { return "neg"; }
+    if (k == 24) { return "not"; }
+    if (k == 25) { return "jump"; }
+    if (k == 26) { return "jump.false"; }
+    if (k == 27) { return "label"; }
+    if (k == 28) { return "func"; }
+    if (k == 29) { return "frame"; }
+    if (k == 30) { return "call"; }
+    if (k == 31) { return "return"; }
+    if (k == 32) { return "list"; }
+    if (k == 33) { return "len"; }
+    if (k == 34) { return "push"; }
+    if (k == 35) { return "print.number"; }
+    if (k == 36) { return "print.string"; }
+    if (k == 37) { return "print.bool"; }
+    if (k == 38) { return "panic"; }
+    if (k == 39) { return "textBytes"; }
+    if (k == 40) { return "readSource"; }
+    if (k == 41) { return "writeImage"; }
+    if (k == 42) { return "floor"; }
+    if (k == 43) { return "argsUnits"; }
+    if (k == 44) { return "openInput"; }
+    if (k == 45) { return "createOutput"; }
+    if (k == 46) { return "decimal"; }
+    if (k == 47) { return "dup"; }
+    return "unknown";
+}
+
+func dumpIR(peak: number): number {
+    print("line  op  a  b\n");
+    local i = 0;
+    while (i < len(irOp)) {
+        if (irOp[i] != 0) {
+            print(irLine[i]);
+            print("  ");
+            print(irName(irOp[i]));
+            print("  ");
+            print(irA[i]);
+            print("  ");
+            print(irB[i]);
+            print("\n");
+        }
+        i = i + 1;
+    }
+    print("folded ");
+    print(opFolded);
+    print("  removed ");
+    print(opRemoved);
+    print("  peak ");
+    print(peak);
+    print("\n");
+    return 0;
+}

@@ -1,0 +1,85 @@
+° Rewrite interpolated expressions before module name resolution. The
+  surrounding parentheses preserve precedence and left-to-right evaluation.
+  Copy ordinary literals, escapes and degree comments verbatim. °
+func templateEnd(source: list, start: number, dest: list, row: number, depth: number): number {
+    if (depth > 24) { return panic("interpolation nesting limit", row); }
+    local i = start;
+    local expression = false;
+    push(dest, 40);
+    push(dest, 34);
+    while (i < len(source)) {
+        local b = source[i];
+        i = i + 1;
+        if (b == 10 or b == 13) { return panic("unterminated interpolation", row); }
+        if (expression) {
+            if (b == 125) {
+                push(dest, 41);
+                push(dest, 43);
+                push(dest, 34);
+                expression = false;
+            } else if (b == 36 and i < len(source) and source[i] == 34) {
+                i = templateEnd(source, i + 1, dest, row, depth + 1);
+            } else if (b == 34 or (b == 194 and i < len(source) and source[i] == 176)) {
+                local end = mdSkip(source, i - 1, b == 34, row);
+                local position = i;
+                while (position < end) {
+                    if (source[position] == 10 or source[position] == 13) {
+                        return panic("unterminated interpolation", row);
+                    }
+                    position = position + 1;
+                }
+                mdCopy(dest, source, i - 1, end - i + 1);
+                i = end;
+            } else { push(dest, b); }
+        } else if (b == 34) {
+            push(dest, 34);
+            push(dest, 41);
+            return i;
+        } else if ((b == 123 or b == 125) and i < len(source) and source[i] == b) {
+            push(dest, b);
+            i = i + 1;
+        } else if (b == 125) {
+            return panic("escape a literal closing brace as }}", row);
+        } else if (b == 123) {
+            push(dest, 34);
+            push(dest, 43);
+            push(dest, 40);
+            expression = true;
+        } else {
+            push(dest, b);
+            if (b == 92 and i < len(source)) { push(dest, source[i]); i = i + 1; }
+        }
+    }
+    return panic("unterminated interpolation", row);
+}
+
+func expandTemplates(source: list): list {
+    local i = 0;
+    while (i < len(source) and source[i] != 36) { i = i + 1; }
+    if (i == len(source)) { return source; }
+    local dest = list();
+    local row = 1;
+    local part = 0;
+    i = 0;
+    while (i < len(source)) {
+        local b = source[i];
+        if (b == 36 and i + 1 < len(source) and source[i + 1] == 34) {
+            mdCopy(dest, source, part, i - part);
+            i = templateEnd(source, i + 2, dest, row, 1);
+            part = i;
+        } else {
+            local end = i + 1;
+            if (b == 34 or (b == 194 and i + 1 < len(source) and source[i + 1] == 176)) {
+                end = mdSkip(source, i, b == 34, row);
+            }
+            while (i < end) {
+                if (source[i] == 10 or (source[i] == 13 and (i + 1 == len(source) or source[i + 1] != 10))) {
+                    row = row + 1;
+                }
+                i = i + 1;
+            }
+        }
+    }
+    mdCopy(dest, source, part, len(source) - part);
+    return dest;
+}

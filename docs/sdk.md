@@ -5,7 +5,7 @@ simulate a push button. Each example uses a reusable ArcticC module and runs on 
 [Play Frost Relay in your browser](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html) without installing the SDK.
 The CLI examples with a web interface listen on the local machine.
 
-In the 1.6 source tree, Frost Relay uses `Examples/sdk/orbit/assets.arcticc`
+In this source tree, Frost Relay uses `Examples/sdk/orbit/assets.arcticc`
 to load game resources and `simulation.arcticc` for gameplay. The weather
 API keeps station readings and conversions in `Examples/sdk/api/stations.arcticc`.
 Run `arcticc graph Examples/sdk/orbit` or `arcticc graph Examples/sdk/api`
@@ -13,6 +13,9 @@ to see which modules each entry point uses.
 
 ## Choose a CLI
 
+- **With ArcticC 2.1** use the full Windows or Linux x64 package to compile
+  the [weather API](#routed-applications-and-json-apis) or the
+  [SQLite example](sqlite.md). You can also run the source with `arcticc run`.
 - **With ArcticC 1.5.0** run the examples directly from the root of the
   extracted SDK, Windows or source archive. The CLI includes all six modules.
 - **From this checkout** build with `dotnet build ArcticC/ArcticC.csproj -c Release`.
@@ -210,12 +213,26 @@ must be 1–60,000 ms. Timing out raises an error. For offline rendering,
 
 ## Routed applications and JSON APIs
 
-Start the [weather API](../Examples/sdk/api/main.arcticc) with the interpreter.
-In another terminal, write a station reading and fetch it in Fahrenheit.
+With the ArcticC 2.1 CLI on Windows or Linux x64, compile the
+[weather API](../Examples/sdk/api/main.arcticc) into a local server.
+The bundled compiler includes the routes and handlers in the executable.
+
+~~~sh
+arcticc compile Examples/sdk/api/main.arcticc -o weather-api
+./weather-api 8082
+~~~
+
+On Windows, use `-o weather-api.exe` and start it with `.\weather-api.exe 8082`.
+Routed servers need the bundled hosted compiler (`--backend self`). The
+explicit `--backend gcc` option does not support them. You can also run the
+same source directly, including with a CLI built without the hosted compiler.
 
 ~~~sh
 arcticc run Examples/sdk/api/main.arcticc -- 8082
 ~~~
+
+With one server running, write a station reading and fetch it in Fahrenheit
+from another terminal.
 
 ~~~sh
 curl -H 'Content-Type: application/json' -d '{"temperatureC":20}' http://127.0.0.1:8082/stations/Bled
@@ -260,12 +277,12 @@ They cannot launch another persistent host or spawn, inspect or join
 This local development host has no authentication or TLS. It checks the Host
 header and rejects mismatched browser origins. Local programs can still call
 your handlers. Avoid sensitive data, long computations and untrusted code.
-The host limits requests to 16 KiB of headers and 16 KiB of body. Each
-connection has a 15-second cooperative deadline, including queue time.
-Interpreter loops, sleep and standard network calls observe cancellation.
-Blocking operations without cancellation support can delay other requests
-and server shutdown. Responses are limited to 4 MiB. The persistent server
-requires `arcticc run` on a computer. The scene math also works in the Playground.
+The host accepts up to eight connections at once. Each request can have
+16 KiB of headers, a 2,048-byte target (path and query) and a 16 KiB body.
+Responses are limited to 4 MiB. Each accepted connection has a 15-second
+cooperative deadline, including time waiting for a handler. Loops, sleep
+and standard network timeouts observe this deadline. Blocking operations
+without cancellation support can delay other requests and server shutdown.
 
 ## Arduino Uno
 

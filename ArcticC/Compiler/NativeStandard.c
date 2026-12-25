@@ -378,6 +378,10 @@ static AcValue ac_std_filesystem(const char *operation, AcArray *args, AcSpan sp
     ac_fail(span, "Unknown standard library operation '%s'.", operation);
 }
 
+#ifdef ARCTICC_HOSTED
+static AcValue ac_standard_sqlite(const char *operation, AcArray *args, AcSpan span);
+#endif
+
 static AcValue ac_stdlib(AcValue operation, AcValue arguments, AcSpan span)
 {
     AcText text = ac_require_string(operation, "__stdlib", 1, span);
@@ -390,6 +394,10 @@ static AcValue ac_stdlib(AcValue operation, AcValue arguments, AcSpan span)
     name[text.length] = '\0';
     AcArray *args = arguments.as.array;
 
+#ifdef ARCTICC_HOSTED
+    if (strncmp(name, "sqlite.", 7) == 0)
+        return ac_standard_sqlite(name, args, span);
+#endif
 #ifdef ARCTICC_ENABLE_WORKERS
     if (strcmp(name, "async.spawn") == 0 || strcmp(name, "async.isDone") == 0 || strcmp(name, "async.join") == 0)
         return ac_worker_operation(name, args, span);

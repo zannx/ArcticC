@@ -1,0 +1,360 @@
+° Source and token tables. Offsets and lengths refer to bytes. A zero
+  token ends the stream. Operators use the same numbers as the AST.
+  Single punctuation characters keep their ASCII codes. °
+lxSource = list();
+lxPos = 0;
+lxRow = 1;
+lxSlovenian = false;
+lxPrintAlias = 0;
+lxKind = list();
+lxValue = list();
+lxLine = list();
+lxDecimals = list();
+
+° An identifier is a slice of the source. Literal slices refer to a
+  separate pool after escape decoding. IDs start at one in each table. °
+lxNameHead = list();
+lxNameStart = list();
+lxNameLen = list();
+lxNameNext = list();
+lxWord = list();
+lxLitHead = list();
+lxLiterals = list();
+lxSizes = list();
+lxLitNext = list();
+lxBytes = list();
+
+func literalStart(id: number): number {
+    return lxLiterals[id];
+}
+func literalLen(id: number): number {
+    return lxSizes[id];
+}
+
+func lxSame(a: list, ai: number, b: list, bi: number, count: number): bool {
+    local j = 0;
+    while (j < count) {
+        if (a[ai + j] != b[bi + j]) { return false; }
+        j = j + 1;
+    }
+    return true;
+}
+
+func nameIs(id: number, s: string): bool {
+    local bytes = textBytes(s);
+    return lxNameLen[id] == len(bytes) and lxSame(lxSource, lxNameStart[id], bytes, 0, len(bytes));
+}
+
+° Sharing this interner gives names and strings the same deterministic,
+  collision-safe lookup. Equal literals get the same ID even when spelled
+  with different escapes. °
+func lxIntern(start: number, count: number, quoted: bool): number {
+    local pool = lxSource;
+    local heads = lxNameHead;
+    local starts = lxNameStart;
+    local sizes = lxNameLen;
+    local links = lxNameNext;
+    if (quoted) {
+        pool = lxBytes;
+        heads = lxLitHead;
+        starts = lxLiterals;
+        sizes = lxSizes;
+        links = lxLitNext;
+    }
+    local h = 0;
+    local j = 0;
+    while (j < count) {
+        h = (h * 131 + pool[start + j]) % len(heads);
+        j = j + 1;
+    }
+    local id = heads[h];
+    while (id != 0) {
+        if (sizes[id] == count and lxSame(pool, starts[id], pool, start, count)) {
+            return id;
+        }
+        id = links[id];
+    }
+    local fresh = len(starts);
+    push(starts, start);
+    push(sizes, count);
+    push(links, heads[h]);
+    heads[h] = fresh;
+    return fresh;
+}
+
+func lxEmit(kind: number, value: number): number {
+    push(lxKind, kind);
+    push(lxValue, value);
+    push(lxLine, lxRow);
+    return 0;
+}
+
+func lxDigit(b: number): bool {
+    return b >= 48 and b <= 57;
+}
+func lxLetter(b: number): bool {
+    return b == 95 or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 196 or b == 197;
+}
+
+° Check a spelling with one two-byte UTF-8 letter without making the
+  host compiler's console encoding part of the bootstrap contract. °
+func lxAccent(id: number, before: string, lead: number, trail: number, after: string): bool {
+    local left = textBytes(before);
+    local right = textBytes(after);
+    if (lxNameLen[id] != len(left) + 2 + len(right)) { return false; }
+    local middle = lxNameStart[id] + len(left);
+    return lxSource[middle] == lead and lxSource[middle + 1] == trail
+        and lxSame(lxSource, lxNameStart[id], left, 0, len(left))
+        and lxSame(lxSource, middle + 2, right, 0, len(right));
+}
+
+func lxAlias(id: number): number {
+    if (nameIs(id, "tip")) { return 32; }
+    if (nameIs(id, "lokalno")) { return 6; }
+    if (lxAccent(id, "na", 197, 161, "tevanje")) { return 38; }
+    if (lxAccent(id, "", 196, 141, "e")) { return 7; }
+    if (nameIs(id, "sicer")) { return 8; }
+    if (nameIs(id, "dokler")) { return 9; }
+    if (nameIs(id, "vrni")) { return 25; }
+    if (nameIs(id, "in")) { return 21; }
+    if (nameIs(id, "ali")) { return 22; }
+    if (nameIs(id, "ne")) { return 24; }
+    if (nameIs(id, "res")) { return 26; }
+    if (nameIs(id, "neres")) { return 27; }
+    if (nameIs(id, "za")) { return 29; }
+    if (nameIs(id, "prekini")) { return 30; }
+    if (nameIs(id, "nadaljuj")) { return 31; }
+    if (nameIs(id, "izberi")) { return 34; }
+    if (nameIs(id, "primer")) { return 35; }
+    if (nameIs(id, "privzeto")) { return 36; }
+    if (nameIs(id, "preidi")) { return 37; }
+    if (nameIs(id, "uvozi") or nameIs(id, "kot") or lxAccent(id, "ni", 196, 141, "")) {
+        return panic("unsupported keyword", lxRow);
+    }
+    return 4;
+}
+
+func lxKeyword(id: number): number {
+    if (nameIs(id, "type")) { return 32; }
+    if (lxNameLen[id] > 11) { return 4; }
+    if (nameIs(id, "func")) { return 5; }
+    if (nameIs(id, "local")) { return 6; }
+    if (nameIs(id, "enum")) { return 38; }
+    if (nameIs(id, "if")) { return 7; }
+    if (nameIs(id, "else")) { return 8; }
+    if (nameIs(id, "while")) { return 9; }
+    if (nameIs(id, "return")) { return 25; }
+    if (nameIs(id, "and")) { return 21; }
+    if (nameIs(id, "or")) { return 22; }
+    if (nameIs(id, "xor")) { return 28; }
+    if (nameIs(id, "not")) { return 24; }
+    if (nameIs(id, "true")) { return 26; }
+    if (nameIs(id, "false")) { return 27; }
+    if (nameIs(id, "for")) { return 29; }
+    if (nameIs(id, "break")) { return 30; }
+    if (nameIs(id, "continue")) { return 31; }
+    if (nameIs(id, "switch")) { return 34; }
+    if (nameIs(id, "case")) { return 35; }
+    if (nameIs(id, "default")) { return 36; }
+    if (nameIs(id, "fallthrough")) { return 37; }
+    if (nameIs(id, "import") or nameIs(id, "as") or nameIs(id, "null")) {
+        return panic("unsupported keyword", lxRow);
+    }
+    if (lxNameLen[id] == 7 and lxAccent(id, "izpi", 197, 161, "i")) { lxPrintAlias = id; }
+    if (lxSlovenian) { return lxAlias(id); }
+    return 4;
+}
+
+func lxIdentifier(): number {
+    local start = lxPos;
+    while (lxPos < len(lxSource) and (lxLetter(lxSource[lxPos]) or lxDigit(lxSource[lxPos]))) {
+        local b = lxSource[lxPos];
+        lxPos = lxPos + 1;
+        ° Upper and lower case C, S and Z with caron. °
+        if ((b == 196 and not (lxTake(140) or lxTake(141)))
+            or (b == 197 and not (lxTake(160) or lxTake(161) or lxTake(189) or lxTake(190)))) {
+            return panic("unsupported identifier character", lxRow);
+        }
+    }
+    local id = lxIntern(start, lxPos - start, false);
+    if (id == len(lxWord)) { push(lxWord, lxKeyword(id)); }
+    local kind = lxWord[id];
+    if (kind == 6 or kind == 38) { return lxEmit(4, id); }
+    if (kind == 26) { return lxEmit(2, 1); }
+    if (kind == 27) { return lxEmit(2, 0); }
+    return lxEmit(kind, id);
+}
+
+func lxNumber(): number {
+    local n = 0;
+    while (lxPos < len(lxSource) and lxDigit(lxSource[lxPos])) {
+        local digit = lxSource[lxPos] - 48;
+        if (n > 214748364 or (n == 214748364 and digit > 7)) {
+            ° Keep the one extra magnitude for a signed enum initializer
+              as a token, without overflowing the 32-bit guest. °
+            if (n == 214748364 and digit == 8 and len(lxKind) > 0 and lxKind[len(lxKind) - 1] == 11
+                and (lxPos + 1 == len(lxSource) or (not lxDigit(lxSource[lxPos + 1]) and lxSource[lxPos + 1] != 46))) {
+                lxPos = lxPos + 1;
+                return lxEmit(39, 0);
+            }
+            return panic("integer literal out of range", lxRow);
+        }
+        n = n * 10 + digit;
+        lxPos = lxPos + 1;
+    }
+    if (lxTake(46)) {
+        ° Keep the two pieces separate. Even the 32-bit bootstrap guest
+          can represent a whole part and nine decimal digits exactly. °
+        local fraction = 0;
+        local places = 0;
+        while (lxPos < len(lxSource) and lxDigit(lxSource[lxPos])) {
+            if (places == 9) { return panic("too many decimal places", lxRow); }
+            fraction = fraction * 10 + lxSource[lxPos] - 48;
+            places = places + 1;
+            lxPos = lxPos + 1;
+        }
+        if (places == 0) { return panic("expected digit after decimal point", lxRow); }
+        while (places < 9) {
+            fraction = fraction * 10;
+            places = places + 1;
+        }
+        local start = len(lxDecimals);
+        push(lxDecimals, n);
+        push(lxDecimals, fraction);
+        return lxEmit(33, start);
+    }
+    return lxEmit(1, n);
+}
+
+func lxEscape(b: number): number {
+    if (b == 92 or b == 34 or b == 39) { return b; }
+    if (b == 110) { return 10; }
+    if (b == 114) { return 13; }
+    if (b == 116) { return 9; }
+    if (b == 48) { return 0; }
+    if (b == 101) { return 27; }
+    return panic("invalid string escape", lxRow);
+}
+
+func lxString(): number {
+    local start = len(lxBytes);
+    lxPos = lxPos + 1;
+    while (lxPos < len(lxSource)) {
+        local b = lxSource[lxPos];
+        lxPos = lxPos + 1;
+        if (b == 34) { return lxEmit(3, lxIntern(start, len(lxBytes) - start, true)); }
+        if (b == 10 or b == 13) { return panic("unterminated string", lxRow); }
+        if (b == 92) {
+            if (lxPos == len(lxSource)) { return panic("unterminated string escape", lxRow); }
+            b = lxEscape(lxSource[lxPos]);
+            lxPos = lxPos + 1;
+        }
+        push(lxBytes, b);
+    }
+    return panic("unterminated string", lxRow);
+}
+
+func lxTake(b: number): bool {
+    if (lxPos == len(lxSource) or lxSource[lxPos] != b) { return false; }
+    lxPos = lxPos + 1;
+    return true;
+}
+
+func lxNewline(b: number): number {
+    if (b == 13) { lxTake(10); }
+    lxRow = lxRow + 1;
+    return 0;
+}
+
+func lxDirective(): number {
+    local target = textBytes("jezik sl");
+    if (lxSlovenian or len(lxKind) != 0 or lxPos + len(target) > len(lxSource)
+        or not lxSame(lxSource, lxPos, target, 0, len(target))) {
+        return panic("expected '#jezik sl' before code", lxRow);
+    }
+    lxPos = lxPos + len(target);
+    while (lxTake(32) or lxTake(9)) { }
+    if (lxPos < len(lxSource) and lxSource[lxPos] != 10 and lxSource[lxPos] != 13) {
+        return panic("expected '#jezik sl' on its own line", lxRow);
+    }
+    lxSlovenian = true;
+    return 0;
+}
+
+func lxComment(): number {
+    local start = lxRow;
+    while (lxPos < len(lxSource)) {
+        local b = lxSource[lxPos];
+        lxPos = lxPos + 1;
+        if (b == 194 and lxTake(176)) { return 0; }
+        if (b == 10 or b == 13) { lxNewline(b); }
+    }
+    return panic("unterminated comment", start);
+}
+
+func lxSymbol(b: number): number {
+    if (b == 46) { return lxEmit(b, 0); }
+    if (b == 43) { return lxEmit(10, 0); }
+    if (b == 45) { return lxEmit(11, 0); }
+    if (b == 42) { return lxEmit(12, 0); }
+    if (b == 47) { return lxEmit(13, 0); }
+    if (b == 37) { return lxEmit(14, 0); }
+    if (b == 61 and lxTake(61)) { return lxEmit(15, 0); }
+    if (b == 33) {
+        if (lxTake(61)) { return lxEmit(16, 0); }
+        return lxEmit(24, 0);
+    }
+    if (b == 60) {
+        if (lxTake(61)) { return lxEmit(18, 0); }
+        return lxEmit(17, 0);
+    }
+    if (b == 62) {
+        if (lxTake(61)) { return lxEmit(20, 0); }
+        return lxEmit(19, 0);
+    }
+    if (b == 38 and lxTake(38)) { return lxEmit(21, 0); }
+    if (b == 124 and lxTake(124)) { return lxEmit(22, 0); }
+    if (b == 40 or b == 41 or b == 44 or b == 58 or b == 59 or b == 61
+        or b == 91 or b == 93 or b == 123 or b == 125) {
+        return lxEmit(b, 0);
+    }
+    return panic("unexpected character", lxRow);
+}
+
+func lex(src: list): number {
+    lxSource = src;
+    while (len(lxNameHead) < 1021) {
+        push(lxNameHead, 0);
+        push(lxLitHead, 0);
+    }
+    push(lxNameStart, 0);
+    push(lxNameLen, 0);
+    push(lxNameNext, 0);
+    push(lxWord, 0);
+    push(lxLiterals, 0);
+    push(lxSizes, 0);
+    push(lxLitNext, 0);
+    if (len(src) >= 3 and src[0] == 239 and src[1] == 187 and src[2] == 191) { lxPos = 3; }
+    while (lxPos < len(src)) {
+        local b = src[lxPos];
+        if (lxLetter(b)) {
+            lxIdentifier();
+        } else if (lxDigit(b)) {
+            lxNumber();
+        } else if (b == 34) {
+            lxString();
+        } else {
+            lxPos = lxPos + 1;
+            if (b == 10 or b == 13) {
+                lxNewline(b);
+            } else if (b == 35) {
+                lxDirective();
+            } else if (b == 194 and lxTake(176)) {
+                lxComment();
+            } else if (b != 32 and b != 9 and b != 11 and b != 12) {
+                lxSymbol(b);
+            }
+        }
+    }
+    return lxEmit(0, 0);
+}

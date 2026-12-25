@@ -103,7 +103,7 @@ internal static partial class NativeCompiler
     private static readonly TimeSpan CompilerTimeout = TimeSpan.FromSeconds(60);
 
     [Flags]
-    private enum StandardFeatures { None = 0, Data = 1, Network = 2, Http = 4, Time = 8, Crypto = 16, Workers = 32 }
+    private enum StandardFeatures { None = 0, Data = 1, Network = 2, Http = 4, Time = 8, Crypto = 16, Workers = 32, Sqlite = 64 }
 
     internal static string Compile(
         string sourcePath,
@@ -125,7 +125,9 @@ internal static partial class NativeCompiler
         bool hardwarePreview = false,
         FreestandingDebugBuild? debugBuild = null,
         bool incremental = false,
-        Action<string>? reportBuild = null)
+        Action<string>? reportBuild = null,
+        CompilerBackend backend = CompilerBackend.Auto,
+        Action<string>? reportBackend = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
@@ -163,7 +165,10 @@ internal static partial class NativeCompiler
 
         bool windowsTarget = OperatingSystem.IsWindows() && !IsLinuxTarget(architecture);
         string? extension = freestanding ? (elfBootImage ? ".elf" : ".bin") : (windowsTarget ? ".exe" : null);
-        string output = ResolveOutput(source, outputPath, extension);
+        // The direct self compiler historically accepts any explicit output
+        // filename, including extensionless images built for another host.
+        string output = ResolveOutput(source, outputPath,
+            backend == CompilerBackend.Self && outputPath != null ? null : extension);
         if (OutputBlocksPublication(output, overwriteExistingFile))
             throw ExistingOutput(output);
         if (debugBuild is not null && OutputBlocksPublication(debugBuild.SymbolPath, overwriteExistingFile: false))
@@ -176,6 +181,15 @@ internal static partial class NativeCompiler
         if (!Directory.Exists(outputDirectory))
             throw new NativeCompilationException($"The output directory does not exist: '{outputDirectory}'.");
 
+        bool requireBundled = backend is CompilerBackend.Self or CompilerBackend.Aot or CompilerBackend.Bytecode;
+        string? gccReason = backend == CompilerBackend.Gcc ? "explicit selection"
+            : gccPath is not null ? "explicit GCC executable"
+            : freestanding ? "freestanding target"
+            : architecture is not (NativeArchitecture.AnyCpu or NativeArchitecture.X64) ? "requested architecture"
+            : SelfHostCommand.UnavailableReason();
+        if (requireBundled && gccReason is not null)
+            throw new NativeCompilationException($"Cannot use --backend {backend.ToString().ToLowerInvariant()}: {gccReason}.");
+
         IReadOnlyList<Statement> program = debugBuild?.ReadSource(source) ??
             Parser.Parse(Lexer.Tokenize(File.ReadAllText(source), source));
         program = freestanding
@@ -184,7 +198,48 @@ internal static partial class NativeCompiler
             : ModuleLoader.Expand(program, source, cancellationToken: cancellationToken);
         if (!freestanding)
             SemanticCheck.ValidateTypes(program, freestanding: false, cancellationToken);
+        if (requireBundled)
+            SemanticCheck.CheckLiteralOperators(program, cancellationToken);
         StandardFeatures features = freestanding ? StandardFeatures.None : GetStandardFeatures(program);
+        if (gccReason is null)
+        {
+            string? reason = backend is CompilerBackend.Aot or CompilerBackend.Bytecode ? "requested runtime"
+                : debug ? "source debugger" : incremental ? "incremental build"
+                : CompatibilityReason(program, cancellationToken);
+            if (reason is null)
+            {
+                reason = CompileSelfHosted(source, output, outputDirectory, overwriteExistingFile, cancellationToken);
+                if (reason is null)
+                {
+                    reportBackend?.Invoke("Backend: self");
+                    return output;
+                }
+            }
+
+            // The compact compiler rejects many valid dynamic programs. Keep
+            // the full numeric model and libraries even under --backend self.
+            if (SelfHostCommand.HasHostedCompiler)
+            {
+                bool native = CompileHosted(program, source, output, outputDirectory, overwriteExistingFile, features, cancellationToken,
+                    incremental, debug, reportBuild, backend);
+                reportBackend?.Invoke(debug ? "Backend: self (hosted debug)" : "Backend: self (hosted)");
+                reportBackend?.Invoke(native ? "Code: x64 AOT" : backend == CompilerBackend.Bytecode
+                    ? "Code: bytecode (requested)" : "Code: bytecode (AOT section unavailable or too small)");
+                return output;
+            }
+            if (requireBundled)
+            {
+                int separator = reason.IndexOf(" - ", StringComparison.Ordinal);
+                if (separator > 5 && int.TryParse(reason.AsSpan(5, separator - 5), out int line) && line > 0)
+                    throw new LanguageException(new SourceSpan(line, 1), reason[(separator + 3)..]);
+                throw new NativeCompilationException($"Missing hosted compiler for {reason}. Install the full ArcticC package.");
+            }
+            gccReason = reason;
+        }
+        if (features.HasFlag(StandardFeatures.Sqlite))
+            throw new NativeCompilationException("std:sqlite requires the bundled hosted compiler or 'arcticc run'.");
+        if (!freestanding)
+            reportBackend?.Invoke($"Backend: gcc ({gccReason})");
         FreestandingVisualLayout? layout = layoutPath is null ? null : FreestandingVisualLayout.Load(Path.GetFullPath(layoutPath));
         FreestandingVisualLayout? bootLayout = bootLayoutPath is null ? null : FreestandingVisualLayout.LoadBootScreen(bootLayoutPath);
         FreestandingVisualLayout? desktop = desktopLayoutPath is null ? null : FreestandingVisualLayout.LoadDesktop(desktopLayoutPath, layoutPath);
@@ -221,13 +276,15 @@ internal static partial class NativeCompiler
         var applicationIntermediates = new List<string>();
         try
         {
-            string gcc = architecture == NativeArchitecture.AnyCpu
-                ? ResolveDefaultGcc(gccPath, workspace, freestanding, cancellationToken)
-                : ResolveArchitectureGcc(gccPath, workspace, architecture, machineOption, cancellationToken);
-
-            string? objcopy = freestanding ? ResolveObjcopy(gcc, workspace, cancellationToken) : null;
+            FreestandingTools? tools = null;
+            if (freestanding)
+            {
+                tools = ResolveFreestandingTools(gccPath, workspace, cancellationToken,
+                    symbols: debugBuild is not null, forceGcc: backend == CompilerBackend.Gcc);
+                reportBackend?.Invoke(tools.UseGcc ? $"Backend: gcc ({gccReason})" : "Backend: binutils (freestanding target)");
+            }
             IReadOnlyList<(string Name, string Binary)> applications = processApplications is { Count: > 0 }
-                ? BuildProcessApplications(gcc, objcopy!, workspace, processApplications, applicationIntermediates, cancellationToken)
+                ? BuildProcessApplications(tools!, workspace, processApplications, applicationIntermediates, cancellationToken)
                 : [];
 
             WriteCompilerInput(inputPath, loweredCode, freestanding, features, layout, acknowledgePreviewInput,
@@ -243,7 +300,7 @@ internal static partial class NativeCompiler
 
             if (freestanding)
             {
-                BuildFlatImage(gcc, objcopy!, workspace, inputName, BootObject, linkedName, binaryName, 0x100000,
+                BuildFlatImage(tools!, workspace, inputName, BootObject, linkedName, binaryName, 0x100000,
                     cancellationToken, debugBuild is null ? null : symbolsName, windowsLinkedName);
                 (uint loadAddress, uint entryAddress) = VerifyBootImage(binaryPath, hardwarePreview);
                 if (elfPath is not null)
@@ -253,6 +310,9 @@ internal static partial class NativeCompiler
             }
             else
             {
+                string gcc = architecture == NativeArchitecture.AnyCpu
+                    ? ResolveDefaultGcc(gccPath, workspace, freestanding: false, cancellationToken)
+                    : ResolveArchitectureGcc(gccPath, workspace, architecture, machineOption, cancellationToken);
                 bool windows = windowsTarget;
                 bool useHttp = features.HasFlag(StandardFeatures.Http);
                 bool useCrypto = features.HasFlag(StandardFeatures.Crypto);
@@ -335,8 +395,7 @@ internal static partial class NativeCompiler
                 "library:std:json" or "library:std:csv" or "library:std:xml" or "library:std:yaml" => StandardFeatures.Data,
                 "library:std:net" => StandardFeatures.Network,
                 "library:std:http" => StandardFeatures.Network | StandardFeatures.Http,
-                "library:std:sqlite" => throw new NativeCompilationException(
-                    "std:sqlite requires the hosted interpreter. Use 'arcticc run' for this program."),
+                "library:std:sqlite" => StandardFeatures.Sqlite,
                 "library:std:time" => StandardFeatures.Time,
                 "library:std:async" => StandardFeatures.Workers,
                 "library:std:crypto" => StandardFeatures.Time | StandardFeatures.Crypto,
@@ -545,8 +604,63 @@ internal static partial class NativeCompiler
         output.WriteLine(source.ReadToEnd());
     }
 
-    private static string ResolveObjcopy(string gcc, string workspace, CancellationToken cancellationToken) =>
-        ResolveBinutil(gcc, workspace, "objcopy", cancellationToken);
+    private sealed record FreestandingTools(string Driver, string Objcopy, string? Linker, bool UseGcc);
+
+    // Both the kernel and user applications are already assembly. A matching
+    // GNU binutils installation can produce their images without a C compiler.
+    private static FreestandingTools ResolveFreestandingTools(string? gccPath, string workspace,
+        CancellationToken cancellationToken, bool symbols = false, bool forceGcc = false)
+    {
+        bool windows = OperatingSystem.IsWindows();
+        if (gccPath is null && !forceGcc)
+        {
+            string extension = windows ? ".exe" : "";
+            string name = "as" + extension;
+            var assemblers = FindAllOnPath(name);
+            if (windows)
+            {
+                string drive = Path.GetPathRoot(Environment.SystemDirectory)!;
+                string[] toolchains = ["ucrt64", "mingw64", "mingw32"];
+                assemblers = assemblers.Concat(toolchains.Select(toolchain =>
+                    Path.Combine(drive, "msys64", toolchain, "bin", name)).Where(File.Exists));
+            }
+            foreach (string assembler in assemblers.Distinct(windows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string directory = Path.GetDirectoryName(assembler)!;
+                string objcopy = Path.Combine(directory, "objcopy" + extension);
+                string linker = Path.Combine(directory, "ld" + extension);
+                if (!File.Exists(objcopy) || ((!windows || symbols) && !File.Exists(linker)))
+                    continue;
+
+                try
+                {
+                    string version = RunTool(assembler, workspace, "GNU as", cancellationToken, "--version");
+                    if (version.Contains("GNU", StringComparison.Ordinal) && IsPlatformGcc(version) &&
+                        (version.Contains("x86_64-", StringComparison.Ordinal) ||
+                         version.Contains("i386-", StringComparison.Ordinal) ||
+                         version.Contains("i486-", StringComparison.Ordinal) ||
+                         version.Contains("i586-", StringComparison.Ordinal) ||
+                         version.Contains("i686-", StringComparison.Ordinal)))
+                        return new FreestandingTools(assembler, objcopy, linker, UseGcc: false);
+                }
+                catch (Exception ex) when (ex is NativeCompilationException or Win32Exception)
+                {
+                    // This PATH entry did not identify a usable x86 assembler.
+                }
+            }
+        }
+
+        string gcc;
+        try { gcc = ResolveDefaultGcc(gccPath, workspace, freestanding: true, cancellationToken); }
+        catch (NativeCompilationException ex) when (gccPath is null && !forceGcc)
+        {
+            throw new NativeCompilationException("Install x86 GNU binutils (as, objcopy, ld) together on PATH " +
+                $"or specify a compatible GCC with --gcc. {ex.Message}");
+        }
+        return new FreestandingTools(gcc, ResolveBinutil(gcc, workspace, "objcopy", cancellationToken),
+            windows && symbols ? ResolveBinutil(gcc, workspace, "ld", cancellationToken) : null, UseGcc: true);
+    }
 
     private static string ResolveBinutil(string gcc, string workspace, string tool, CancellationToken cancellationToken)
     {
@@ -562,35 +676,41 @@ internal static partial class NativeCompiler
         return binary ?? throw new NativeCompilationException($"GNU {tool} was not found. Install the binutils that accompany the selected GCC.");
     }
 
-    private static void BuildFlatImage(string gcc, string objcopy, string workspace, string inputName, string objectName,
+    private static void BuildFlatImage(FreestandingTools tools, string workspace, string inputName, string objectName,
         string elfName, string outputName, int loadAddress, CancellationToken cancellationToken,
         string? symbolsName = null, string? windowsLinkedName = null)
     {
-        RunTool(gcc, workspace, "GCC", cancellationToken, "-m32", "-x", "assembler", "-c", inputName, "-o", objectName);
+        if (tools.UseGcc)
+            RunTool(tools.Driver, workspace, "GCC", cancellationToken, "-m32", "-x", "assembler", "-c", inputName, "-o", objectName);
+        else
+            RunTool(tools.Driver, workspace, "GNU as", cancellationToken, "--32", inputName, "-o", objectName);
         string linkedImage = objectName;
         if (OperatingSystem.IsLinux())
         {
             // ELF may leave calls to global labels as relocations, even in one assembly file.
             linkedImage = elfName;
-            RunTool(gcc, workspace, "GCC", cancellationToken, "-m32", "-nostdlib", "-no-pie",
-                FormattableString.Invariant($"-Wl,--build-id=none,-Ttext=0x{loadAddress:x},-e,entry"), objectName, "-o", linkedImage);
+            if (tools.UseGcc)
+                RunTool(tools.Driver, workspace, "GCC", cancellationToken, "-m32", "-nostdlib", "-no-pie",
+                    FormattableString.Invariant($"-Wl,--build-id=none,-Ttext=0x{loadAddress:x},-e,entry"), objectName, "-o", linkedImage);
+            else
+                RunTool(tools.Linker!, workspace, "GNU ld", cancellationToken, "-m", "elf_i386", "--build-id=none",
+                    "-Ttext", FormattableString.Invariant($"0x{loadAddress:x}"), "-e", "entry", objectName, "-o", linkedImage);
         }
         else if (symbolsName is not null)
         {
             // MinGW COFF relocations in DWARF must be resolved at the kernel's loaded address.
             linkedImage = windowsLinkedName!;
-            string linker = ResolveBinutil(gcc, workspace, "ld", cancellationToken);
-            RunTool(linker, workspace, "GNU ld", cancellationToken, "-mi386pe", "--image-base", "0", "-Ttext",
+            RunTool(tools.Linker!, workspace, "GNU ld", cancellationToken, "-mi386pe", "--image-base", "0", "-Ttext",
                 FormattableString.Invariant($"0x{loadAddress:x}"), "-e", "entry", "--disable-reloc-section", objectName, "-o", linkedImage);
         }
 
-        RunTool(objcopy, workspace, "objcopy", cancellationToken, "-j", ".text", "-O", "binary", linkedImage, outputName);
+        RunTool(tools.Objcopy, workspace, "objcopy", cancellationToken, "-j", ".text", "-O", "binary", linkedImage, outputName);
         if (symbolsName is not null)
-            RunTool(objcopy, workspace, "objcopy", cancellationToken, "-j", ".text", "-j", ".debug_*",
+            RunTool(tools.Objcopy, workspace, "objcopy", cancellationToken, "-j", ".text", "-j", ".debug_*",
                 "-O", "elf32-i386", linkedImage, symbolsName);
     }
 
-    private static IReadOnlyList<(string Name, string Binary)> BuildProcessApplications(string gcc, string objcopy,
+    private static IReadOnlyList<(string Name, string Binary)> BuildProcessApplications(FreestandingTools tools,
         string workspace, IReadOnlyDictionary<string, string> sourceFiles, List<string> intermediates,
         CancellationToken cancellationToken)
     {
@@ -601,7 +721,7 @@ internal static partial class NativeCompiler
             if (!ProjectManifest.IsProcessApplicationName(name))
                 throw new NativeCompilationException($"Invalid process application name '{name}'.");
             string stem = "user-app-" + compiled.Count.ToString(CultureInfo.InvariantCulture);
-            string binary = BuildProcessImage(gcc, objcopy, workspace, source, stem, intermediates, cancellationToken);
+            string binary = BuildProcessImage(tools, workspace, source, stem, intermediates, cancellationToken);
             compiled.Add((name, binary));
         }
         return compiled;
@@ -634,9 +754,8 @@ internal static partial class NativeCompiler
         var intermediates = new List<string> { package };
         try
         {
-            string gcc = ResolveDefaultGcc(gccPath, workspace, freestanding: true, cancellationToken);
-            string objcopy = ResolveObjcopy(gcc, workspace, cancellationToken);
-            string binary = BuildProcessImage(gcc, objcopy, workspace, source, "app", intermediates, cancellationToken);
+            FreestandingTools tools = ResolveFreestandingTools(gccPath, workspace, cancellationToken);
+            string binary = BuildProcessImage(tools, workspace, source, "app", intermediates, cancellationToken);
             string path = Path.Combine(workspace, package);
             File.WriteAllBytes(path, ProcessPackage.Create(File.ReadAllBytes(Path.Combine(workspace, binary)), metadata));
             Publish(path, output, outputDirectory, executable: false, overwriteExistingFile, cancellationToken);
@@ -651,7 +770,7 @@ internal static partial class NativeCompiler
         }
     }
 
-    private static string BuildProcessImage(string gcc, string objcopy, string workspace, string source, string stem,
+    private static string BuildProcessImage(FreestandingTools tools, string workspace, string source, string stem,
         List<string> intermediates, CancellationToken cancellationToken)
     {
         string assembly = stem + ".s";
@@ -670,7 +789,7 @@ internal static partial class NativeCompiler
             WriteBundledSource(output, FreestandingUserRuntimeResource, "freestanding application runtime");
             WriteBundledSource(output, FreestandingValuesResource, "freestanding value operations");
         }
-        BuildFlatImage(gcc, objcopy, workspace, assembly, obj, elf, binary, ProcessLoadAddress, cancellationToken);
+        BuildFlatImage(tools, workspace, assembly, obj, elf, binary, ProcessLoadAddress, cancellationToken);
         long length = new FileInfo(Path.Combine(workspace, binary)).Length;
         if (length is < 1 or > ProcessPackage.MaximumCodeBytes)
             throw new NativeCompilationException($"Application '{source}' produced {length} bytes. The process code page holds up to {ProcessPackage.MaximumCodeBytes} bytes.");
@@ -932,10 +1051,10 @@ internal static partial class NativeCompiler
         Span<byte> actual = stackalloc byte[expected.Length];
         if (file.ReadAtLeast(actual, actual.Length, throwOnEndOfStream: false) != expected.Length ||
             !actual.SequenceEqual(expected))
-            throw new NativeCompilationException("GCC did not produce the expected native executable.");
+            throw new NativeCompilationException("The compiler did not produce the expected native executable.");
 
         if (architecture != NativeArchitecture.AnyCpu && !MatchesArchitecture(file, architecture))
-            throw new NativeCompilationException($"GCC did not produce the requested {architecture.ToString().ToLowerInvariant()} executable.");
+            throw new NativeCompilationException($"The compiler did not produce the requested {architecture.ToString().ToLowerInvariant()} executable.");
     }
 
     private static bool MatchesArchitecture(Stream file, NativeArchitecture architecture)

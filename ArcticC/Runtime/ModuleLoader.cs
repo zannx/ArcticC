@@ -56,7 +56,7 @@ internal static class ModuleLoader
 
     private sealed class Expansion
     {
-        private readonly string _currentDirectory = Path.GetFullPath(Directory.GetCurrentDirectory());
+        private readonly string _currentDirectory = SafeExecutionPolicy.ProjectRoot ?? Path.GetFullPath(Directory.GetCurrentDirectory());
         private readonly string? _entryPath;
         private readonly Func<ImportStatement, bool>? _keepImport;
         private readonly Action<string>? _observeFile;
@@ -213,7 +213,7 @@ internal static class ModuleLoader
 
             try
             {
-                string fullPath = Path.GetFullPath(_entryPath, _currentDirectory);
+                string fullPath = ResolveFile(_entryPath, _currentDirectory, new SourceSpan(1, 1) { FilePath = _entryPath });
                 return CreateFileContext(fullPath);
             }
             catch (Exception exception) when (IsPathException(exception))
@@ -278,7 +278,7 @@ internal static class ModuleLoader
                         $"Local import '{requested}' must use the '.arcticc' extension.");
                 }
 
-                string fullPath = Path.GetFullPath(requested, importer.BaseDirectory);
+                string fullPath = ResolveFile(requested, importer.BaseDirectory, import.Span);
                 return CreateFileContext(fullPath);
             }
             catch (Exception exception) when (IsPathException(exception))
@@ -286,6 +286,26 @@ internal static class ModuleLoader
                 throw new LanguageException(
                     import.Span,
                     $"Invalid import path '{requested}': {exception.Message}");
+            }
+        }
+
+        private static string ResolveFile(string path, string baseDirectory, SourceSpan span) =>
+            SafeExecutionPolicy.ProjectRoot is null ? Path.GetFullPath(path, baseDirectory)
+                : SafeExecutionPolicy.ResolvePath(path, span, baseDirectory: baseDirectory);
+
+        private string? FindManifest(string directory, SourceSpan span)
+        {
+            if (SafeExecutionPolicy.ProjectRoot is not string root)
+                return ProjectManifest.FindNearest(directory, _manifestExists);
+
+            while (true)
+            {
+                string candidate = SafeExecutionPolicy.ResolvePath(Path.Combine(directory, ProjectManifest.ManifestFileName), span);
+                if (_manifestExists?.Invoke(candidate) ?? SafeExecutionPolicy.IsFile(candidate))
+                    return candidate;
+                if (directory == root)
+                    return null;
+                directory = Path.GetDirectoryName(directory)!;
             }
         }
 
@@ -307,7 +327,7 @@ internal static class ModuleLoader
                     importer.BaseDirectory,
                     out string? manifestPath))
                 {
-                    manifestPath = ProjectManifest.FindNearest(importer.BaseDirectory, _manifestExists);
+                    manifestPath = FindManifest(importer.BaseDirectory, import.Span);
                     _nearestManifests.Add(importer.BaseDirectory, manifestPath);
                 }
 
@@ -322,7 +342,9 @@ internal static class ModuleLoader
                 _observeFile?.Invoke(manifestPath);
                 if (!_manifests.TryGetValue(manifestPath, out ProjectManifest? manifest))
                 {
-                    manifest = _readManifest?.Invoke(manifestPath) ?? ProjectManifest.Load(manifestPath);
+                    manifest = _readManifest?.Invoke(manifestPath) ?? (SafeExecutionPolicy.ProjectRoot is null
+                        ? ProjectManifest.Load(manifestPath)
+                        : ProjectManifest.Parse(SafeExecutionPolicy.ReadBytes(manifestPath, import.Span, source: true), manifestPath));
                     _manifests.Add(manifestPath, manifest);
                 }
 
@@ -336,11 +358,15 @@ internal static class ModuleLoader
                         $"'{manifestPath}'.");
                 }
 
-                return CreateFileContext(dependencyPath);
+                return CreateFileContext(SafeExecutionPolicy.ResolvePath(dependencyPath, import.Span));
             }
             catch (ProjectManifestException exception)
             {
                 throw new LanguageException(import.Span, exception.Message);
+            }
+            catch (Exception exception) when (IsReadException(exception))
+            {
+                throw new LanguageException(import.Span, $"Could not resolve dependency '{dependencyName}': {exception.Message}");
             }
         }
 
@@ -371,7 +397,7 @@ internal static class ModuleLoader
             try
             {
                 if (!module.IsBundled)
-                    return File.ReadAllText(module.DisplayName);
+                    return SafeExecutionPolicy.ReadSource(module.DisplayName, import.Span);
 
                 Stream? stream = typeof(ModuleLoader).Assembly
                     .GetManifestResourceStream(StandardModules[module.DisplayName]);

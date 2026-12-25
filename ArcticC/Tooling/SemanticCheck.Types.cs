@@ -244,6 +244,23 @@ internal sealed partial class SemanticCheck
         return new(logical || binary.Operator is "<" or "<=" or ">" or ">=" ? "bool" : "number", Annotated: annotated);
     }
 
+    // Forced self builds have always diagnosed incompatible literal operands
+    // before emitting an image. Do not infer a single type for dynamic calls.
+    internal static void CheckLiteralOperators(IReadOnlyList<Statement> program, CancellationToken token)
+    {
+        foreach (Statement statement in SourceNavigation.WalkAll(program, token))
+        foreach (Expression expression in SourceNavigation.WalkExpressions(statement, token))
+        {
+            if (expression is not BinaryExpression { Left: LiteralExpression left, Right: LiteralExpression right } binary
+                || binary.Operator is "==" or "!=" or "and" or "or" or "&&" or "||"
+                || (binary.Operator == "+" && (left.Value is string || right.Value is string)))
+                continue;
+            bool logical = binary.Operator == "xor";
+            CheckOperand(binary.Operator, logical, Literal(left), statement.Span);
+            CheckOperand(binary.Operator, logical, Literal(right), statement.Span);
+        }
+    }
+
     private static void CheckOperand(string operation, bool logical, StaticType operand, SourceSpan span)
     {
         // Numeric operators accept decimal text. Its contents are checked by the runtime.

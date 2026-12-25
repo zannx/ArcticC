@@ -16,7 +16,7 @@ internal sealed partial class EditorForm
     {
         documentTabs.Selecting += (_, args) =>
         {
-            if (IsDocumentLocked && !selectingKernelDebugSource && args.TabPage != activeDocument.Page)
+            if (IsDocumentLocked && !selectingDebugSource && args.TabPage != activeDocument.Page)
                 args.Cancel = true;
         };
         documentTabs.SelectedIndexChanged += (_, _) =>
@@ -103,7 +103,7 @@ internal sealed partial class EditorForm
         HideModuleHints();
         activeDocument?.Editor.SetDiagnosticRange(0, 0);
         activeDocument = document;
-        if (!selectingKernelDebugSource)
+        if (!selectingDebugSource)
             HideDebugView();
         UpdateDebugGutter();
         UpdateDocumentLabel(document);

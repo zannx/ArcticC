@@ -65,33 +65,42 @@ public sealed partial class Interpreter
         if (operation == "fs.currentDirectory")
         {
             StandardArity(operation, args, 0, span);
-            return Directory.GetCurrentDirectory();
+            return SafeExecutionPolicy.ProjectRoot ?? Directory.GetCurrentDirectory();
         }
 
         StandardArity(operation, args, 1, span);
         string path = StandardString(args[0], operation, span);
         if (path.Length == 0 || path.Contains('\0'))
             throw new LanguageException(span, "A file or directory path must be nonempty and contain no NUL.");
+        path = SafeExecutionPolicy.ResolvePath(path, span, write: operation == "fs.makeDirectory");
 
         try
         {
             switch (operation)
             {
                 case "fs.isFile":
-                    return File.Exists(path);
+                    return SafeExecutionPolicy.IsFile(path);
                 case "fs.isDirectory":
-                    return Directory.Exists(path);
+                    return SafeExecutionPolicy.IsDirectory(path);
                 case "fs.makeDirectory":
                     string fullPath = Path.GetFullPath(path);
-                    if (Directory.Exists(fullPath))
+                    if (SafeExecutionPolicy.IsDirectory(fullPath))
                         return true;
-                    if (!Directory.Exists(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(fullPath))))
+                    if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(fullPath)) is not string parent ||
+                        !SafeExecutionPolicy.IsDirectory(parent))
                         return false;
+                    SafeExecutionPolicy.ReserveWrite(0, span);
+                    if (SafeExecutionPolicy.Linux is { } project) return project.MakeDirectory(fullPath);
                     Directory.CreateDirectory(fullPath);
                     return true;
                 case "fs.entries":
-                    return new ArrayValue(Directory.EnumerateFileSystemEntries(path)
-                        .Select(entry => (object?)Path.GetFileName(entry)).ToArray());
+                    var entries = SafeExecutionPolicy.Entries(path);
+                    if (SafeExecutionPolicy.ProjectRoot is not null)
+                        entries = entries.Take(GlobMaximumMatches + 1);
+                    object?[] names = entries.Select(entry => (object?)Path.GetFileName(entry)).ToArray();
+                    if (SafeExecutionPolicy.ProjectRoot is not null && names.Length > GlobMaximumMatches)
+                        throw new LanguageException(span, $"Safe mode limits directory listings to {GlobMaximumMatches} entries.");
+                    return new ArrayValue(names);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException

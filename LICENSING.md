@@ -8,6 +8,9 @@ under the GNU General Public License, version 2 only (GPL-2.0-only).
 The complete license is in [LICENSE](LICENSE). The following additional
 permissions and component-specific terms apply.
 
+The Windows and Linux release runtimes include [SQLite](docs/sqlite.md).
+The SQLite authors [dedicate the SQLite source to the public domain](https://www.sqlite.org/copyright.html).
+
 ## Application runtime, standard library and SDK
 
 The rights holders provide these components under the MIT license
@@ -31,6 +34,9 @@ The rights holders provide these components under the MIT license
   - `NativeStandardData.c`
   - `NativeStandardNetwork.c`
   - `NativeStandardTimeCrypto.c`
+  - `NativeStandardSqlite.c`
+  - `NativeHosted.c`
+  - `NativeHostedWeb.c`
 - The freestanding user-application SDK in `ArcticC/Compiler/`:
   - `FreestandingProcessAbi.s`
   - `FreestandingUserRuntime.s`

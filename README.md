@@ -5,8 +5,19 @@
 [![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 
 ArcticC is a general-purpose programming language with English and Slovenian
-keywords. The interpreter and native compiler are written in C#. Source files
-use the `.arcticc` extension.
+keywords. Source files use the `.arcticc` extension.
+
+[ArcticC 2.1.0](docs/release-2.1.md) adds restricted source execution.
+Use `arcticc check --safe Examples/typed.arcticc` to check a program, then
+`arcticc run --safe Examples/typed.arcticc` to run with file, network,
+time and memory limits. See the [limits and trust model](docs/release-2.1.md#what-these-controls-protect).
+
+ArcticC includes a [compiler written in ArcticC](compiler/README.md).
+It builds itself for Windows and Linux x86-64. Use
+`arcticc compile Examples/typed.arcticc --verbose` in the full package.
+The full CLI and IDE compile ordinary x64 applications without a local GCC
+installation. See [compiler selection](docs/release-2.1.md#choose-a-compiler)
+and the [standalone compiler](compiler/README.md#language-subset).
 
 Try the [ArcticC Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with six editable programs,
 including a Slovenian example, or [run it locally](playground/README.md).
@@ -15,11 +26,11 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
-## New in ArcticC 1.6.0
+## Earlier changes in ArcticC 1.6.0
 
 [Work across files](docs/release-1.6.md) with the modular starter, dotted
 imports, an interactive dependency graph, [IDE refactoring](docs/refactoring.md)
-and [incremental GCC builds](docs/incremental.md). Try `arcticc new modular Trip`
+and [incremental builds](docs/incremental.md). Try `arcticc new modular Trip`
 then `arcticc run Trip` with the [1.6.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.6.0).
 [Open a multi-file project in the Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?project=1).
 Single-file programs still work as before.
@@ -63,7 +74,7 @@ Start with [your first program](https://arcticc-playground.clean-gecko-7746.chat
 [English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or [Slovenščina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
 Browse [projects to download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) or [run the site locally](playground/README.md#run-locally).
 
-With [ArcticC CLI 1.6.0](docs/release-1.6.md), try these commands in a new directory.
+With [ArcticC CLI 2.1.0](docs/release-2.1.md), try these commands in a new directory.
 
 ~~~sh
 arcticc new game ice
@@ -90,12 +101,12 @@ or [start an independent project with automated tests](community/SHOWCASE.md).
 
 Start in [Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html)
 or [browse libraries, SDK downloads and project statistics](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html).
-Use CLI 1.5.0 to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
+Use CLI 2.1.0 to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
 The portable SDK includes local modules for selected older examples.
 
-## Download ArcticC 1.6.0
+## Downloads
 
-[Download ArcticC 1.6.0](https://github.com/zannx/ArcticC/releases/tag/v1.6.0)
+[Download ArcticC 2.1.0](https://github.com/zannx/ArcticC/releases/tag/v2.1.0)
 for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 uses the installed CLI for diagnostics and completion.
 
@@ -114,7 +125,7 @@ can keep using dynamic values.
 | Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
-See the [release notes](docs/release-1.6.md) for platform limits and verification steps.
+See the [release notes](docs/release-2.1.md) for platform limits and verification steps.
 
 ## Features
 
@@ -134,7 +145,7 @@ See the [release notes](docs/release-1.6.md) for platform limits and verificatio
   for math, strings with regular expressions, and text files;
 - project dependencies, semantic checks in the IDE and `arcticc check --strict`,
   a test runner and a source formatter;
-- native executable compilation through a trusted GCC toolchain;
+- executable compilation with the bundled x64 tools or a trusted GCC toolchain;
 - a REPL plus commands for running and inspecting source files.
 
 See the [language reference](docs/language-reference.md) for the exact supported
@@ -353,25 +364,27 @@ selection are saved per project in the current Windows user's settings.
 
 Select **Release** or **Debug** under **Konfiguracija**, then click
 **Prevedi .exe** or press **Ctrl+Shift+B** to save a standalone Windows
-executable. Release is the default and enables GCC optimizations. Debug
+executable. Release uses automatic compiler selection. Debug uses GCC and
 includes symbols and source-line mappings for GDB. The editor asks before
 replacing an existing executable. Project builds target the entry file.
 
-Under **Platforma**, **Any CPU** uses GCC's default architecture. Select **x86**
+Under **Platforma**, **Any CPU** uses the default host architecture. Select **x86**
 for a 32-bit executable or **x64** for a 64-bit executable. Each selection applies
-to both normal builds and the native debugger. An explicit architecture requires
-a GCC toolchain capable of building it. The IDE remembers **Konfiguracija**
+to both normal builds and the native debugger. Debug and x86 builds require
+a matching GCC toolchain. The IDE remembers **Konfiguracija**
 and **Platforma** for each project in the current Windows user's settings.
 
-To debug a native Windows executable, save the source and click in the left
-margin or press **F9** to set a breakpoint. Click **Razhrošči** or press
-**F6** to build and start the project entry or standalone file under GDB.
-**F6** also continues a paused session,
-**F10** steps over the current statement, and **Shift+F5** stops it.
-If you start without breakpoints, the IDE tries to stop at the first
-executable line.
+To [debug source in the IDE](docs/ide-source-debug.md), save the source and
+click in the left margin or press **F9** to set a breakpoint. **F6** starts
+the program in a separate interpreter process without GCC or GDB, unless
+you selected a GDB or kernel profile. **F6** continues a paused session,
+**F10** steps over the current statement and **Shift+F5** stops it.
+Without breakpoints the debugger tries to stop at the first executable line.
+The right pane shows local variables and the call stack. Debugging runs
+with normal permissions. Use **Ctrl+Shift+F5** for restricted execution.
 
-The right pane shows variables and their addresses when paused. Double-click a
+To debug a native Windows executable, use **Ctrl+F6** or **Razhrošči z GDB**.
+In this mode the right pane also shows memory addresses. Double-click a
 variable to read 64 bytes at its address, or enter a hexadecimal address in
 **Pomnilnik**. The pane also shows CPU registers, the call stack, and machine
 instructions. The working directory is the project root or the source file's
@@ -698,21 +711,31 @@ $scores = Join-Path $env:LOCALAPPDATA 'ArcticC-tic-tac-toe-results.txt'
 dotnet run --project ArcticC -c Release -- run Examples/tic-tac-toe.arcticc -- $scores
 ~~~
 
-To play the standalone executable on Windows, build it with GCC and launch it
+To play the standalone executable on Windows, compile it with the installed CLI and launch it
 from the same PowerShell window.
 
 ~~~powershell
 $gameDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('ArcticC-' + [guid]::NewGuid().ToString('N')))
 $gameExe = Join-Path $gameDir.FullName 'tic-tac-toe.exe'
-dotnet run --project ArcticC -c Release -- compile Examples/tic-tac-toe.arcticc -o $gameExe
+arcticc compile Examples/tic-tac-toe.arcticc -o $gameExe
 if ($LASTEXITCODE -eq 0) { & $gameExe $scores }
 ~~~
 
 ## Native compilation
 
-By default, the `compile` command translates a local `.arcticc` file and its
-imports into a hosted native executable using GCC. Run `arcticc compile`
-from an installed tool or use `dotnet run --project ArcticC` from a checkout.
+On Windows and Linux x86-64, the full CLI builds ordinary programs using its
+bundled compiler. `--verbose` reports `Backend: self` for direct machine code or
+`Backend: self (hosted)` for programs using the full runtime. The latter
+normally reports `Code: x64 AOT`, including for workers and database programs.
+If the generated code and operands exceed 512 KiB, it can use bytecode instead.
+Both produce a single executable that runs without the ArcticC CLI or .NET.
+`--backend self` requires a bundled compiler. Use `--backend aot` to require
+native x64 code with the full runtime, `--backend bytecode` to request
+bytecode, or `--backend gcc` to select GCC. Use `--debug` for
+[interactive line debugging](docs/release-2.1.md#debug-a-compiled-program) or
+`--incremental` for reuse on x64. Native GDB symbols and other architecture
+builds still use GCC. Freestanding builds can use GNU Binutils directly.
+Plain .NET source builds use GCC until you [bootstrap the compiler](compiler/README.md#build-from-a-checkout).
 
 This PowerShell example keeps the generated program in a new isolated temporary
 directory and runs the known output path explicitly after compilation:
@@ -732,7 +755,7 @@ native loop: 0 1 2
 
 Compilation does not run the executable automatically.
 
-Add `--debug` to a hosted build to include debug symbols and map generated
+Add `--backend gcc --debug` to a hosted build to include debug symbols and map generated
 code to the original `.arcticc` lines. This uses GCC `-g -O0` so GDB can see
 variables and parameters while paused.
 
@@ -855,7 +878,7 @@ During development, prefix each command with `dotnet run --project ArcticC --`:
 | `dap` | Start the source debugger on standard input and output. |
 | `new <template> <directory>` | Create a game, desktop or microcontroller project. |
 | `install [name[@version]]` | Install a library or restore dependencies. Use `--bundled` offline. |
-| `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable with optional debug symbols and a target architecture. |
+| `compile <file> [--backend auto\|self\|aot\|bytecode\|gcc] [--debug] [--incremental] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build an executable with optional debugging and a target architecture. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding operating-system project from the IDE's template. |
 | `disk init <image>` | Create a blank, 1 MiB ArcticC storage image. |

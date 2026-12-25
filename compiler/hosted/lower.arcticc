@@ -1,0 +1,355 @@
+° Lower the prefix tree in format.md to executable register instructions.
+  The driver owns the symbol and source tables. Keep their IDs opaque,
+  including the unsigned all-ones sentinel for an unslotted variable. °
+enum Node {
+    Literal = 1, Get, Unary, Binary, Array, Index, Member, Call, MemberCall,
+    And, Or,
+    Sequence = 30, Assign, SetIndex, SetMember, Expression, Return,
+    Define, DefineType, LoadModule, If, While, For, Switch, Break,
+    Continue, Fallthrough
+}
+
+enum Op {
+    End, Literal, Get, Unary, Binary, Array, Index, Member, Prepare,
+    PrepareMember, Invoke, Truth, BranchFalse, BranchTrue, Jump, BranchEqual,
+    Assign, CheckIndex, SetIndex, CheckMember, SetMember, Define, DefineType,
+    LoadModule, Return, Safe, CheckReturn
+}
+
+source = readSource();
+cursor = 0;
+code = list();
+pc = 0;
+registers = 0;
+
+func readWord(): number {
+    local at = cursor;
+    if (at + 4 > len(source)) { return panic("truncated syntax tree", 0); }
+    cursor = at + 4;
+    return source[at] + source[at + 1] * 256
+        + source[at + 2] * 65536 + source[at + 3] * 16777216;
+}
+
+func readFlag(): bool {
+    local value = readWord();
+    if (value > 1) { panic("invalid syntax tree flag", 0); }
+    return value == 1;
+}
+
+° Reuse the instruction buffer across blocks. Only the current block needs
+  random access. Stream finished blocks through a fixed-size byte buffer. °
+buffer = list();
+used = 0;
+
+func writeWord(value: number): number {
+    if (value < 0) { return panic("unresolved instruction operand", 0); }
+    buffer[used] = value % 256;
+    buffer[used + 1] = value / 256 % 256;
+    buffer[used + 2] = value / 65536 % 256;
+    buffer[used + 3] = value / 16777216;
+    used = used + 4;
+    if (used == len(buffer)) {
+        writeImage(buffer);
+        used = 0;
+    }
+    return 0;
+}
+
+func put(word: number): number {
+    if (pc == len(code)) { push(code, word); }
+    else { code[pc] = word; }
+    pc = pc + 1;
+    return pc - 1;
+}
+
+° Return the last operand site for branch fixups. -2 omits an operand,
+  -1 ends a chain of branches waiting for the same destination. °
+func emit(op: number, span: number, a: number = -2, b: number = -2,
+          c: number = -2, d: number = -2, e: number = -2): number {
+    put(op);
+    put(span);
+    if (a != -2) { put(a); }
+    if (b != -2) { put(b); }
+    if (c != -2) { put(c); }
+    if (d != -2) { put(d); }
+    if (e != -2) { put(e); }
+    return pc - 1;
+}
+
+func resolve(site: number): number {
+    while (site >= 0) {
+        local previous = code[site];
+        code[site] = pc;
+        site = previous;
+    }
+    return -1;
+}
+
+° Each expression owns registers from dest upwards and leaves one
+  result in dest. Earlier arguments remain live below it. The prepared
+  callable lives at dest in a parallel table until Invoke consumes it. °
+func arguments(base: number, count: number): number {
+    local i = 0;
+    while (i < count) {
+        expression(base + i);
+        i = i + 1;
+    }
+    return 0;
+}
+
+func callExpression(kind: number, span: number, dest: number): number {
+    local name = readWord();
+    local count = readWord();
+    local labels = readWord();
+    if (kind == Node.MemberCall) {
+        expression(dest);
+        emit(Op.PrepareMember, span, dest, dest, name, count, labels);
+    } else {
+        emit(Op.Prepare, span, dest, name, count, labels);
+    }
+    arguments(dest + 1, count);
+    return emit(Op.Invoke, span, dest, dest, dest + 1, count);
+}
+
+func expression(dest: number): number {
+    local kind = readWord();
+    local span = readWord();
+    if (dest >= registers) { registers = dest + 1; }
+    if (kind == Node.Literal) {
+        emit(Op.Literal, span, dest, readWord());
+    } else if (kind == Node.Get) {
+        emit(Op.Get, span, dest, readWord(), readWord());
+    } else if (kind == Node.Unary) {
+        local op = readWord();
+        expression(dest);
+        emit(Op.Unary, span, dest, op, dest);
+    } else if (kind == Node.Binary) {
+        local op = readWord();
+        if (op > 11) { return panic("invalid binary operator", 0); }
+        expression(dest);
+        expression(dest + 1);
+        emit(Op.Binary, span, dest, op, dest, dest + 1);
+    } else if (kind == Node.And or kind == Node.Or) {
+        ° The branch checks that the left operand is boolean. On the
+          short path that operand is already the result in dest. °
+        local context = readWord();
+        local branch = Op.BranchFalse;
+        if (kind == Node.Or) { branch = Op.BranchTrue; }
+        expression(dest);
+        local skip = emit(branch, span, context, dest, -1);
+        expression(dest);
+        emit(Op.Truth, span, dest, context, dest);
+        resolve(skip);
+    } else if (kind == Node.Array) {
+        local count = readWord();
+        arguments(dest + 1, count);
+        emit(Op.Array, span, dest, dest + 1, count);
+    } else if (kind == Node.Index) {
+        expression(dest);
+        expression(dest + 1);
+        emit(Op.Index, span, dest, dest, dest + 1);
+    } else if (kind == Node.Member) {
+        local name = readWord();
+        expression(dest);
+        emit(Op.Member, span, dest, dest, name);
+    } else if (kind == Node.Call or kind == Node.MemberCall) {
+        callExpression(kind, span, dest);
+    } else {
+        return panic("invalid expression in syntax tree", 0);
+    }
+    return span;
+}
+
+° An inactive chain (-2) rejects a misplaced control transfer. A loop
+  replaces break and continue, while a switch replaces break and
+  fallthrough. The third chain remains available to nested statements. °
+breaks = -2;
+continues = -2;
+falls = -2;
+
+func conditional(): number {
+    local context = readWord();
+    local span = expression(0);
+    local other = emit(Op.BranchFalse, span, context, 0, -1);
+    statement();
+    local done = emit(Op.Jump, span, -1);
+    resolve(other);
+    statement();
+    return resolve(done);
+}
+
+func loop(span: number, counting: bool): number {
+    local context = readWord();
+    local hasCondition = true;
+    if (counting) {
+        statement();
+        hasCondition = readFlag();
+    }
+    local oldBreaks = breaks;
+    local oldContinues = continues;
+    breaks = -1;
+    continues = -1;
+    local start = pc;
+    emit(Op.Safe, span);
+    if (hasCondition) {
+        local conditionSpan = expression(0);
+        breaks = emit(Op.BranchFalse, conditionSpan, context, 0, breaks);
+    }
+    statement();
+    resolve(continues);
+    if (counting) { statement(); }
+    emit(Op.Jump, span, start);
+    resolve(breaks);
+    breaks = oldBreaks;
+    continues = oldContinues;
+    return 0;
+}
+
+func selection(span: number): number {
+    ° Keep the subject in register zero through dispatch. Test labels
+      in source order. The default is reached only after all tests fail. °
+    expression(0);
+    local count = readWord();
+    local targets = list();
+    local fallback = -1;
+    local i = 0;
+    while (i < count) {
+        if (readFlag()) {
+            local labelSpan = expression(1);
+            push(targets, emit(Op.BranchEqual, labelSpan, 0, 1, -1));
+        } else {
+            if (fallback >= 0) { return panic("duplicate switch default", 0); }
+            fallback = i;
+            push(targets, -1);
+        }
+        i = i + 1;
+    }
+
+    local oldBreaks = breaks;
+    local oldFalls = falls;
+    breaks = -1;
+    falls = -1;
+    local noMatch = emit(Op.Jump, span, -1);
+    if (fallback >= 0) { targets[fallback] = noMatch; }
+    else { breaks = noMatch; }
+
+    ° Bodies can reuse all registers. Explicit fallthrough jumps to the
+      next body, bypassing both its test and the ordinary arm exit. °
+    i = 0;
+    while (i < count) {
+        resolve(targets[i]);
+        falls = resolve(falls);
+        statement();
+        breaks = emit(Op.Jump, span, breaks);
+        i = i + 1;
+    }
+    resolve(falls);
+    resolve(breaks);
+    breaks = oldBreaks;
+    falls = oldFalls;
+    return 0;
+}
+
+func sequence(): number {
+    local count = readWord();
+    local i = 0;
+    while (i < count) {
+        statement();
+        i = i + 1;
+    }
+    return 0;
+}
+
+func statement(): number {
+    local kind = readWord();
+    local span = readWord();
+    if (kind == Node.Sequence) { return sequence(); }
+    if (kind == Node.Assign) {
+        local slot = readWord();
+        local name = readWord();
+        expression(0);
+        emit(Op.Assign, span, slot, name, 0);
+    } else if (kind == Node.SetIndex) {
+        expression(0);
+        expression(1);
+        emit(Op.CheckIndex, span, 0, 1);
+        expression(2);
+        emit(Op.SetIndex, span, 0, 1, 2);
+    } else if (kind == Node.SetMember) {
+        local name = readWord();
+        expression(0);
+        emit(Op.CheckMember, span, 0, name);
+        expression(1);
+        emit(Op.SetMember, span, 0, name, 1);
+    } else if (kind == Node.Expression) {
+        expression(0);
+    } else if (kind == Node.Return) {
+        emit(Op.CheckReturn, span);
+        expression(0);
+        return emit(Op.Return, span, 0);
+    } else if (kind == Node.Define) {
+        emit(Op.Define, span, readWord());
+    } else if (kind == Node.DefineType) {
+        emit(Op.DefineType, span, readWord());
+    } else if (kind == Node.LoadModule) {
+        emit(Op.LoadModule, span, readWord());
+    } else if (kind == Node.If) {
+        conditional();
+    } else if (kind == Node.While or kind == Node.For) {
+        loop(span, kind == Node.For);
+    } else if (kind == Node.Switch) {
+        selection(span);
+    } else if (kind == Node.Break) {
+        if (breaks == -2) { return panic("break outside loop or switch", 0); }
+        breaks = emit(Op.Jump, span, breaks);
+        return 0;
+    } else if (kind == Node.Continue) {
+        if (continues == -2) { return panic("continue outside loop", 0); }
+        continues = emit(Op.Jump, span, continues);
+        return 0;
+    } else if (kind == Node.Fallthrough) {
+        if (falls == -2) { return panic("fallthrough outside switch", 0); }
+        falls = emit(Op.Jump, span, falls);
+        return 0;
+    } else {
+        return panic("invalid statement in syntax tree", 0);
+    }
+    ° At an ordinary statement boundary every temporary can be cleared. °
+    return emit(Op.Safe, span);
+}
+
+func lower(): number {
+    while (len(buffer) < 4096) { push(buffer, 0); }
+    local blocks = readWord();
+    if (blocks == 0) { return panic("missing program block", 0); }
+    writeWord(blocks);
+    local block = 0;
+    while (block < blocks) {
+        pc = 0;
+        registers = 0;
+        local slots = readWord();
+        if (readWord() != Node.Sequence) { return panic("expected block sequence", 0); }
+        local span = readWord();
+        sequence();
+        emit(Op.End, span);
+        writeWord(slots);
+        writeWord(registers);
+        writeWord(pc);
+        local i = 0;
+        while (i < pc) {
+            writeWord(code[i]);
+            i = i + 1;
+        }
+        block = block + 1;
+    }
+    if (cursor != len(source)) { return panic("trailing syntax tree data", 0); }
+    local tail = list();
+    local i = 0;
+    while (i < used) {
+        push(tail, buffer[i]);
+        i = i + 1;
+    }
+    return writeImage(tail);
+}
+
+lower();

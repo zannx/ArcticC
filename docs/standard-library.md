@@ -2,7 +2,9 @@
 
 Import a module with an alias, for example `import "std:json" as json;`.
 The modules below run in the interpreter and in hosted executables unless
-otherwise noted. The 1.4 routed HTTP server requires the local interpreter.
+otherwise noted. For compiled SQLite and routed HTTP servers, use the bundled
+hosted compiler in ArcticC 2.1 on Windows or Linux x64. These two features
+are unavailable with `--backend gcc`.
 
 | Module | Operations |
 | --- | --- |
@@ -25,14 +27,13 @@ otherwise noted. The 1.4 routed HTTP server requires the local interpreter.
 | [`std:ui`](sdk.md#graphical-applications) | `numbers(input, low, high, limit = 32)`, `sparkline(values, low, high)`, `progress(value, total, width = 10)` |
 | [`std:game` scenes](sdk.md#real-time-2d-games) | `scene`, `spawn`, `despawn`, `overlaps`, `clamp`, `contain`, `axis`, `advance`, `ticks`, `accelerate`, `bounce`, `frameAt`, `effect`, `snapshot` |
 | [`std:page`](web-export.md) | `escape`, `heading`, `paragraph`, `card`, `bullets`, `table`, `link`, `render` |
-| [`std:sqlite`](sqlite.md) | `execute`, `query`, `statement`, `transaction`, `tryExecute`, `tryQuery`, `tryTransaction`. Hosted interpreter with system SQLite. |
-| [`std:web` routing](sdk.md#routed-applications-and-json-apis) | `route`, `serve`, `kind`, `data`, `html`, `script`, `plain`, `problem`. Use the interpreter for the loopback host. |
+| [`std:sqlite`](sqlite.md) | `execute`, `query`, `statement`, `transaction`, `tryExecute`, `tryQuery`, `tryTransaction`. Requires the system SQLite library. |
+| [`std:web` routing](sdk.md#routed-applications-and-json-apis) | `route`, `serve`, `kind`, `data`, `html`, `script`, `plain`, `problem`. The persistent server listens on IPv4 loopback. |
 | [`std:web`](sdk.md#local-http-servers) | `escapeHtml(value)`, `report(title, fields)`, `serveReport(port, title, fields, timeoutMs = 10000)`, `serveJson(port, value, timeoutMs = 10000)` |
 | [`std:board`](sdk.md#arduino-uno) | `elapsed(now, since)`, `button(debounceMs = 25)`, `sample(buttonState, now, pressed)`, `toggleSketch(pin, debounceMs = 25)` |
 
 The [application SDK](sdk.md) includes examples and version requirements.
-Use ArcticC 1.5.0 for the complete set of modules. The web module uses
-the same loopback listener and build dependencies as `std:http`.
+The web module uses the same loopback listener and build dependencies as `std:http`.
 
 ## Collections, streams, and files
 
@@ -123,10 +124,10 @@ outlast the socket deadline.
 and returns the request's `method` and `target` fields. It is intended for
 local examples and tests.
 
-Hosted Windows builds use WinHTTP and Winsock. Hosted Linux builds that
-import `std:http` require the libcurl development files at compile time
-and link against the system libcurl at runtime. Linux builds that import
-`std:crypto` similarly use the system OpenSSL libcrypto.
+Hosted Windows builds use WinHTTP and Winsock. On Linux, the bundled
+runtime for programs importing `std:http`, `std:web` or `std:crypto` uses
+the system libcurl and OpenSSL libcrypto libraries. Linux builds with
+`--backend gcc` also need the development files for the libraries they use.
 
 ## Data formats
 

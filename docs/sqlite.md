@@ -1,10 +1,18 @@
 # SQLite databases
 
-Use `std:sqlite` with `arcticc run` to keep data between program runs.
-The hosted interpreter loads the system SQLite library on first use
-(`winsqlite3.dll` on Windows, `libsqlite3.so.0` on Linux,
-`/usr/lib/libsqlite3.dylib` on macOS). The browser Playground, WebAssembly
-export, native compiler and freestanding targets do not support this module.
+Use `std:sqlite` to keep data between runs of a script or compiled program.
+On x64 Windows and Linux the full ArcticC CLI can compile database programs
+with its bundled runtime. Both `arcticc compile` and `arcticc compile --backend self`
+select that runtime automatically for programs that import `std:sqlite`.
+
+Programs compiled with the release CLI on x64 Windows and Linux include
+SQLite 3.55.0 in the executable. They need no separate SQLite installation.
+`arcticc run` uses the operating system's SQLite library. Windows loads
+`winsqlite3.dll` from the system directory, Linux uses `libsqlite3.so.0`
+and macOS uses `/usr/lib/libsqlite3.dylib`. SQL features may vary with
+the system SQLite version.
+Safe mode blocks SQLite access. The GCC backend, freestanding targets,
+browser Playground and WebAssembly export do not support this module.
 
 ## Record a reading
 
@@ -20,6 +28,25 @@ arcticc run Examples/sdk/sqlite/main.arcticc -- weather.sqlite "Škofja Loka" -5
 The first call records 20 °C in Bled. The second reports two samples for
 Bled with a mean of 21.5 °C. The third starts a separate series in the same
 file. Relative paths start at the current working directory.
+
+To add another reading to the same database from a compiled program, run
+these commands on Windows in PowerShell.
+
+~~~powershell
+arcticc compile Examples/sdk/sqlite/main.arcticc -o weather.exe
+.\weather.exe weather.sqlite Bled 27
+~~~
+
+On Linux, use the following commands.
+
+~~~sh
+arcticc compile Examples/sdk/sqlite/main.arcticc -o weather
+./weather weather.sqlite Bled 27
+~~~
+
+After the three interpreter calls above, either executable prints
+`Bled | samples=3 | average=23.33 °C`. Pass arguments directly to the
+executable. The `--` separator is for `arcticc run`.
 
 ## Bind values
 
@@ -94,5 +121,42 @@ Each statement accepts up to 64 KiB of SQL, 256 parameters and 4 MiB of
 bound text. SQLite's value and row length limit is set to 4 MiB. A query
 returns at most 10,000 rows, 100,000 cells and 4 MiB of text. Larger results
 raise an error. Select fewer columns or page with `ORDER BY` and `LIMIT`.
-A busy database can wait up to one second for a lock. Cancellation is checked
-between statements and rows and periodically during SQL execution.
+A busy database can wait up to one second for a lock. The interpreter checks
+for cancellation between statements and rows and periodically during SQL
+execution. In compiled web handlers, SQLite checks the request deadline
+between statements and periodically during SQL execution.
+
+## Build a runtime with SQLite included
+
+After [bootstrapping the compiler](../compiler/README.md#build-from-a-checkout),
+build the hosted runtime on each target platform. Use `--verify windows`
+for Windows and `--verify linux` for Linux.
+
+~~~sh
+python -B compiler/hosted/build.py --out artifacts/bootstrap --static-sqlite
+python -B compiler/hosted/build.py --out artifacts/bootstrap --static-sqlite --verify linux
+~~~
+
+The build downloads the [SQLite 3.55.0 amalgamation](https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip)
+from SQLite. For an offline build, add `--sqlite-archive PATH` to the first
+command and point it to a local copy of the same ZIP. Both methods check
+the [upstream SHA3-256](https://www.sqlite.org/download.html) before reading
+the [public domain](https://www.sqlite.org/copyright.html) sources
+`sqlite3.c` and `sqlite3.h`.
+
+~~~
+d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
+~~~
+
+The build enables SQLite thread safety and omits loadable extensions.
+Manifest verification works offline and checks the selected linkage mode,
+the source pin, build script, runtime sources and host binaries. After
+embedding the hosts in the CLI, run the integration tests on each platform.
+
+~~~sh
+python -B compiler/tests/hosted_sqlite.py --static-sqlite --cli ArcticC/bin/Release/net10.0/ArcticC.dll
+~~~
+
+For local development, omit `--static-sqlite` throughout to build without
+downloading any SQLite sources. Executables built with that runtime load
+the system SQLite library on first use.

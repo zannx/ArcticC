@@ -1,0 +1,132 @@
+° These columns parallel ckParamType. A zero default denotes a required
+  argument. Type-check a default even when no call will use it. °
+argNames = list();
+argDefaults = list();
+argFrame = 0;
+
+func argCheckDefault(t: number, fallback: number): number {
+    if (fallback == 0) { return 0; }
+    local expected = 1;
+    if (ndKind[fallback] == 2) { expected = 2; }
+    if (ndKind[fallback] == 3) { expected = 4; }
+    return ckMatch(t, expected, ndLine[fallback]);
+}
+
+func argNamed(head: number): bool {
+    local node = head;
+    while (node != 0) {
+        if (ndLabel[node] != 0) { return true; }
+        node = ndNext[node];
+    }
+    return false;
+}
+
+° Reserve temporary local slots until this expression finishes. Nested
+  calls reserve their own range. Sequential calls can reuse the slots. °
+func argReserve(count: number): number {
+    local base = ckSlots;
+    ckSlots = ckSlots + count;
+    if (ckSlots > argFrame) { argFrame = ckSlots; }
+    return base;
+}
+
+func argPush(line: number): number {
+    ckEmit(34, 0, 0, line);
+    ckEmit(9, 0, 0, line);
+    return 0;
+}
+
+° Evaluate supplied expressions once, in source order. Positional calls
+  use the evaluation stack directly. For named calls, collect values by
+  parameter index and reload in declaration order. The record path uses
+  the same binding rules while pushing fields into a new descriptor. °
+func argBind(node: number, count: number, first: number, names: list, types: list, defaults: list, record: bool): number {
+    local line = ndLine[node];
+    local arg = ndB[node];
+    local named = argNamed(arg);
+    local base = ckSlots;
+    local filled = names;
+    local i = 0;
+    if (named) {
+        filled = list();
+        argReserve(count);
+        while (i < count) { push(filled, 0); i = i + 1; }
+    }
+    if (record) { ckEmit(32, 0, 0, line); }
+    local pos = 0;
+    while (arg != 0) {
+        local label = ndLabel[arg];
+        local index = pos;
+        if (label != 0) {
+            index = 0;
+            while (index < count and names[first + index] != label) { index = index + 1; }
+            if (index == count) { return panic("unknown argument name", ndLine[arg]); }
+        }
+        if (index >= count) {
+            if (record) { return panic("too many record fields", line); }
+            return panic("too many arguments", line);
+        }
+        if (named) {
+            if (filled[index] != 0) { return panic("duplicate argument", ndLine[arg]); }
+            filled[index] = 1;
+        } else if (record) { ckEmit(47, 0, 0, line); }
+        ckMatch(types[first + index], ckExpr(arg), ndLine[arg]);
+        if (named) {
+            ckEmit(6, base + index, 0, ndLine[arg]);
+        } else if (record) { argPush(line); }
+        pos = pos + 1;
+        arg = ndNext[arg];
+    }
+    i = pos;
+    if (named) { i = 0; }
+    while (i < count) {
+        if (record) { ckEmit(47, 0, 0, line); }
+        if (named and filled[i] != 0) {
+            ckEmit(5, base + i, 0, line);
+        } else {
+            local fallback = defaults[first + i];
+            if (fallback == 0) {
+                if (record) { return panic("missing record fields", line); }
+                return panic("too few arguments", line);
+            }
+            ckExpr(fallback);
+        }
+        if (record) { argPush(line); }
+        i = i + 1;
+    }
+    ckSlots = base;
+    return 0;
+}
+
+° Evaluate all print arguments before producing output, including any
+  side effects nested calls may have. Resolve print types in ckFinalize. °
+func argPrint(head: number, line: number): number {
+    local count = 0;
+    local arg = head;
+    while (arg != 0) { count = count + 1; arg = ndNext[arg]; }
+    local base = argReserve(count);
+    local types = list();
+    arg = head;
+    while (arg != 0) {
+        push(types, ckExpr(arg));
+        ckEmit(6, base + len(types) - 1, 0, ndLine[arg]);
+        arg = ndNext[arg];
+    }
+    local start = len(lxBytes);
+    push(lxBytes, 44);
+    local comma = lxIntern(start, 1, true);
+    local i = 0;
+    while (i < count) {
+        if (i > 0) {
+            ckEmit(9, 0, 0, line);
+            ckEmit(2, comma, 0, line);
+            ckEmit(36, 0, 0, line);
+            ckEmit(9, 0, 0, line);
+        }
+        ckEmit(5, base + i, 0, line);
+        ckEmit(35, types[i], 0, line);
+        i = i + 1;
+    }
+    ckSlots = base;
+    return 5;
+}

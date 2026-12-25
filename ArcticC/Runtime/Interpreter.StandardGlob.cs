@@ -16,7 +16,7 @@ public sealed partial class Interpreter
     {
         const string operation = "fs.glob";
         StandardArity(operation, args, 2, span);
-        string root = StandardString(args[0], operation, span);
+        string root = SafeExecutionPolicy.ResolvePath(StandardString(args[0], operation, span), span);
         string pattern = StandardString(args[1], operation, span);
         ProjectGlob glob;
         try
@@ -33,7 +33,7 @@ public sealed partial class Interpreter
         {
             fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
             if (fullRoot.Length == 0 ||
-                (File.GetAttributes(fullRoot) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                (SafeExecutionPolicy.Attributes(fullRoot) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
             {
                 throw GlobRootError(span);
             }
@@ -54,9 +54,9 @@ public sealed partial class Interpreter
         {
             try
             {
-                if (depth > 0 && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                if (depth > 0 && (SafeExecutionPolicy.Attributes(directory) & FileAttributes.ReparsePoint) != 0)
                     return;
-                foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
+                foreach (string entry in SafeExecutionPolicy.Entries(directory))
                 {
                     executionCancellation.ThrowIfCancellationRequested();
                     if (++entries > GlobMaximumEntries)
@@ -65,14 +65,14 @@ public sealed partial class Interpreter
                     FileAttributes attributes;
                     try
                     {
-                        attributes = File.GetAttributes(entry);
+                        attributes = SafeExecutionPolicy.Attributes(entry);
                     }
                     catch (Exception exception) when (IsGlobFileError(exception))
                     {
                         continue;
                     }
 
-                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
                         continue;
                     string child = relative.Length == 0 ? Path.GetFileName(entry) : relative + "/" + Path.GetFileName(entry);
                     int childBytes = StrictUtf8.GetByteCount(child);

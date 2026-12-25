@@ -26,6 +26,25 @@ namespace ArcticC
 
         public static int Main(string[] args)
         {
+            if (args.Length != 0 && args[0] == "--safe-worker") return SafeRun.Worker(args[1..]);
+            if (args.Length > 0 && (EqualsCommand(args[0], "run") || EqualsCommand(args[0], "check"))
+                && args.TakeWhile(arg => arg != "--").Contains("--safe"))
+            {
+                if (Console.IsInputRedirected) Console.InputEncoding = new UTF8Encoding(false);
+                if (Console.IsOutputRedirected) Console.OutputEncoding = new UTF8Encoding(false);
+            }
+            // Like LSP and DAP, the native compiler owns the byte streams.
+            // Parse its command line before the managed help and tracing options.
+            if (args.Length > 0 && EqualsCommand(args[0], "selfhost"))
+                return SelfHostCommand.Run(args.AsSpan(1), Console.Error);
+            // Older direct compiler invocations also accepted raw streams and
+            // low-level options after this prefix. Keep those byte streams intact.
+            if (args.Length >= 3 && EqualsCommand(args[0], "compile")
+                && args[1] == "--backend" && EqualsCommand(args[2], "self")
+                && (args.Length == 3 || args.Skip(3).Any(arg => arg is "--check" or "--emit-ir"
+                    or "--sources" or "--no-opt" or "--help" or "--version")))
+                return SelfHostCommand.Run(args.AsSpan(3), Console.Error);
+
             // LSP and DAP frames count UTF-8 bytes. Bypass console text encodings and
             // newline translation even when the editor launches us on Windows.
             if (args.Length == 1 && EqualsCommand(args[0], "lsp"))
@@ -107,6 +126,8 @@ namespace ArcticC
             }
 
             string toolCommand = commandArguments[0].ToLowerInvariant();
+            if ((toolCommand is "run" or "check") && commandArguments.Contains("--safe"))
+                return SafeRun.Launch(commandArguments, programArguments, input, output, error);
             if (toolCommand is "graph" or "export" or "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve")
             {
                 if (hasProgramArgumentSeparator)
@@ -259,7 +280,9 @@ namespace ArcticC
 
         private static int RunCompile(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
         {
-            const string usage = "Usage: arcticc compile <file> [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]";
+            const string usage = "Usage: arcticc compile <file> [--backend auto|self|gcc|aot|bytecode] [--verbose] [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]";
+            string? backend = null;
+            bool verbose = false;
             string? source = null;
             string? destination = null;
             string? gcc = null;
@@ -286,6 +309,18 @@ namespace ArcticC
                     case "--gcc":
                         if (gcc is not null || !TryReadCompileArgument(args, ref i, out gcc))
                             return UsageError(error, "Specify one GCC executable path with --gcc.");
+                        break;
+
+                    case "--backend":
+                        if (backend is not null || !TryReadCompileArgument(args, ref i, out backend)
+                            || backend is not ("auto" or "self" or "gcc" or "aot" or "bytecode"))
+                            return UsageError(error, "Specify --backend once with auto, self, gcc, aot or bytecode.");
+                        break;
+
+                    case "--verbose":
+                        if (verbose)
+                            return UsageError(error, "Specify --verbose only once.");
+                        verbose = true;
                         break;
 
                     case "--target":
@@ -367,8 +402,17 @@ namespace ArcticC
                 string binary = NativeCompiler.Compile(source, destination, gcc, target, debug,
                     architecture: architecture, layoutPath: layoutPath, bootLayoutPath: bootLayoutPath,
                     slovenianKeyboard: keyboard == "sl", desktopLayoutPath: desktopLayoutPath,
-                    incremental: incremental, reportBuild: incremental ? output.WriteLine : null);
-                output.WriteLine($"Compiled: {binary}");
+                    incremental: incremental, reportBuild: incremental || verbose ? output.WriteLine : null,
+                    backend: backend switch
+                    {
+                        "self" => CompilerBackend.Self,
+                        "aot" => CompilerBackend.Aot,
+                        "bytecode" => CompilerBackend.Bytecode,
+                        "gcc" => CompilerBackend.Gcc,
+                        _ => CompilerBackend.Auto,
+                    }, reportBackend: verbose ? output.WriteLine : null);
+                if (backend != "self" || verbose)
+                    output.WriteLine($"Compiled: {binary}");
                 return Success;
             }
             catch (LanguageException exception)
@@ -1246,6 +1290,12 @@ namespace ArcticC
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
+            output.WriteLine("  arcticc run|check --safe <file|directory> [--allow-write] [--allow-network]");
+            output.WriteLine("    [--memory-mb 256] [--cpu-seconds 10] [--timeout 30]   Project read access only by default");
+            output.WriteLine("  arcticc selfhost --help   Show the self-hosted Windows/Linux x64 compiler options");
+            output.WriteLine("  arcticc compile --backend self <file> -o <new-file>   Require the self-hosted x64 compiler");
+            output.WriteLine("  --backend auto|self|gcc|aot|bytecode   x64 builds support --incremental and --debug without GCC. Use gcc for GDB symbols.");
+            output.WriteLine("  --verbose   Report the compiler backend and the reason for using GCC");
             output.WriteLine("  arcticc compile <file> [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
             output.WriteLine("  arcticc new <template> <directory> [--github]  Create a project (see arcticc new --list)");
             output.WriteLine("  arcticc graph [directory|file] [--json|--dot|--svg]  Show module dependencies without running code");

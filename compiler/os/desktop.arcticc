@@ -1,0 +1,23 @@
+° These five stubs are bound to desktop.s by the opt-in image builder. °
+func cc2Try() { return 0; }
+func cc2Abort(message, line) { return 0; }
+func cc2Read(index) { return -1; }
+func cc2Write(value) { return 0; }
+func cc2Mode() { return 0; }
+
+guestLimit = 4194304;
+guestBuffer = null;
+guestNext = 0;
+
+func panic(message, line) {
+    return cc2Abort(message, line);
+}
+
+func cc2Entry() {
+    guestNext = 0;
+    guestBuffer = arena.allocate(guestLimit);
+    local result = cc2Try();
+    if (guestBuffer != null) { arena.release(guestBuffer); }
+    guestBuffer = null;
+    return result;
+}

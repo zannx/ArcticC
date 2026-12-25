@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>arcticc</ToolCommandName>
-    <Version>1.6.0</Version>
+    <Version>2.1.0</Version>
     <Description>ArcticC interpreter, native compiler, language server, package manager and project tools.</Description>
     <PackageLicenseFile>LICENSING.md</PackageLicenseFile>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
@@ -18,6 +18,25 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ArcticC.Ide" />
     <InternalsVisibleTo Include="ArcticC.Tests" />
+  </ItemGroup>
+
+  <!-- Bootstrap builds need no binaries. A local build may have one platform,
+       while release packages embed both complete sets in the portable CLI. -->
+  <ItemGroup Condition="'$(ArcticCNativeDirectory)' != ''">
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/arcticc.exe" LogicalName="ArcticC.SelfHost.windows-x64"
+                      Condition="Exists('$(ArcticCNativeDirectory)/arcticc.exe')" />
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/arcticc" LogicalName="ArcticC.SelfHost.linux-x64"
+                      Condition="Exists('$(ArcticCNativeDirectory)/arcticc')" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ArcticCNativeDirectory)' != '' and Exists('$(ArcticCNativeDirectory)/host.exe')">
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/lower.exe" LogicalName="ArcticC.Lower.windows-x64" />
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/host.exe" LogicalName="ArcticC.Host.windows-x64" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ArcticCNativeDirectory)' != '' and Exists('$(ArcticCNativeDirectory)/host')">
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/lower" LogicalName="ArcticC.Lower.linux-x64" />
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/host" LogicalName="ArcticC.Host.linux-x64" />
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/host-basic" LogicalName="ArcticC.HostBasic.linux-x64"
+                      Condition="Exists('$(ArcticCNativeDirectory)/host-basic')" />
   </ItemGroup>
 
   <ItemGroup>

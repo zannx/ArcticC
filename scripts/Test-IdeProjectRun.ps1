@@ -253,17 +253,15 @@ assert(result.ok);
     Invoke-Button $process $betaTab 'Ustavi program'
     Wait-ForButtonState $betaTab 'Projekt' $true
 
-    if ($toolchain) {
-        [IO.File]::WriteAllText($betaProbe, 'print("NOT_THE_PROJECT_ENTRY\n");' + "`n", $utf8)
-        Open-File $process $betaTab $betaProbe
-        $probeTab = Wait-For 'the non-startup native debug fixture tab' { Find-EditorWindow $process 'inspect.arcticc' }
-        Invoke-Button $process $probeTab ('Razhro' + [char]0x0161 + [char]0x010D + 'i program')
-        $betaTab = Wait-For 'the project startup tab selected for debugging' { Find-EditorWindow $process 'main.arcticc' }
-        Wait-ForButtonState $betaTab 'Nadaljuj izvajanje' $true
-        Invoke-Button $process $betaTab 'Ustavi program'
-        Wait-ForButtonState $betaTab 'Projekt' $true
-        Write-Output 'PASS Native debug started from a non-startup tab, selected the project main.arcticc and paused under GDB.'
-    }
+    [IO.File]::WriteAllText($betaProbe, 'print("NOT_THE_PROJECT_ENTRY\n");' + "`n", $utf8)
+    Open-File $process $betaTab $betaProbe
+    $probeTab = Wait-For 'the non-startup source debug fixture tab' { Find-EditorWindow $process 'inspect.arcticc' }
+    Invoke-Button $process $probeTab ('Razhro' + [char]0x0161 + [char]0x010D + 'i program')
+    $betaTab = Wait-For 'the project startup tab selected for debugging' { Find-EditorWindow $process 'main.arcticc' }
+    Wait-ForButtonState $betaTab 'Nadaljuj izvajanje' $true
+    Invoke-Button $process $betaTab 'Ustavi program'
+    Wait-ForButtonState $betaTab 'Projekt' $true
+    Write-Output 'PASS Source debug started from another tab, selected the project main.arcticc and paused without a native toolchain.'
 
     Open-File $process $betaTab $foreignSource
     $foreignTab = Wait-For 'the freestanding file outside the selected project' { Find-EditorWindow $process 'program.arcticc' }

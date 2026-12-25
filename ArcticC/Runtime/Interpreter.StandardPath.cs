@@ -152,7 +152,11 @@ public sealed partial class Interpreter
             return NormalizeStandardPath(path, span);
         try
         {
-            return NormalizeStandardPath(Path.GetFullPath(path.Length == 0 ? "." : path), span);
+            string relative = path.Length == 0 ? "." : path;
+            string absolute = SafeExecutionPolicy.ProjectRoot is string root
+                ? Path.GetFullPath(relative, root)
+                : Path.GetFullPath(relative);
+            return NormalizeStandardPath(absolute, span);
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or NotSupportedException
             or UnauthorizedAccessException or SecurityException)

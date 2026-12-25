@@ -85,7 +85,7 @@ internal sealed partial class EditorForm
         return document is not null;
     }
 
-    private async Task RunWorkspaceAsync(bool browserPreview = false)
+    private async Task RunWorkspaceAsync(bool browserPreview = false, bool debugInterpreter = false)
     {
         if (!CanStartProgram)
             return;
@@ -117,11 +117,14 @@ internal sealed partial class EditorForm
 
             switch (profile.Target)
             {
+                case ProjectRunTarget.Interpreter when debugInterpreter:
+                    await RunDebugAsync(sourceDebug: true, preferredEntry, directory, profile.Arguments);
+                    return;
                 case ProjectRunTarget.Interpreter:
                     await RunInterpreterEntryAsync(root, title, preferredEntry, directory, profile.Arguments);
                     return;
                 case ProjectRunTarget.NativeDebug:
-                    await RunNativeDebugAsync(preferredEntry, directory, profile.Arguments, profile.Architecture);
+                    await RunDebugAsync(sourceDebug: false, preferredEntry, directory, profile.Arguments, profile.Architecture);
                     return;
                 case ProjectRunTarget.KernelDebug:
                     await RunKernelDebugAsync(root);
@@ -179,7 +182,7 @@ internal sealed partial class EditorForm
             await RunHostedAsync(new EditorRun(entry.Source, entry.Path, workingDirectory: directory, arguments));
     }
 
-    private async Task RunCurrentDocumentAsync()
+    private async Task RunCurrentDocumentAsync(bool safe = false)
     {
         if (!CanStartProgram)
             return;
@@ -187,6 +190,24 @@ internal sealed partial class EditorForm
         if (!CanRunCurrentDocument)
         {
             status.Text = "Za samostojen zagon odpri datoteko .arcticc.";
+            return;
+        }
+
+        if (safe)
+        {
+            if (documentPath is null)
+            {
+                status.Text = "Najprej shrani datoteko, da bo znana mapa za varni zagon.";
+                return;
+            }
+            string root = Path.GetDirectoryName(Path.GetFullPath(documentPath))!;
+            if (workspaceProjectRoot is { } project)
+            {
+                string relative = Path.GetRelativePath(project, documentPath);
+                if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                    root = project;
+            }
+            await RunHostedAsync(new EditorRun(editor.Text, documentPath, workingDirectory: root, safe: true));
             return;
         }
 
