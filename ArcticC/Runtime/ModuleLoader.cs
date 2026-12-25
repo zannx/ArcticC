@@ -229,7 +229,14 @@ internal static class ModuleLoader
         {
             string requested = import.Path;
             if (OperatingSystem.IsBrowser() && !BrowserImport(requested))
-                throw new LanguageException(import.Span, $"Import '{requested}' is unavailable in the browser playground.");
+            {
+                // Only a project worker supplies a virtual reader. Never enter
+                // the host file or package resolvers for browser programs.
+                if (_readSourceModule is null || requested.StartsWith('/') ||
+                    requested.IndexOfAny([':', '\\', '\0']) >= 0 ||
+                    !requested.EndsWith(".arcticc", StringComparison.Ordinal))
+                    throw new LanguageException(import.Span, $"Import '{requested}' is unavailable in the browser playground.");
+            }
             if (string.IsNullOrWhiteSpace(requested))
                 throw new LanguageException(import.Span, "Import path cannot be empty.");
 

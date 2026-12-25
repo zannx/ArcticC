@@ -5,6 +5,12 @@ simulate a push button. Each example uses a reusable ArcticC module and runs on 
 [Play Frost Relay in your browser](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html) without installing the SDK.
 The CLI examples with a web interface listen on the local machine.
 
+In the 1.6 source tree, Frost Relay uses `Examples/sdk/orbit/assets.arcticc`
+to load game resources and `simulation.arcticc` for gameplay. The weather
+API keeps station readings and conversions in `Examples/sdk/api/stations.arcticc`.
+Run `arcticc graph Examples/sdk/orbit` or `arcticc graph Examples/sdk/api`
+to see which modules each entry point uses.
+
 ## Choose a CLI
 
 - **With ArcticC 1.5.0** run the examples directly from the root of the

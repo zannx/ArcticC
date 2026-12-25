@@ -75,9 +75,11 @@ internal sealed partial class EditorForm
 
         try
         {
+            bool incremental = incrementalBuild.Checked;
             string executable = await Task.Run(() => NativeCompiler.Compile(source, destination, gccPath: null,
                 CompilationTarget.Native, debug, token, overwriteExistingFile: replace,
-                architecture: platform.Architecture), token);
+                architecture: platform.Architecture, incremental: incremental,
+                reportBuild: message => QueueOutput(OutputChannel.Build, message + Environment.NewLine)), token);
             QueueOutput(OutputChannel.Build, $"Prevedeno ({configuration}) · {executable}{Environment.NewLine}");
             status.Text = $"Gradnja končana · {configuration}";
         }

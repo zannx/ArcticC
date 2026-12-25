@@ -15,6 +15,15 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
+## New in ArcticC 1.6.0
+
+[Work across files](docs/release-1.6.md) with the modular starter, dotted
+imports, an interactive dependency graph, [IDE refactoring](docs/refactoring.md)
+and [incremental GCC builds](docs/incremental.md). Try `arcticc new modular Trip`
+then `arcticc run Trip` with the [1.6.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.6.0).
+[Open a multi-file project in the Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?project=1).
+Single-file programs still work as before.
+
 ## New in ArcticC 1.5.0
 
 [Try the seven additions](docs/release-1.5.md). Build a [website or a
@@ -35,8 +44,8 @@ and run the [GitHub Linguist integration checks](linguist/README.md).
 
 ## Publish a project
 
-Create your own repository from a game, desktop application or microcontroller
-project. Preview the files offline before connecting to GitHub.
+Create your own repository from a game, desktop application, microcontroller
+or modular project. Preview the files offline before connecting to GitHub.
 
 ~~~sh
 arcticc new game ice-run --github
@@ -45,7 +54,7 @@ arcticc github ice-run --starter game --template --dry-run
 
 The [publishing guide](docs/github.md) covers sharing one program from the
 editor, reviewing the destination and confirming in the terminal. Explore
-[the 1.5.0 changes](docs/release-1.5.md) or [run the new site locally](playground/README.md#run-locally).
+[the 1.6.0 changes](docs/release-1.6.md) or [run the new site locally](playground/README.md#run-locally).
 [Open the new project wizard](https://arcticc-playground.clean-gecko-7746.chatgpt.site/publish.html).
 
 ## Learn and build
@@ -54,7 +63,7 @@ Start with [your first program](https://arcticc-playground.clean-gecko-7746.chat
 [English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or [Slovenščina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
 Browse [projects to download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) or [run the site locally](playground/README.md#run-locally).
 
-With [ArcticC CLI 1.5.0](docs/release-1.5.md), try these commands in a new directory.
+With [ArcticC CLI 1.6.0](docs/release-1.6.md), try these commands in a new directory.
 
 ~~~sh
 arcticc new game ice
@@ -84,9 +93,9 @@ or [browse libraries, SDK downloads and project statistics](https://arcticc-play
 Use CLI 1.5.0 to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
 The portable SDK includes local modules for selected older examples.
 
-## Download ArcticC 1.5.0
+## Download ArcticC 1.6.0
 
-[Download ArcticC 1.5.0](https://github.com/zannx/ArcticC/releases/tag/v1.5.0)
+[Download ArcticC 1.6.0](https://github.com/zannx/ArcticC/releases/tag/v1.6.0)
 for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 uses the installed CLI for diagnostics and completion.
 
@@ -105,7 +114,7 @@ can keep using dynamic values.
 | Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
-See the [release notes](docs/release-1.5.md) for platform limits and verification steps.
+See the [release notes](docs/release-1.6.md) for platform limits and verification steps.
 
 ## Features
 
@@ -310,7 +319,8 @@ dotnet run --project ArcticC.Ide -c Release
 ~~~
 
 Omit the argument to see the startup screen. **Odpri projekt** opens an
-existing `arcticc.json` project. **Ustvari projekt** offers seven templates.
+existing `arcticc.json` project. **Ustvari projekt** offers eight templates in 1.6.
+Choose **Modularni projekt** to start with source modules and tests.
 **Konzolna aplikacija** is the default and creates `arcticc.json` with a runnable
 `main.arcticc`. **Prazen projekt** creates only `arcticc.json`, so you can add
 your own source files. **Vizualna aplikacija** creates a browser interface and

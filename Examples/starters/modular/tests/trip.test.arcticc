@@ -1,0 +1,5 @@
+import "../src/distance.arcticc" as distance;
+import "../src/report.arcticc" as report;
+assert(distance.total([]) == 0);
+assert(distance.total([12, 8, 5]) == 25);
+assert(report.summary("Bled", [3, 4]) == "Bled · 7 km");

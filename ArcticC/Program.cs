@@ -107,7 +107,7 @@ namespace ArcticC
             }
 
             string toolCommand = commandArguments[0].ToLowerInvariant();
-            if (toolCommand is "export" or "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve")
+            if (toolCommand is "graph" or "export" or "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve")
             {
                 if (hasProgramArgumentSeparator)
                     return UsageError(error, "Program arguments are only valid with the run command.");
@@ -115,6 +115,7 @@ namespace ArcticC
                 ReadOnlySpan<string> options = commandArguments.AsSpan(1);
                 return toolCommand switch
                 {
+                    "graph" => GraphCommand.Run(options, output, error),
                     "export" => ExportCommand.Run(options, output, error),
                     "test" => TestCommand.Run(options, output, error),
                     "fmt" => FormatCommand.Run(options, output, error),
@@ -258,7 +259,7 @@ namespace ArcticC
 
         private static int RunCompile(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
         {
-            const string usage = "Usage: arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]";
+            const string usage = "Usage: arcticc compile <file> [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]";
             string? source = null;
             string? destination = null;
             string? gcc = null;
@@ -269,6 +270,7 @@ namespace ArcticC
             string? desktopLayoutPath = null;
             string? keyboard = null;
             bool debug = false;
+            bool incremental = false;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -319,6 +321,12 @@ namespace ArcticC
                             return UsageError(error, "Specify one keyboard layout: us or sl.");
                         break;
 
+                    case "--incremental":
+                        if (incremental)
+                            return UsageError(error, "Specify --incremental only once.");
+                        incremental = true;
+                        break;
+
                     case "--debug":
                         if (debug)
                             return UsageError(error, "Specify --debug only once.");
@@ -337,6 +345,8 @@ namespace ArcticC
                 return UsageError(error, usage);
             if (targetName == "freestanding" && architectureName is not null)
                 return UsageError(error, "--arch is only supported for the native target.");
+            if (targetName == "freestanding" && incremental)
+                return UsageError(error, "--incremental is only supported for the native target.");
             if (targetName != "freestanding" && layoutPath is not null)
                 return UsageError(error, "--layout is only supported for the freestanding target.");
             if (layoutPath is null && (bootLayoutPath is not null || desktopLayoutPath is not null || keyboard is not null))
@@ -353,9 +363,11 @@ namespace ArcticC
                     "riscv64" => NativeArchitecture.RiscV64,
                     _ => NativeArchitecture.AnyCpu,
                 };
+                source = ProjectWorkspace.ResolveEntry(source);
                 string binary = NativeCompiler.Compile(source, destination, gcc, target, debug,
                     architecture: architecture, layoutPath: layoutPath, bootLayoutPath: bootLayoutPath,
-                    slovenianKeyboard: keyboard == "sl", desktopLayoutPath: desktopLayoutPath);
+                    slovenianKeyboard: keyboard == "sl", desktopLayoutPath: desktopLayoutPath,
+                    incremental: incremental, reportBuild: incremental ? output.WriteLine : null);
                 output.WriteLine($"Compiled: {binary}");
                 return Success;
             }
@@ -631,6 +643,8 @@ namespace ArcticC
 
             try
             {
+                if (sourcePath != null && command is "run" or "check" or "api")
+                    sourceName = sourcePath = ProjectWorkspace.ResolveEntry(sourcePath);
                 source = sourcePath is null
                     ? input.ReadToEnd()
                     : File.ReadAllText(sourcePath);
@@ -1232,8 +1246,10 @@ namespace ArcticC
             output.WriteLine();
             output.WriteLine("Usage:");
             output.WriteLine("  arcticc run [--trace] <file|-> [-- <arg>...]   Run source ('-' reads stdin)");
-            output.WriteLine("  arcticc compile <file> [--debug] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
+            output.WriteLine("  arcticc compile <file> [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
             output.WriteLine("  arcticc new <template> <directory> [--github]  Create a project (see arcticc new --list)");
+            output.WriteLine("  arcticc graph [directory|file] [--json|--dot|--svg]  Show module dependencies without running code");
+            output.WriteLine("  run, check, api and compile also accept a directory with main.arcticc or src/main.arcticc.");
             output.WriteLine("  arcticc github --help  Publish a reviewed file or starter to a new GitHub repository");
             output.WriteLine("  arcticc new-system <destination>  Create a freestanding system project");
             output.WriteLine("  arcticc image <project> [--format bin|elf] [--hardware-preview] [-o <output>] [--gcc <path>] [--keyboard us|sl]");

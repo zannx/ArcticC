@@ -208,9 +208,13 @@ def build(stage):
     portable_sdk(stage, result / "sdk.zip")
     (result / "ecosystem.json").write_text(json.dumps(read_snapshot(), ensure_ascii=False, indent=2) + "\n",
                                            encoding="utf-8", newline="\n")
-    for template in ("game", "desktop", "microcontroller"):
+    for template in ("game", "desktop", "microcontroller", "modular"):
         directory = ROOT / "Examples/starters" / template
-        assets = ["README.md", "arcticc.json", "main.arcticc", "logic.arcticc", "tests/logic.test.arcticc"]
+        assets = ["README.md", "arcticc.json", "main.arcticc"]
+        if template == "modular":
+            assets.extend(["src/distance.arcticc", "src/report.arcticc", "tests/trip.test.arcticc"])
+        else:
+            assets.extend(["logic.arcticc", "tests/logic.test.arcticc"])
         if template == "desktop":
             assets.append("layout.arcticui")
         entries = {f"{template}/{name}": directory / name for name in assets}

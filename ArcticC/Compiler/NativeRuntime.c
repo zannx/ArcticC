@@ -7,12 +7,13 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
-#include <errno.h>
 #include <limits.h>
-#include <math.h>
-#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
+#ifndef ARCTICC_MODULE_UNIT
+#include <errno.h>
+#include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,7 @@
 #include <windows.h>
 #include <fcntl.h>
 #include <io.h>
+#endif
 #endif
 
 #define AC_MAX_CALL_DEPTH 256
@@ -214,6 +216,81 @@ struct AcModule {
     int has_explicit_exports;
 };
 
+/* Borrowed only for a read-only loop with no calls, allocations or resizes.
+ * The owning variable remains a GC root throughout the loop. */
+typedef struct {
+    const AcValue *values;
+    int32_t count;
+} AcIntegerSequence;
+
+typedef enum {
+    AC_BINARY_EQUAL,
+    AC_BINARY_NOT_EQUAL,
+    AC_BINARY_XOR,
+    AC_BINARY_LESS,
+    AC_BINARY_LESS_EQUAL,
+    AC_BINARY_GREATER,
+    AC_BINARY_GREATER_EQUAL,
+    AC_BINARY_ADD,
+    AC_BINARY_SUBTRACT,
+    AC_BINARY_MULTIPLY,
+    AC_BINARY_DIVIDE,
+    AC_BINARY_REMAINDER
+} AcBinaryOperator;
+
+/* Only this interface crosses translation units in an incremental build.
+ * The runtime and all its mutable state live in a single object. Ordinary
+ * builds keep internal linkage and the existing inlining opportunities. */
+#ifdef ARCTICC_INCREMENTAL
+#define AC_API
+#define AC_API_INLINE
+AcValue ac_null(void);
+AcValue ac_int(int32_t integer);
+AcValue ac_num(long double number);
+AcValue ac_bool(int boolean);
+AcValue ac_text(const char *bytes, size_t length, int is_char);
+AcFlow ac_next(void);
+AcFlow ac_break(void);
+AcFlow ac_continue(void);
+AcFlow ac_fallthrough(void);
+AcFlow ac_return(AcValue value);
+_Noreturn void ac_fail(AcSpan span, const char *format, ...);
+AcValue ac_get(AcScope *scope, size_t slot, const char *name, AcSpan span);
+void ac_assign(AcScope *scope, size_t slot, const char *name, AcValue value, AcSpan span);
+void ac_define(AcScope *scope, const char *name, const char *const *parameters, size_t required,
+    AcValue (*default_value)(size_t), size_t count, size_t variable_count, int is_exported, AcBlock body, AcSpan span);
+void ac_define_type(AcScope *scope, const char *name, const char *const *fields, size_t count, int is_exported,
+    AcSpan span);
+AcValue ac_array(const AcValue *elements, size_t count, AcSpan span);
+AcValue ac_index_get(AcValue target, AcValue index, AcSpan span);
+void ac_check_index_assignment(AcValue target, AcValue index, AcSpan span);
+void ac_index_assign(AcValue target, AcValue index, AcValue value, AcSpan span);
+AcValue *ac_member_slot(AcValue target, const char *name, AcSpan span);
+AcValue ac_member_get(AcValue target, const char *name, AcSpan span);
+void ac_load_module(AcScope *scope, const char *key, const char *alias, size_t alias_slot,
+    size_t variable_count, int has_explicit_exports, AcBlock body, int call_depth, AcSpan span);
+int ac_equal(AcValue left, AcValue right);
+AcValue ac_unary(const char *operation, AcValue operand, AcSpan span);
+AcValue ac_binary(AcBinaryOperator operation, const AcValue *left, const AcValue *right, AcSpan span);
+int ac_truth(AcValue value, const char *context, AcSpan span);
+int ac_matches_call(AcScope *scope, const char *name, AcBlock expected);
+AcCallable ac_prepare_call(AcScope *scope, const char *name, size_t count, const char *const *labels,
+    int call_depth, AcSpan span);
+AcCallable ac_prepare_member_call(AcValue target, const char *name, size_t count, const char *const *labels,
+    int call_depth, AcSpan span);
+AcValue ac_invoke(AcCallable callable, const AcValue *arguments, int call_depth, AcSpan span);
+int ac_run(AcBlock entry, size_t variable_count, int argc, AcArgumentChar **argv);
+int ac_integer_sequence(const AcVariable *variable, AcIntegerSequence *sequence);
+void ac_gc_enter(AcRootFrame *frame, AcScope *scope, AcValue *slots, size_t slot_count);
+AcFlow ac_gc_leave(AcRootFrame *frame, AcFlow flow);
+void ac_gc_safepoint(AcRootFrame *frame);
+#else
+#define AC_API static
+#define AC_API_INLINE static inline
+static _Noreturn void ac_fail(AcSpan span, const char *format, ...);
+#endif
+
+#ifndef ARCTICC_MODULE_UNIT
 #ifdef ARCTICC_ENABLE_WORKERS
 #include <stdatomic.h>
 #ifndef _WIN32
@@ -248,7 +325,6 @@ static AC_TLS int ac_byte_input_at_start;
 static AC_TLS int ac_stdin_binary;
 #endif
 
-static _Noreturn void ac_fail(AcSpan span, const char *format, ...);
 static void ac_runtime_cleanup(void);
 static void ac_scope_dispose(AcScope *scope);
 static AcValue ac_fs_read(AcValue path, AcSpan span);
@@ -275,7 +351,7 @@ static void ac_dict_trace(AcDict *dict);
 static void ac_list_dispose(AcList *list);
 static void ac_dict_dispose(AcDict *dict);
 
-static AcValue ac_null(void)
+AC_API AcValue ac_null(void)
 {
     AcValue value;
     memset(&value, 0, sizeof(value));
@@ -283,7 +359,7 @@ static AcValue ac_null(void)
     return value;
 }
 
-static inline AcValue ac_int(int32_t integer)
+AC_API_INLINE AcValue ac_int(int32_t integer)
 {
     AcValue value = ac_null();
     value.kind = AC_VALUE_NUMBER;
@@ -292,7 +368,7 @@ static inline AcValue ac_int(int32_t integer)
     return value;
 }
 
-static AcValue ac_num(long double number)
+AC_API AcValue ac_num(long double number)
 {
     AcValue value = ac_null();
     if (number >= (long double)INT32_MIN && number <= (long double)INT32_MAX) {
@@ -310,7 +386,7 @@ static inline long double ac_number_value(const AcValue *value)
     return value->is_integer ? (long double)value->as.integer : value->as.number;
 }
 
-static AcValue ac_bool(int boolean)
+AC_API AcValue ac_bool(int boolean)
 {
     AcValue value = ac_null();
     value.kind = AC_VALUE_BOOL;
@@ -318,7 +394,7 @@ static AcValue ac_bool(int boolean)
     return value;
 }
 
-static AcValue ac_text(const char *bytes, size_t length, int is_char)
+AC_API AcValue ac_text(const char *bytes, size_t length, int is_char)
 {
     AcValue value = ac_null();
     value.kind = AC_VALUE_TEXT;
@@ -361,31 +437,31 @@ static AcValue ac_module_value(AcModule *module)
     return value;
 }
 
-static AcFlow ac_next(void)
+AC_API AcFlow ac_next(void)
 {
     AcFlow flow = { AC_NEXT, ac_null() };
     return flow;
 }
 
-static AcFlow ac_break(void)
+AC_API AcFlow ac_break(void)
 {
     AcFlow flow = { AC_BREAK, ac_null() };
     return flow;
 }
 
-static AcFlow ac_continue(void)
+AC_API AcFlow ac_continue(void)
 {
     AcFlow flow = { AC_CONTINUE, ac_null() };
     return flow;
 }
 
-static AcFlow ac_fallthrough(void)
+AC_API AcFlow ac_fallthrough(void)
 {
     AcFlow flow = { AC_FALLTHROUGH, ac_null() };
     return flow;
 }
 
-static AcFlow ac_return(AcValue value)
+AC_API AcFlow ac_return(AcValue value)
 {
     AcFlow flow = { AC_RETURN, value };
     return flow;
@@ -397,7 +473,7 @@ static AcSpan ac_runtime_span(void)
     return span;
 }
 
-static _Noreturn void ac_fail(AcSpan span, const char *format, ...)
+AC_API _Noreturn void ac_fail(AcSpan span, const char *format, ...)
 {
     const char *file = span.file != NULL ? span.file : "<native>";
     int line = span.line > 0 ? span.line : 1;
@@ -1007,7 +1083,7 @@ static void ac_bind_local(AcScope *scope, size_t slot, const char *name, AcValue
     variable->value = value;
 }
 
-static inline AcValue ac_get(AcScope *scope, size_t slot, const char *name, AcSpan span)
+AC_API_INLINE AcValue ac_get(AcScope *scope, size_t slot, const char *name, AcSpan span)
 {
     AcVariable *variable;
 
@@ -1025,7 +1101,7 @@ static inline AcValue ac_get(AcScope *scope, size_t slot, const char *name, AcSp
     return variable->value;
 }
 
-static inline void ac_assign(AcScope *scope, size_t slot, const char *name, AcValue value, AcSpan span)
+AC_API_INLINE void ac_assign(AcScope *scope, size_t slot, const char *name, AcValue value, AcSpan span)
 {
     AcVariable *variable;
 
@@ -1099,7 +1175,7 @@ static int ac_is_print_alias(const char *name)
     return strcmp(name, "izpi\xc5\xa1i") == 0 || strcmp(name, "izpisi") == 0;
 }
 
-static void ac_define(
+AC_API void ac_define(
     AcScope *scope,
     const char *name,
     const char *const *parameters,
@@ -1141,7 +1217,7 @@ static void ac_define(
     function->is_exported = is_exported;
 }
 
-static void ac_define_type(
+AC_API void ac_define_type(
     AcScope *scope,
     const char *name,
     const char *const *fields,
@@ -1173,7 +1249,7 @@ static void ac_define_type(
     type->is_exported = is_exported;
 }
 
-static AcValue ac_array(const AcValue *elements, size_t count, AcSpan span)
+AC_API AcValue ac_array(const AcValue *elements, size_t count, AcSpan span)
 {
     AcArray *array;
     size_t bytes;
@@ -1248,14 +1324,14 @@ static AcValue *ac_index_slot(AcValue target, AcValue index, AcSpan span)
     return &target.as.array->values[position];
 }
 
-static AcValue ac_index_get(AcValue target, AcValue index, AcSpan span)
+AC_API AcValue ac_index_get(AcValue target, AcValue index, AcSpan span)
 {
     if (target.kind == AC_VALUE_LIST || target.kind == AC_VALUE_DICT)
         return ac_collection_get(target, index, span);
     return *ac_index_slot(target, index, span);
 }
 
-static void ac_check_index_assignment(AcValue target, AcValue index, AcSpan span)
+AC_API void ac_check_index_assignment(AcValue target, AcValue index, AcSpan span)
 {
     if (target.kind == AC_VALUE_LIST || target.kind == AC_VALUE_DICT)
         ac_collection_check_assignment(target, index, span);
@@ -1263,7 +1339,7 @@ static void ac_check_index_assignment(AcValue target, AcValue index, AcSpan span
         (void)ac_index_slot(target, index, span);
 }
 
-static void ac_index_assign(AcValue target, AcValue index, AcValue value, AcSpan span)
+AC_API void ac_index_assign(AcValue target, AcValue index, AcValue value, AcSpan span)
 {
     if (target.kind == AC_VALUE_LIST || target.kind == AC_VALUE_DICT)
         ac_collection_assign(target, index, value, span);
@@ -1284,7 +1360,7 @@ static size_t ac_object_field(AcObject *object, const char *name, AcSpan span)
     ac_fail(span, "Type '%s' has no field '%s'.", object->type_name, name);
 }
 
-static AcValue *ac_member_slot(AcValue target, const char *name, AcSpan span)
+AC_API AcValue *ac_member_slot(AcValue target, const char *name, AcSpan span)
 {
     size_t index;
 
@@ -1298,7 +1374,7 @@ static AcValue *ac_member_slot(AcValue target, const char *name, AcSpan span)
     return &target.as.object->fields[index];
 }
 
-static AcValue ac_member_get(AcValue target, const char *name, AcSpan span)
+AC_API AcValue ac_member_get(AcValue target, const char *name, AcSpan span)
 {
     AcVariable *variable;
     size_t index;
@@ -1350,7 +1426,7 @@ static void ac_bind_module_alias(
     ac_bind_local(scope, slot, alias, ac_module_value(module), span);
 }
 
-static void ac_load_module(
+AC_API void ac_load_module(
     AcScope *scope,
     const char *key,
     const char *alias,
@@ -1599,7 +1675,7 @@ static int ac_require_boolean(AcValue value, const char *operation, AcSpan span)
     return value.as.boolean != 0;
 }
 
-static int ac_equal(AcValue left, AcValue right)
+AC_API int ac_equal(AcValue left, AcValue right)
 {
     if (left.kind != right.kind)
         return 0;
@@ -1637,7 +1713,7 @@ static int ac_equal(AcValue left, AcValue right)
     }
 }
 
-static AcValue ac_unary(const char *operation, AcValue operand, AcSpan span)
+AC_API AcValue ac_unary(const char *operation, AcValue operand, AcSpan span)
 {
     long double number;
 
@@ -1656,21 +1732,6 @@ static AcValue ac_unary(const char *operation, AcValue operand, AcSpan span)
 
     ac_fail(span, "Unexpected unary operator '%s'.", operation);
 }
-
-typedef enum {
-    AC_BINARY_EQUAL,
-    AC_BINARY_NOT_EQUAL,
-    AC_BINARY_XOR,
-    AC_BINARY_LESS,
-    AC_BINARY_LESS_EQUAL,
-    AC_BINARY_GREATER,
-    AC_BINARY_GREATER_EQUAL,
-    AC_BINARY_ADD,
-    AC_BINARY_SUBTRACT,
-    AC_BINARY_MULTIPLY,
-    AC_BINARY_DIVIDE,
-    AC_BINARY_REMAINDER
-} AcBinaryOperator;
 
 static const char *const ac_binary_spellings[] = {
     [AC_BINARY_EQUAL] = "==",
@@ -1694,7 +1755,7 @@ static inline AcValue ac_integer_result(int64_t number)
     return ac_num((long double)number);
 }
 
-static AcValue ac_binary(
+AC_API AcValue ac_binary(
     AcBinaryOperator operation,
     const AcValue *left,
     const AcValue *right,
@@ -1793,7 +1854,7 @@ static AcValue ac_binary(
     return ac_num(result);
 }
 
-static int ac_truth(AcValue value, const char *context, AcSpan span)
+AC_API int ac_truth(AcValue value, const char *context, AcSpan span)
 {
     if (value.kind == AC_VALUE_BOOL)
         return value.as.boolean != 0;
@@ -1966,7 +2027,7 @@ static AcFunction *ac_lookup_callable(AcScope *scope, const char *name, AcType *
 
 /* A failed guard must not diagnose a call that a zero-trip loop never makes.
  * A NULL expected body denotes the built-in len or internal $count. */
-static inline int ac_matches_call(AcScope *scope, const char *name, AcBlock expected)
+AC_API_INLINE int ac_matches_call(AcScope *scope, const char *name, AcBlock expected)
 {
     AcType *type;
     AcFunction *function = ac_lookup_callable(scope, name, &type);
@@ -2030,7 +2091,7 @@ static AcCallable ac_prepare_call_in_scope(
     return ac_validate_call(callable, count, span);
 }
 
-static AcCallable ac_prepare_call(
+AC_API AcCallable ac_prepare_call(
     AcScope *scope,
     const char *name,
     size_t count,
@@ -2041,7 +2102,7 @@ static AcCallable ac_prepare_call(
     return ac_prepare_call_in_scope(scope, name, count, labels, call_depth, span, 1, 0);
 }
 
-static AcCallable ac_prepare_member_call(
+AC_API AcCallable ac_prepare_member_call(
     AcValue target,
     const char *name,
     size_t count,
@@ -2116,7 +2177,7 @@ static void ac_sleep(long double milliseconds, AcSpan span)
 #endif
 }
 
-static AcValue ac_invoke(
+AC_API AcValue ac_invoke(
     AcCallable callable,
     const AcValue *arguments,
     int call_depth,
@@ -2296,7 +2357,7 @@ static AcValue ac_invoke(
 #include <curl/curl.h>
 #endif
 
-static int ac_run(AcBlock entry, size_t variable_count, int argc, AcArgumentChar **argv)
+AC_API int ac_run(AcBlock entry, size_t variable_count, int argc, AcArgumentChar **argv)
 {
     AcScope global;
     AcFlow flow;
@@ -2341,3 +2402,4 @@ static int ac_run(AcBlock entry, size_t variable_count, int argc, AcArgumentChar
     ac_runtime_cleanup();
     return EXIT_SUCCESS;
 }
+#endif /* !ARCTICC_MODULE_UNIT */

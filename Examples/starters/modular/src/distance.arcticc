@@ -1,0 +1,7 @@
+export func total(legs) {
+    local km = 0;
+    for (leg : legs) {
+        km = km + leg;
+    }
+    return km;
+}

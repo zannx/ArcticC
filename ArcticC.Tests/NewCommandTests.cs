@@ -31,12 +31,13 @@ public sealed class NewCommandTests : IDisposable
     public void ListsAvailableStarters(string option)
     {
         string usage = Run(["new", option]);
-        foreach (string starter in new[] { "game", "desktop", "microcontroller" })
+        foreach (string starter in new[] { "game", "desktop", "microcontroller", "modular" })
             Assert.Contains(starter, usage, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("game")]
+    [InlineData("modular")]
     [InlineData("desktop")]
     [InlineData("microcontroller")]
     public void GeneratesSelfContainedProjectsWithRunnableTests(string starter)

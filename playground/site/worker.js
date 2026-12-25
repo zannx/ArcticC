@@ -12,13 +12,26 @@ try {
                 } catch (problem) {
                     postMessage({type:'export-error', message:String(problem.message).split('\n')[0]});
                 }
+            } else if (data.type === 'archive') {
+                try {
+                    if (data.bytes) {
+                        postMessage({type:'opened', files:JSON.parse(api.UnpackProject(data.bytes))});
+                    } else {
+                        const bytes = api.PackProject(JSON.stringify(data.files));
+                        postMessage({type:'packed', bytes}, [bytes.buffer]);
+                    }
+                } catch {
+                    postMessage({type:'archive-error'});
+                }
             } else if (data.type === 'flight') {
                 const frame = api.StepFlight(data.ms, data.left, data.right, data.reset);
                 postMessage({type: 'frame', frame: JSON.parse(frame)});
             } else if (data.type === 'highlight') {
                 postMessage({type: 'tokens', revision: data.revision, spans: api.Highlight(data.source)});
             } else if (data.type === 'run') {
-                postMessage({type: 'result', ...JSON.parse(api.Run(data.source, data.input))});
+                const result = data.files ? api.RunProject(JSON.stringify(data.files), data.input)
+                    : api.Run(data.source, data.input);
+                postMessage({type: 'result', ...JSON.parse(result)});
             } else if (data.type === 'check') {
                 for (const [index, test] of data.cases.entries()) {
                     const result = JSON.parse(api.Run(data.source, test.input));

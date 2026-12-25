@@ -1,0 +1,19 @@
+import "std:string" as text;
+import "std:fs" as fs;
+import "std:test" as test;
+
+export func load(folder, name, marker) {
+    local file = fs.readText(folder + name);
+    test.require(file.ok, "Missing Frost Relay asset " + name + ". Restore the original game files.");
+    test.require(len(text.split(file.text, marker)) == 2,
+        "Unrecognized Frost Relay asset " + name + ". Restore its game marker.");
+    return file.text;
+}
+
+export func directory() {
+    local folder = "Examples/sdk/orbit/";
+    if (not fs.isFile(folder + "main.arcticc")) { folder = ""; }
+    test.require(fs.isFile(folder + "main.arcticc") and fs.isFile(folder + "simulation.arcticc"),
+        "Start Frost Relay from the SDK root or Examples/sdk/orbit folder.");
+    return folder;
+}

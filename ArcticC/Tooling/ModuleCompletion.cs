@@ -146,24 +146,24 @@ internal static class ModuleCompletion
 
     private static ImportStatement? ReadImport(EditorToken[] tokens, int index)
     {
-        if (index + 4 >= tokens.Length ||
-            tokens[index].Token is not { Kind: TokenKind.Import } start ||
-            tokens[index + 1] is not { Token: { Kind: TokenKind.String } path, Unterminated: false } ||
-            tokens[index + 2].Token is not { Kind: TokenKind.As } asToken ||
-            tokens[index + 3].Token is not { Kind: TokenKind.Identifier } alias ||
-            tokens[index + 4].Token is not { Kind: TokenKind.Semicolon } end)
+        if (tokens[index].Token is not { Kind: TokenKind.Import } start)
             return null;
 
-        try
+        // Parse just this import even when the expression at the caret is incomplete.
+        var declaration = new List<Token> { start };
+        for (int i = index + 1; i < tokens.Length; i++)
         {
-            // Reuse import validation and string escape decoding, including localized keyword tokens.
-            return (ImportStatement)Parser.Parse(
-                [start, path, asToken, alias, end, new Token(TokenKind.EndOfFile, string.Empty, end.Span)])[0];
+            if (tokens[i] is not { Token: { } token, Unterminated: false } ||
+                token.Kind is not (TokenKind.Identifier or TokenKind.Dot or TokenKind.String or TokenKind.As or TokenKind.Semicolon))
+                return null;
+            declaration.Add(token);
+            if (token.Kind != TokenKind.Semicolon)
+                continue;
+            declaration.Add(new Token(TokenKind.EndOfFile, string.Empty, token.Span));
+            try { return (ImportStatement)Parser.Parse(declaration)[0]; }
+            catch (LanguageException) { return null; }
         }
-        catch (LanguageException)
-        {
-            return null;
-        }
+        return null;
     }
 
     private static IEnumerable<MemberCall> FindOpenCalls(EditorToken[] tokens, int caret)

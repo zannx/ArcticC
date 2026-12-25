@@ -182,7 +182,7 @@ static void ac_gc_collect(void)
     ac_gc_collection_due = ac_heap_bytes >= ac_heap_threshold;
 }
 
-static void ac_gc_enter(AcRootFrame *frame, AcScope *scope, AcValue *slots, size_t slot_count)
+AC_API void ac_gc_enter(AcRootFrame *frame, AcScope *scope, AcValue *slots, size_t slot_count)
 {
     frame->previous = ac_gc_roots;
     frame->scope = scope;
@@ -191,13 +191,13 @@ static void ac_gc_enter(AcRootFrame *frame, AcScope *scope, AcValue *slots, size
     ac_gc_roots = frame;
 }
 
-static AcFlow ac_gc_leave(AcRootFrame *frame, AcFlow flow)
+AC_API AcFlow ac_gc_leave(AcRootFrame *frame, AcFlow flow)
 {
     ac_gc_roots = frame->previous;
     return flow;
 }
 
-static inline void ac_gc_safepoint(AcRootFrame *frame)
+AC_API_INLINE void ac_gc_safepoint(AcRootFrame *frame)
 {
     if (frame->slot_count != 0)
         memset(frame->slots, 0, frame->slot_count * sizeof(*frame->slots));

@@ -244,6 +244,7 @@ internal sealed class NewProjectForm : Form
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
             WrapContents = true,
+            AutoScroll = true,
         };
         Label templateDescription = ProjectDialogStyle.Label(string.Empty);
         void AddTemplate(ProjectTemplate template, string title, string description)
@@ -269,6 +270,8 @@ internal sealed class NewProjectForm : Form
         AddTemplate(ProjectTemplate.ConsoleApplication, "Konzolna aplikacija",
             "Ustvari arcticc.json in main.arcticc za zagon s tipko F5.");
         AddTemplate(ProjectTemplate.Empty, "Prazen projekt", "Ustvari samo arcticc.json.");
+        AddTemplate(ProjectTemplate.Modular, "Modularni projekt",
+            "Ustvari main.arcticc, module za izračun in izpis poti v src/ ter teste v tests/.");
         AddTemplate(ProjectTemplate.VisualApplication, "Vizualna aplikacija",
             "Ustvari postavitev in kodo ArcticC za dogodke v brskalniku.");
         AddTemplate(ProjectTemplate.FreestandingSystem, "Operacijski sistem",

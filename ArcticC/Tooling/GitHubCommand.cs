@@ -7,7 +7,7 @@ namespace ArcticC.Tooling;
 
 internal static class GitHubCommand
 {
-    private const string Usage = "Usage: arcticc github <name> (--playground | --file <path.arcticc> | --starter <game|desktop|microcontroller> [--template]) [--public] [--dry-run]";
+    private const string Usage = "Usage: arcticc github <name> (--playground | --file <path.arcticc> | --starter <modular|game|desktop|microcontroller> [--template]) [--public] [--dry-run]";
     private const int MaxCharacters = 32768;
     private static readonly UTF8Encoding Utf8 = new(false, true);
 

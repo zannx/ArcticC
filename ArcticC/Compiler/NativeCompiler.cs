@@ -28,7 +28,7 @@ internal enum NativeArchitecture
     RiscV64,
 }
 
-internal static class NativeCompiler
+internal static partial class NativeCompiler
 {
     private const string RuntimeResource = "ArcticC.Compiler.NativeRuntime.c";
     private const string CollectionsResource = "ArcticC.Compiler.NativeCollections.c";
@@ -123,7 +123,9 @@ internal static class NativeCompiler
         IReadOnlyDictionary<string, string>? processApplications = null,
         bool enablePackageInstall = false,
         bool hardwarePreview = false,
-        FreestandingDebugBuild? debugBuild = null)
+        FreestandingDebugBuild? debugBuild = null,
+        bool incremental = false,
+        Action<string>? reportBuild = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
@@ -131,6 +133,8 @@ internal static class NativeCompiler
 
         string source = Path.GetFullPath(sourcePath);
         bool freestanding = target == CompilationTarget.Freestanding;
+        if (freestanding && incremental)
+            throw new NativeCompilationException("--incremental is only supported for the native target.");
         if (freestanding && debug)
             throw new NativeCompilationException("--debug is only supported for the native target.");
         if (debugBuild is not null && (!freestanding || elfBootImage || hardwarePreview || overwriteExistingFile))
@@ -177,7 +181,7 @@ internal static class NativeCompiler
         program = freestanding
             ? FreestandingModules.Link(program, source,
                 readSourceModule: debugBuild is null ? null : debugBuild.ReadSource, cancellationToken)
-            : ModuleLoader.Expand(program, source);
+            : ModuleLoader.Expand(program, source, cancellationToken: cancellationToken);
         if (!freestanding)
             SemanticCheck.ValidateTypes(program, freestanding: false, cancellationToken);
         StandardFeatures features = freestanding ? StandardFeatures.None : GetStandardFeatures(program);
@@ -197,7 +201,7 @@ internal static class NativeCompiler
         string loweredCode = freestanding
             ? FreestandingEmitter.Emit(program, layout, bootLayout, desktop,
                 debugBuild?.Sources.Select(input => input.Path).ToArray())
-            : CEmitter.Emit(program, source, debug);
+            : incremental ? string.Empty : CEmitter.Emit(program, source, debug);
         string workspace = Directory.CreateTempSubdirectory("arcticc-native-").FullName;
         string inputName = freestanding ? "kernel.s" : "program.c";
         string inputPath = Path.Combine(workspace, inputName);
@@ -269,14 +273,18 @@ internal static class NativeCompiler
                     arguments.Add("-O2");
                 if (windows)
                     arguments.Add("-municode");
-                arguments.AddRange([inputName, "-o", binaryName, "-lm"]);
+                List<string> link = ["-o", binaryName, "-lm"];
                 if (windows && features.HasFlag(StandardFeatures.Network))
-                    arguments.Add("-lws2_32");
+                    link.Add("-lws2_32");
                 if (useHttp)
-                    arguments.Add(windows ? "-lwinhttp" : "-lcurl");
+                    link.Add(windows ? "-lwinhttp" : "-lcurl");
                 if (useCrypto)
-                    arguments.Add(windows ? "-lbcrypt" : "-lcrypto");
-                RunTool(gcc, workspace, "GCC", cancellationToken, arguments.ToArray());
+                    link.Add(windows ? "-lbcrypt" : "-lcrypto");
+                if (incremental)
+                    BuildIncremental(gcc, workspace, inputName, source, program, debug, arguments, link,
+                        cancellationToken, reportBuild);
+                else
+                    RunTool(gcc, workspace, "GCC", cancellationToken, [.. arguments, inputName, .. link]);
                 VerifyExecutable(binaryPath, architecture);
             }
 

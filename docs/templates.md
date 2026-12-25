@@ -15,15 +15,23 @@ Select **Igra** for the game, **Namizna aplikacija** for the converter or
 **Mikrokrmilnik** for the LED simulator. These options use the same files
 as the CLI and the project downloads on the documentation site.
 
+## Split a project into modules
+
+With CLI 1.6 run `arcticc new modular Trip` or choose **Modularni projekt**
+in the Windows IDE. Run `arcticc run Trip` and `arcticc test Trip` from
+the parent directory. Try the [project walkthrough](release-1.6.md) to
+explore the import graph and edit the modules.
+
 ## Prepare a GitHub project
 
-ArcticC CLI 1.3 accepts `--github` after the destination. The same three
+ArcticC CLI 1.3 accepts `--github` after the destination. The same starter
 projects are available as ZIP files on [Start a project](https://arcticc-playground.clean-gecko-7746.chatgpt.site/publish.html).
 
 ~~~sh
 arcticc new game IceRun --github
 arcticc new desktop Converter --github
 arcticc new microcontroller Pulse --github
+arcticc new modular Trip --github
 ~~~
 
 Each adds `.github/workflows/arcticc.yml` to the new directory. On pushes

@@ -11,6 +11,7 @@ internal enum ProjectTemplate
     Game,
     Desktop,
     Microcontroller,
+    Modular,
 }
 
 internal sealed class ProjectWorkspace
@@ -68,6 +69,9 @@ internal sealed class ProjectWorkspace
     internal string Name => Path.GetFileName(RootPath) is { Length: > 0 } name ? name : RootPath;
 
     internal static string? FindSourcePath(string root) => FindProjectFile(root, SourceDirectoryName, MainFileName);
+
+    internal static string ResolveEntry(string path) => !Directory.Exists(path) ? path :
+        FindSourcePath(path) ?? throw new FileNotFoundException($"Expected main.arcticc or src/main.arcticc in '{path}'.");
 
     internal static string SourceFilePath(string root) => FindSourcePath(root) ??
         (Directory.Exists(Path.Combine(root, SourceDirectoryName)) || Directory.Exists(Path.Combine(root, VisualDirectoryName))
@@ -171,7 +175,7 @@ internal sealed class ProjectWorkspace
             ProjectTemplate.ConsoleApplication => StarterSource,
             ProjectTemplate.Empty => null,
             ProjectTemplate.VisualApplication => VisualSource,
-            ProjectTemplate.FreestandingSystem or ProjectTemplate.Game or ProjectTemplate.Desktop or
+            ProjectTemplate.FreestandingSystem or ProjectTemplate.Game or ProjectTemplate.Desktop or ProjectTemplate.Modular or
                 ProjectTemplate.Microcontroller => null,
             _ => throw new ArgumentOutOfRangeException(nameof(template)),
         };
@@ -201,7 +205,7 @@ internal sealed class ProjectWorkspace
                     Path.Combine(VisualDirectoryName, DesktopLayoutFileName)]);
                 startupSourcePath = Path.Combine(destination, VisualDirectoryName, DesktopLayoutFileName);
             }
-            else if (template is ProjectTemplate.Game or ProjectTemplate.Desktop or ProjectTemplate.Microcontroller)
+            else if (template is ProjectTemplate.Game or ProjectTemplate.Desktop or ProjectTemplate.Microcontroller or ProjectTemplate.Modular)
             {
                 files = StarterFiles(template, github);
                 string entry = template == ProjectTemplate.Desktop ? LayoutFileName : MainFileName;
@@ -255,10 +259,19 @@ internal sealed class ProjectWorkspace
             new("ArcticC.Starter/LICENSE", "LICENSE"),
             new(prefix + ProjectManifest.ManifestFileName, ProjectManifest.ManifestFileName),
             new(prefix + MainFileName, MainFileName),
-            new(prefix + "logic.arcticc", "logic.arcticc"),
             new(prefix + "README.md", "README.md"),
-            new(prefix + "logic.test.arcticc", Path.Combine("tests", "logic.test.arcticc"))
         };
+        if (template == ProjectTemplate.Modular)
+        {
+            files.Add(new(prefix + "distance.arcticc", Path.Combine("src", "distance.arcticc")));
+            files.Add(new(prefix + "report.arcticc", Path.Combine("src", "report.arcticc")));
+            files.Add(new(prefix + "trip.test.arcticc", Path.Combine("tests", "trip.test.arcticc")));
+        }
+        else
+        {
+            files.Add(new(prefix + "logic.arcticc", "logic.arcticc"));
+            files.Add(new(prefix + "logic.test.arcticc", Path.Combine("tests", "logic.test.arcticc")));
+        }
         if (github)
             files.Add(new TemplateFile("ArcticC.Starter/workflow", Path.Combine(".github", "workflows", "arcticc.yml")));
         if (template == ProjectTemplate.Desktop)

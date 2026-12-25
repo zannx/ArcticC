@@ -24,6 +24,7 @@ function markup(project, t) {
           <option value="game">${t('Game · Ice puzzle', 'Igra · Ledena uganka')}</option>
           <option value="desktop">${t('Desktop · Temperature converter', 'Namizje · Pretvornik temperature')}</option>
           <option value="microcontroller">${t('Microcontroller · LED pulses', 'Mikrokrmilnik · Utripanje LED')}</option>
+          <option value="modular">${t('Modules · Trip report', 'Moduli · Poročilo o poti')}</option>
         </select></label>` : `<button id="pub-close" aria-label="${t('Close','Zapri')}">×</button>
         <h2 id="publish-title">${t('Publish to GitHub','Objavi na GitHubu')}</h2>`}
     <p class="pub-summary"></p>
@@ -106,7 +107,7 @@ export function showPublisher(box, lang, source = null) {
     const summary = box.querySelector('.pub-summary');
     if (project) {
         const selected = new URL(location.href).searchParams.get('template');
-        if (['game','desktop','microcontroller'].includes(selected)) starter.value = selected;
+        if (['game','desktop','microcontroller','modular'].includes(selected)) starter.value = selected;
         $('pub-template').onchange = changed;
         starter.onchange = async () => {
             const template = starter.value;
@@ -120,7 +121,9 @@ export function showPublisher(box, lang, source = null) {
             download.textContent = t('Download project ZIP','Prenesi ZIP projekta');
             summary.textContent = t('Includes main.arcticc, logic, tests, a manifest, README, MIT license and a GitHub Actions workflow.',
                 'Vključuje main.arcticc, logiko, teste, manifest, README, licenco MIT in postopek GitHub Actions.')
-                + (template === 'desktop' ? t(' The window layout is in layout.arcticui.', ' Postavitev okna je v layout.arcticui.') : '');
+                + (template === 'desktop' ? t(' The window layout is in layout.arcticui.', ' Postavitev okna je v layout.arcticui.') : '')
+                + (template === 'modular' ? t(' The modules live in src/. Use CLI 1.6+ to generate this starter.',
+                    'Moduli so v mapi src/. Za ustvarjanje te predloge uporabi CLI 1.6 ali novejši.') : '');
             preview.textContent = '…';
             ready = false;
             changed();

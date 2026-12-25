@@ -44,6 +44,7 @@ namespace ArcticC.Syntax
     {
         public string? Alias { get; init; }
         internal SourceSpan PathSpan { get; init; }
+        internal IReadOnlyList<SourceSpan>? NamespaceSpans { get; init; }
         internal SourceSpan? AliasSpan { get; init; }
     }
 

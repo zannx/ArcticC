@@ -1,0 +1,4 @@
+import "./distance.arcticc" as distance;
+export func summary(name, legs) {
+    return name + " · " + distance.total(legs) + " km";
+}

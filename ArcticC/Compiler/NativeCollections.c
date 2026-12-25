@@ -15,14 +15,7 @@ struct AcList {
     size_t capacity;
 };
 
-/* Borrowed only for a read-only loop with no calls, allocations or resizes.
- * The owning variable remains a GC root throughout the loop. */
-typedef struct {
-    const AcValue *values;
-    int32_t count;
-} AcIntegerSequence;
-
-static inline int ac_integer_sequence(const AcVariable *variable, AcIntegerSequence *sequence)
+AC_API_INLINE int ac_integer_sequence(const AcVariable *variable, AcIntegerSequence *sequence)
 {
     if (variable->name == NULL)
         return 0;
