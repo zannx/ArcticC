@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Build the CLI sources as a trimmable dependency, without the native and OS resources. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../ArcticC/*.cs;../../ArcticC/*/*.cs" Exclude="../../ArcticC/obj/**;../../ArcticC/bin/**" />
+    <EmbeddedResource Include="../../Lib/*.arcticc" LogicalName="ArcticC.Library.%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="ArcticC.Playground" />
+  </ItemGroup>
+</Project>

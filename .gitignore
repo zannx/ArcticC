@@ -346,3 +346,5 @@ healthchecksdb
 
 # Installed dependencies are restored from arcticc.lock.json.
 .arcticc/packages/
+/playground/dist/
+/playground/arcticc-web-*/

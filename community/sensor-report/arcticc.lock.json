@@ -1,0 +1,18 @@
+{
+  "format": "arcticc-lock-v1",
+  "roots": {
+    "telemetry": "1.0.0"
+  },
+  "packages": {
+    "series@1.0.0": {
+      "sha256": "794208bf1e67b71840c31ebc3e98bcebf8131e616601541ae32a95ec9752ba3a",
+      "packages": {}
+    },
+    "telemetry@1.0.0": {
+      "sha256": "3367b6fbe8146ec8e31807eb5bda7a5fe93edc0ed164879ef77e6c71f0764db5",
+      "packages": {
+        "series": "1.0.0"
+      }
+    }
+  }
+}

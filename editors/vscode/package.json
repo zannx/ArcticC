@@ -1,27 +1,45 @@
 {
   "name": "arcticc-language",
   "displayName": "ArcticC",
-  "description": "Use the ArcticC language server for .arcticc files.",
-  "version": "1.0.0",
+  "description": "ArcticC syntax highlighting in English and Slovenian, plus diagnostics, completion, navigation and formatting through the ArcticC language server.",
+  "version": "1.1.0",
   "publisher": "arcticc",
   "license": "GPL-2.0-only",
   "repository": { "type": "git", "url": "https://github.com/zannx/ArcticC.git", "directory": "editors/vscode" },
+  "homepage": "https://github.com/zannx/ArcticC",
+  "bugs": { "url": "https://github.com/zannx/ArcticC/issues" },
   "engines": { "vscode": "^1.82.0" },
-  "categories": ["Programming Languages"],
+  "categories": ["Programming Languages", "Formatters", "Linters"],
+  "keywords": ["ArcticC", "Slovenian", "syntax highlighting", "language server", "LSP"],
   "main": "./extension.js",
-  "scripts": { "package": "node package.js" },
+  "scripts": {
+    "sync-grammar": "node grammar.js",
+    "package": "node package.js"
+  },
   "activationEvents": ["onLanguage:arcticc"],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": false },
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Syntax highlighting is available. The language server starts only in trusted workspaces."
+    },
     "virtualWorkspaces": { "supported": false }
   },
   "contributes": {
     "languages": [
       { "id": "arcticc", "aliases": ["ArcticC"], "extensions": [".arcticc"], "configuration": "./language-configuration.json" }
     ],
+    "grammars": [
+      { "language": "arcticc", "scopeName": "source.arcticc", "path": "./syntaxes/arcticc.tmLanguage.json" }
+    ],
     "configuration": {
       "title": "ArcticC",
       "properties": {
+        "arcticc.languageServer.enabled": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Start the ArcticC CLI for diagnostics and code assistance. Disable for syntax highlighting alone. Reload the window after changing this setting."
+        },
         "arcticc.executable": {
           "type": "string",
           "scope": "machine",

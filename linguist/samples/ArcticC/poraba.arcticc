@@ -1,0 +1,22 @@
+#jezik sl
+° SPDX-License-Identifier: MIT °
+uvozi "std:json" kot json;
+func poraba(odčitki: polje): število {
+    lokalno skupaj = 0;
+    za (lokalno i = 1; i < len(odčitki); i = i + 1) {
+        lokalno prirastek = odčitki[i] - odčitki[i - 1];
+        ° Po menjavi števca se odčitki začnejo pri ničli. °
+        če (prirastek < 0) {
+            prirastek = odčitki[i];
+        }
+        skupaj = skupaj + prirastek;
+    }
+    vrni skupaj;
+}
+lokalno meritve = json.tryParse(text: "[124, 132, 151, 3, 7]");
+če (meritve.ok) {
+    lokalno vsota = poraba(meritve.value);
+    izpisi($"Poraba: {vsota} kWh\n");
+} sicer {
+    izpisi($"Napaka: {meritve.error}\n");
+}

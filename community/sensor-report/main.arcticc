@@ -1,0 +1,44 @@
+° SPDX-License-Identifier: MIT °
+import "dep:telemetry" as telemetry;
+import "std:csv" as csv;
+import "std:fs" as fs;
+import "std:json" as json;
+import "std:string" as str;
+import "std:test" as test;
+func numberField(text: string, context: string) {
+    value = str.parseNumber(str.trim(text));
+    test.require(value != null, "Expected a decimal number for " + context);
+    return value;
+}
+func summarize(text: string, trigger: number, reset: number, maxGap: number): dict {
+    rows = csv.parse(text);
+    test.require(len(rows) >= 2, "Expected a CSV header and at least one measurement.");
+    header = rows[0];
+    test.require(len(header) == 3 and header[0] == "sensor" and header[1] == "second" and header[2] == "value", "Expected sensor,second,value");
+    channels = dict();
+    for (i = 1; i < len(rows); i = i + 1) {
+        row = rows[i];
+        where = "record " + (i + 1);
+        test.require(len(row) == 3, "Expected three columns in " + where);
+        sensor = str.trim(row[0]);
+        test.require(sensor != "", "Empty sensor name in " + where);
+        if (!has(channels, sensor)) {
+            channels[sensor] = telemetry.open(trigger, reset, maxGap);
+        }
+        second = numberField(row[1], "the timestamp in " + where);
+        reading = numberField(row[2], "the value in " + where);
+        telemetry.observe(channels[sensor], second, reading);
+    }
+    report = dict();
+    names = keys(channels);
+    for (i = 0; i < len(names); i = i + 1) {
+        report[names[i]] = telemetry.report(channels[names[i]]);
+    }
+    return report;
+}
+arguments = args();
+test.require(len(arguments) == 4, "Usage: sensor-report readings.csv trigger reset max-gap-seconds");
+input = fs.readText(arguments[0]);
+test.require(input.ok, "Cannot read " + arguments[0]);
+result = summarize(input.text, numberField(arguments[1], "trigger"), numberField(arguments[2], "reset"), numberField(arguments[3], "maximum gap"));
+print(json.stringify(result) + "\n");

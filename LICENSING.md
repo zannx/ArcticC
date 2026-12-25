@@ -14,6 +14,10 @@ The rights holders provide these components under the MIT license
 ([LICENSES/MIT.txt](LICENSES/MIT.txt)):
 
 - The ArcticC standard library in `Lib/`.
+- The standalone TextMate grammar and tests in [editors/grammar](editors/grammar/LICENSE).
+  The VS Code client retains its GPL-2.0-only license.
+- The source packages and example applications in [community](community/LICENSE).
+- The language samples in [linguist/samples](linguist/samples).
 - The native application runtime in `ArcticC/Compiler/`:
   - `NativeRuntime.c`
   - `NativeCollections.c`

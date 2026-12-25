@@ -1,0 +1,29 @@
+name: Project showcase
+description: Share a working ArcticC project in English or Slovenian
+title: "[Project] "
+body:
+  - type: input
+    id: repository
+    attributes:
+      label: Public repository / Javni repozitorij
+      placeholder: https://github.com/owner/project
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What does it do? / Kaj projekt počne?
+      description: Explain who uses it and which problem it solves. Omit secrets and personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: usage
+    attributes:
+      label: Try it / Navodila za zagon
+      description: Include the ArcticC version, dependencies, commands and an expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What could ArcticC improve? / Kaj bi v ArcticC izboljšal?

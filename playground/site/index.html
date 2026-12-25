@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080f1c">
+  <meta name="description" content="Run ArcticC programs in English or Slovenian, right in your browser.">
+  <title>ArcticC Playground</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7h-5V2l5 5M10 11l-2 3 2 3m4-6 2 3-2 3"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m8 0h8"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  </svg>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
+      <a class="active" href="#playground" aria-current="page">Playground</a>
+      <button id="libraries">Libraries</button>
+      <a href="https://github.com/zannx/ArcticC/tree/master/docs" target="_blank" rel="noopener">Docs</a>
+      <a class="github" href="https://github.com/zannx/ArcticC" target="_blank" rel="noopener" aria-label="ArcticC on GitHub">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7A11.5 11.5 0 0 0 8.4 23c.6.1.8-.2.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.4-2.3 1.2-3.1-.1-.3-.6-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0C17.3 4.8 18.3 5.1 18.3 5.1c.7 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .4.2.7.8.6A11.5 11.5 0 0 0 12 .7Z"/></svg><span>GitHub</span>
+      </a>
+    </nav>
+  </header>
+  <main class="wrap" id="playground">
+    <div class="hero">
+      <h1>Playground</h1>
+      <p>Write and run ArcticC in your browser.</p>
+    </div>
+    <div class="tools">
+      <label class="picker">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5c4-1 6-1 9 1 3-2 5-2 9-1v14c-4-1-6-1-9 1-3-2-5-2-9-1zM12 6v14"/></svg>
+        <select id="example" aria-label="Choose an example"></select>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+      <button id="reset" title="Reset example" aria-label="Reset example"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.6 8"/></svg></button>
+      <button id="download" title="Download .arcticc" aria-label="Download .arcticc"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
+      <button id="share" title="Copy a link including the source code only" aria-label="Share code"><svg viewBox="0 0 24 24"><path d="m10 14 4-4M7 11l-2 2a4.3 4.3 0 0 0 6 6l3-3M17 13l2-2a4.3 4.3 0 0 0-6-6l-3 3"/></svg><span>Share</span></button>
+      <button id="run" title="Run (Ctrl or Command + Enter)"><svg><use href="#play"/></svg><span>Run</span><kbd>Ctrl ↵</kbd></button>
+    </div>
+    <div class="workspace">
+      <section class="pane editor" aria-label="Source editor">
+        <div class="bar"><svg><use href="#file"/></svg><span>main.arcticc</span><span id="modified" hidden>●</span></div>
+        <div class="editing">
+          <div class="gutter" aria-hidden="true"><pre id="numbers"></pre></div>
+          <div class="overlay">
+            <pre id="paint" aria-hidden="true"></pre>
+            <textarea wrap="off" autocapitalize="off" spellcheck="false" autocomplete="off" autocorrect="off" maxlength="32768" id="source" aria-label="ArcticC code"></textarea>
+          </div>
+        </div>
+        <div class="base"><span id="cursor"></span><span>ArcticC 1.0</span></div>
+      </section>
+      <section class="pane console" aria-label="Console">
+        <div class="bar">
+          <button id="show-output" aria-pressed="true"><svg><use href="#terminal"/></svg>Output</button>
+          <button id="show-input" aria-pressed="false">Input</button>
+          <button id="copy-output" aria-label="Copy output" title="Copy output"><svg><use href="#copy"/></svg></button>
+          <button id="clear" title="Clear output" aria-label="Clear output"><svg viewBox="0 0 24 24"><path d="M3 6h18m-12 0V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7"/></svg></button>
+        </div>
+        <div id="result"><pre id="output"></pre><button id="error" hidden></button></div>
+        <textarea id="input" hidden spellcheck="false" aria-label="Standard input" maxlength="32768" placeholder="One line for each readLine() call"></textarea>
+        <div class="base"><span id="status" role="status">Loading runtime…</span><span id="time"></span></div>
+      </section>
+    </div>
+    <footer><span><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Code runs locally</span><a href="source.zip" download>Source &amp; licenses</a><button id="help">Help</button></footer>
+  </main>
+  <dialog id="library-info">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2>ArcticC libraries</h2>
+    <p>Use the ArcticC CLI from your project directory. These commands require a public registry or a local server. For a private preview, download the source archive and run <code>python community/build_registry.py</code> from its root.</p>
+    <h3>series <small>1.0.0</small></h3>
+    <p>Summarize measurements and compare benchmark samples.</p>
+    <pre id="series"></pre>
+    <h3>telemetry <small>1.0.0</small></h3>
+    <p>Track sensor readings and detect threshold crossings with hysteresis.</p>
+    <pre id="telemetry"></pre>
+    <a href="registry/index.json">Registry index</a> · <a href="community.zip" download>Libraries and sample projects</a>
+  </dialog>
+  <dialog id="guide">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2>Playground help</h2>
+    <p>Pick an example or type your own program. Press Ctrl / ⌘ + Enter to run. Use the Input tab for standard input. Click an error to jump to its location.</p>
+    <p>Share copies a link that includes your code. Anyone with the link can read it. Leave out secrets. Standard input stays in your tab.</p>
+    <p>Each run gets four seconds, 32,768 characters of code and input each, and 65,536 characters of output. Download your file to keep it.</p>
+    <p>Built-in modules include math, collections, string, io, test, json, csv and diff. Use the CLI for files, networking, package imports and native builds.</p>
+    <a href="https://github.com/zannx/ArcticC#readme" target="_blank" rel="noopener">Language guide</a>
+  </dialog>
+  <dialog id="copy-link"><form method="dialog"><button aria-label="Close">×</button></form><h2>Copy manually</h2><textarea readonly aria-label="Text to copy"></textarea></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -8,6 +8,13 @@ ArcticC is a general-purpose programming language with English and Slovenian
 keywords. The interpreter and native compiler are written in C#. Source files
 use the `.arcticc` extension.
 
+Try the [ArcticC Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with six editable programs,
+including a Slovenian example, or [run it locally](playground/README.md).
+For a first project, use the
+[community libraries](community/README.md) to compare benchmarks or analyze
+sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
+or help with [GitHub Linguist support](linguist/README.md).
+
 ## ArcticC 1.0.0
 
 The [1.x compatibility policy](docs/compatibility.md) describes the supported
@@ -21,6 +28,7 @@ can keep using dynamic values.
 | Publish, install and lock source libraries | [Package manager](docs/packages.md) |
 | Compile Linux applications for ARM64 and RISC-V 64 | [Cross compilation and QEMU](docs/linux-targets.md) |
 | Use live diagnostics, completion and navigation in an editor | [Language server and VS Code client](docs/lsp.md) |
+| Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
 See the [release notes](docs/release-1.0.md) for platform limits and verification steps.

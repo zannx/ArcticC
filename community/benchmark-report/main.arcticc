@@ -1,0 +1,66 @@
+° SPDX-License-Identifier: MIT °
+import "dep:series" as stats;
+import "std:csv" as csv;
+import "std:fs" as fs;
+import "std:string" as str;
+import "std:test" as test;
+type Trials {
+    baseline: stats.Summary;
+    current: stats.Summary;
+}
+type Benchmarks {
+    groups: dict;
+    names: list;
+}
+func parseTrials(text: string): Benchmarks {
+    rows = csv.parse(text);
+    test.require(len(rows) >= 2, "Expected a CSV header and at least one pair of timings.");
+    header = rows[0];
+    test.require(len(header) == 3 and header[0] == "case" and header[1] == "baseline_ms" and header[2] == "current_ms", "Expected case,baseline_ms,current_ms");
+    groups = dict();
+    names = list();
+    for (i = 1; i < len(rows); i = i + 1) {
+        row = rows[i];
+        where = "Record " + (i + 1) + " ";
+        test.require(len(row) == 3, where + "must have three columns.");
+        label = str.trim(row[0]);
+        test.require(str.regexIsMatch(label, "^[A-Za-z0-9]"), where + "needs a case starting with a letter or digit.");
+        before = str.parseNumber(str.trim(row[1]));
+        after = str.parseNumber(str.trim(row[2]));
+        test.require(before != null and before > 0, where + "needs a positive baseline.");
+        test.require(after != null and after >= 0, where + "needs a nonnegative current time.");
+        if (!has(groups, label)) {
+            groups[label] = Trials(stats.empty(), stats.empty());
+            push(names, label);
+        }
+        stats.add(groups[label].baseline, before);
+        stats.add(groups[label].current, after);
+    }
+    return Benchmarks(groups, names);
+}
+func rounded(value): string {
+    if (value == null) {
+        return "";
+    }
+    nearest = floor(abs(value) * 100 + 0.5) / 100;
+    if (value < 0 and nearest != 0) {
+        nearest = -nearest;
+    }
+    return "" + nearest;
+}
+func compare(benchmarks: Benchmarks): string {
+    table = list();
+    push(table, ["case", "trials", "baseline_ms", "current_ms", "change_percent", "current_sd_ms"]);
+    names = benchmarks.names;
+    for (i = 0; i < len(names); i = i + 1) {
+        pair = benchmarks.groups[names[i]];
+        delta = (pair.current.mean - pair.baseline.mean) * 100 / pair.baseline.mean;
+        push(table, [names[i], "" + pair.current.count, rounded(pair.baseline.mean), rounded(pair.current.mean), rounded(delta), rounded(stats.deviation(pair.current))]);
+    }
+    return csv.stringify(table);
+}
+arguments = args();
+test.require(len(arguments) == 1, "Usage: benchmark-report timings.csv");
+input = fs.readText(arguments[0]);
+test.require(input.ok, "Cannot read " + arguments[0]);
+print(compare(parseTrials(input.text)));

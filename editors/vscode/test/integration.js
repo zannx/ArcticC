@@ -1,11 +1,19 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const vscode = require('vscode');
 
 async function run() {
     const extension = vscode.extensions.getExtension('arcticc.arcticc-language');
     assert.ok(extension);
+    const [grammar] = extension.packageJSON.contributes.grammars;
+    assert.equal(grammar.scopeName, 'source.arcticc');
+    const syntax = fs.readFileSync(path.join(extension.extensionPath, grammar.path));
+    assert.deepEqual(syntax, fs.readFileSync(path.resolve(__dirname, '../../grammar', grammar.path)));
+    assert.deepEqual(fs.readFileSync(path.join(extension.extensionPath, 'syntaxes/LICENSE.txt')),
+        fs.readFileSync(path.resolve(__dirname, '../../grammar/LICENSE')));
     await extension.activate();
     const document = await vscode.workspace.openTextDocument({
         language: 'arcticc',

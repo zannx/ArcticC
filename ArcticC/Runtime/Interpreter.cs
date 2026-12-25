@@ -634,6 +634,8 @@ public sealed partial class Interpreter
     private object? CallBuiltin(CallExpression call, Scope scope, int callDepth, int depth)
     {
         CheckBuiltinArity(call);
+        if (OperatingSystem.IsBrowser() && call.Name is ("sleep" or "__fs_readText" or "__fs_writeText"))
+            throw new LanguageException(call.Span, $"'{call.Name}' is unavailable in the browser playground.");
         if (call.Name is "print" or "izpisi")
         {
             string firstValue = Format(Evaluate(call.Arguments[0], scope, callDepth, depth));
@@ -656,6 +658,9 @@ public sealed partial class Interpreter
         if (call.Name == "__stdlib")
         {
             string operation = EvaluateStringArgument(call, 0, scope, callDepth, depth);
+            if (OperatingSystem.IsBrowser() && operation.Split('.', 2)[0] is not
+                ("io" or "test" or "string" or "json" or "csv" or "diff"))
+                throw new LanguageException(call.Span, $"'{operation}' is unavailable in the browser playground.");
             if (Evaluate(call.Arguments[1], scope, callDepth, depth) is not ArrayValue arguments)
                 throw new LanguageException(call.Span, "Standard library arguments must be an array.");
             if (operation is "async.spawn" or "async.isDone" or "async.join")

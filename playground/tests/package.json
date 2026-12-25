@@ -1,0 +1,6 @@
+{
+  "name": "arcticc-browser-checks",
+  "private": true,
+  "scripts": { "test": "node smoke.mjs" },
+  "devDependencies": { "playwright": "1.66.1" }
+}

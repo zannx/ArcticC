@@ -1,0 +1,21 @@
+{
+  "name": "arcticc-grammar",
+  "displayName": "ArcticC TextMate grammar",
+  "description": "Standalone TextMate grammar for ArcticC and its Slovenian keyword mode.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": true,
+  "scripts": { "test": "node --test test/grammar.test.js" },
+  "contributes": {
+    "languages": [
+      { "id": "arcticc", "aliases": ["ArcticC"], "extensions": [".arcticc"] }
+    ],
+    "grammars": [
+      { "language": "arcticc", "scopeName": "source.arcticc", "path": "./syntaxes/arcticc.tmLanguage.json" }
+    ]
+  },
+  "devDependencies": {
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  }
+}

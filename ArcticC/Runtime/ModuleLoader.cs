@@ -223,6 +223,10 @@ internal static class ModuleLoader
         private ModuleContext ResolveImport(ImportStatement import, ModuleContext importer)
         {
             string requested = import.Path;
+            if (OperatingSystem.IsBrowser() && requested is not
+                ("std:math" or "std:collections" or "std:io" or "std:test" or "std:string" or
+                 "std:regex-engine" or "std:regex-pattern" or "std:json" or "std:csv" or "std:diff"))
+                throw new LanguageException(import.Span, $"Import '{requested}' is unavailable in the browser playground.");
             if (string.IsNullOrWhiteSpace(requested))
                 throw new LanguageException(import.Span, "Import path cannot be empty.");
 

@@ -1,0 +1,7 @@
+ArcticC:
+  type: programming
+  color: "#14554E"
+  extensions:
+  - ".arcticc"
+  tm_scope: source.arcticc
+  ace_mode: text

@@ -1,0 +1,188 @@
+"""Build the static ArcticC playground, its registry and source downloads (Python 3.10+)."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+REGISTRY = ROOT / "artifacts/community-registry"
+PACK = "microsoft.netcore.app.runtime.mono.browser-wasm"
+IGNORED = {"bin", "obj", "dist", "artifacts", "node_modules", "__pycache__", "test-results", "playwright-report"}
+
+
+def regular(path):
+    """Treat links, junctions and special files as invalid build inputs."""
+    mode = path.lstat()
+    if stat.S_ISLNK(mode.st_mode) or getattr(mode, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError(f"Refusing a linked build path: {path}")
+    if not (stat.S_ISDIR(mode.st_mode) or stat.S_ISREG(mode.st_mode)):
+        raise ValueError(f"Expected an ordinary file or directory: {path}")
+    return path
+
+
+def files(directory, *, sources=False):
+    for path in sorted(regular(directory).iterdir()):
+        if sources and (path.name.startswith(".") or path.name.lower() in IGNORED):
+            continue
+        if regular(path).is_dir():
+            yield from files(path, sources=sources)
+        else:
+            yield path
+
+
+def runtime_notices(assets_file):
+    assets = json.loads(assets_file.read_bytes())
+    for framework in assets["project"]["frameworks"].values():
+        for dep in framework.get("downloadDependencies", []):
+            if dep["name"].lower() != PACK:
+                continue
+            version = re.fullmatch(r"\[(\d+\.\d+\.\d+)(?:,\s*\1)?\]", dep["version"])
+            if not version:
+                raise ValueError(f"Expected an exact browser runtime version, got {dep['version']}")
+            for folder in assets["packageFolders"]:
+                pack = Path(folder) / PACK / version[1]
+                if pack.is_dir():
+                    regular(pack.parent)
+                    regular(pack)
+                    return {f"LICENSES/dotnet/{name}": regular(pack / name)
+                            for name in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT")}
+    raise FileNotFoundError("Cannot locate the exact browser-wasm runtime pack used by dotnet publish.")
+
+
+def select(directory, suffixes, names=()):
+    for path in files(directory, sources=True):
+        if path.name in names or path.suffix.lower() in suffixes:
+            yield path
+
+
+def sources(site):
+    # The registry builder needs the CLI's embedded native and system resources.
+    paths = [ROOT / name for name in ("global.json", "LICENSE", "LICENSING.md", "LICENSES/MIT.txt",
+             "README.md", "docs/packages.md", "ArcticC/ArcticC.csproj", "ArcticC/Compiler/FreestandingFont.OFL.txt",
+             "playground/ArcticC.Playground.csproj", "playground/Playground.cs", "playground/build.py",
+             "playground/runtime/ArcticC.Runtime.csproj")]
+    paths.extend(select(ROOT / "ArcticC", {".cs", ".s", ".c"}))
+    paths.extend(select(ROOT / "Lib", {".arcticc"}, {"LICENSE"}))
+    paths.extend(select(ROOT / "Examples/freestanding-os", {".png", ".svg", ".arcticui", ".arcticc"},
+                        {"arcticc.json", "LICENSING.md"}))
+    paths.extend(select(HERE / "tests", {".js", ".mjs", ".ts", ".arcticc"},
+                        {"package.json", "package-lock.json", "README.md"}))
+    paths.extend(site)
+    if (HERE / "README.md").is_file():
+        paths.append(HERE / "README.md")
+    return {p.relative_to(ROOT).as_posix(): regular(p) for p in paths}
+
+
+def archive(destination, entries, comment=b""):
+    with ZipFile(destination, "x") as out:
+        for name, path in sorted(entries.items()):
+            # Fixed ZIP metadata keeps timestamps and machine-specific paths out of downloads.
+            out.writestr(ZipInfo(name), regular(path).read_bytes(), compress_type=ZIP_DEFLATED)
+        out.comment = comment
+
+
+def fingerprint(directory):
+    # A previous build can be replaced only if no extra or edited files would be lost.
+    digest = hashlib.sha256()
+    for path in files(directory):
+        if path != directory / "source.zip":
+            digest.update(path.relative_to(directory).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return b"ArcticC playground v1 " + digest.hexdigest().encode()
+
+
+def check_output(output):
+    inputs = (REGISTRY, ROOT / "ArcticC", ROOT / "Lib", ROOT / "Examples", ROOT / "community",
+              HERE / "site", HERE / "runtime", HERE / "tests")
+    if output.is_symlink() or any(output == folder or folder in output.parents for folder in inputs):
+        raise ValueError(f"Invalid output directory: {output}")
+    if output.exists() and any(regular(output).iterdir()):
+        download = output / "source.zip"
+        if download.is_file():
+            with ZipFile(regular(download)) as previous:
+                if previous.comment == fingerprint(output):
+                    return
+        raise ValueError(f"Output contains unrelated or modified files. Choose a new --output directory: {output}")
+
+
+def build(stage):
+    published = stage / "published"
+    intermediate = stage / "build"
+    # Apply symbol settings to project references too. The runtime assembly
+    # otherwise embeds an absolute, machine-specific path to its debug data.
+    subprocess.run(["dotnet", "publish", "playground/ArcticC.Playground.csproj", "-c", "Release",
+                    "-p:DebugType=none", "-p:DebugSymbols=false", "-p:EnableDefaultContentItems=false",
+                    "--artifacts-path", intermediate, "-o", published], cwd=ROOT, check=True)
+    notices = runtime_notices(intermediate / "obj/ArcticC.Playground/project.assets.json")
+    subprocess.run([sys.executable, "community/build_registry.py"], cwd=ROOT, check=True)
+
+    result = stage / "site"
+    result.mkdir()
+    framework = published / "wwwroot/_framework"
+    if not (framework / "dotnet.js").is_file():
+        raise FileNotFoundError("dotnet publish produced no _framework/dotnet.js")
+    for path in files(framework):
+        target = result / "_framework" / path.relative_to(framework)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+
+    site = list(select(HERE / "site", {".html", ".js", ".mjs", ".css", ".svg", ".png", ".webp",
+                                      ".ico", ".woff2", ".webmanifest", ".arcticc"}, {"robots.txt"}))
+    for path in site:
+        target = result / path.relative_to(HERE / "site")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            raise ValueError(f"Duplicate site asset: {path}")
+        shutil.copyfile(path, target)
+    if not (result / "index.html").is_file():
+        raise FileNotFoundError("Missing playground/site/index.html")
+
+    for path in files(REGISTRY):
+        target = result / "registry" / path.relative_to(REGISTRY)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+    community = {p.relative_to(ROOT).as_posix(): p for p in select(
+        ROOT / "community", {".arcticc"}, {"arcticc.json", "arcticc.lock.json", "build_registry.py",
+                                          "timings.csv", "readings.csv", "README.md", "LICENSE"})}
+    community["community/.gitattributes"] = ROOT / "community/.gitattributes"
+    archive(result / "community.zip", community)
+    archive(result / "source.zip", sources(site) | community | notices, fingerprint(result))
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=HERE / "dist", help="static site directory")
+    args = parser.parse_args()
+    output = args.output.parent.resolve() / args.output.name
+    check_output(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="arcticc-web-", dir=output.parent) as temp:
+        stage = Path(temp)
+        result = build(stage)
+        check_output(output)
+        previous = stage / "previous"
+        if output.exists():
+            output.rename(previous)
+        try:
+            result.rename(output)
+        except OSError:
+            if previous.exists():
+                previous.rename(output)
+            raise
+    print(f"Built ArcticC playground at {output}")
+
+
+if __name__ == "__main__":
+    main()
