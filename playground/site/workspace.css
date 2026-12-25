@@ -1,0 +1,58 @@
+#open-workspace { color: var(--accent); font-size: 15px; font-weight: 650; padding: 8px 0 }
+#open-workspace:hover { text-decoration: underline; text-underline-offset: 4px }
+#filename, #project-tree button:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.project-mode .hero { padding-block: 27px 22px }
+.project-mode .workspace { grid-template-columns: minmax(192px, 1fr) minmax(0, 3fr) minmax(0, 1.8fr); gap: 12px }
+#project-tools { display: flex; flex-wrap: wrap; gap: 8px }
+#project-tools button { font-size: 14px }
+#save-project, #files .bar button { color: var(--accent) }
+.project-mode #run { margin-left: auto }
+.project-mode .bar, #files .base { padding-inline: 14px }
+.project-mode .console .bar { gap: 12px }
+#files .bar { gap: 4px; padding-right: 7px }
+#files-heading { flex: 1 }
+#files .bar button { padding: 0 7px; height: 34px; border-radius: 6px }
+#files button:hover { color: white; background: #203450 }
+#project-tree { padding: 8px; overflow: auto; font-size: 14px }
+#project-tree > div { display: flex; padding-left: min(calc(var(--level) * 13px), 25%) }
+#project-tree button { border-radius: 6px; min-height: 36px; padding: 0 9px; color: #b0c1dc }
+#project-tree button:first-child { display: block; flex: 1; text-align: left }
+#project-tree button[aria-current] { background: #14353f; color: var(--accent) }
+#project-tree button[aria-expanded]::before { content: '▸'; margin-right: 7px }
+#project-tree button[aria-expanded=true]::before { content: '▾' }
+#project-tree button + button { font-size: 18px; color: #849ab1 }
+#project-tree button + button:hover { background: #422437; color: #ff9aab }
+#project-storage { font-size: 12px; line-height: 1.2 }
+#project-storage[data-warn], #item-error { color: #ffbba4 }
+#files:has([data-warn]) { grid-template-rows: 52px 1fr 60px }
+#item-path { display: block; margin-top: 6px; padding: 10px 12px; font: 16px/1.5 var(--mono); width: 100%; color: var(--text); background: #091423; border-radius: 9px; border: 1px solid #405672 }
+#item-form p { font-size: 14px; overflow-wrap: anywhere }
+#item-create { float: none; font-size: 16px; padding: 12px 20px; font-weight: 650; color: #05272c; background: var(--accent); border-radius: 9px }
+#item-create:hover { background: #92fdeb }
+@media (max-width: 1020px) {
+    .project-mode .workspace { grid-template-columns: 196px minmax(0,1fr) }
+    .project-mode .console { grid-column: 1/-1; height: 265px }
+    .project-mode .hero { padding-block: 18px }
+}
+@media (max-width: 780px) {
+    .project-mode .workspace { grid-template-columns: 100%; gap: 10px }
+    #files { height: auto; grid-template-rows: 42px minmax(0,auto) auto }
+    #files .base { padding-block: 7px }
+    #project-tree { max-height: 160px; padding-block: 5px }
+    .project-mode .tools { display: flex; align-items: flex-start }
+    #project-tools { gap: 6px }
+    #project-tools button { padding: 0 9px; height: 36px }
+    .project-mode .hero h1 { font-size: clamp(29px, 7vw, 36px) }
+    .project-mode .hero .playground-intro { gap: 2px 20px }
+    .project-mode #run { height: 36px }
+    #project-tree > div { padding-left: min(calc(var(--level) * 14px), 36%) }
+}
+@media (max-width: 470px) {
+    .project-mode .tools { display: grid; grid-template-columns: 1.15fr 1fr 1.15fr }
+    #project-tools { display: contents }
+    #project-tools button { padding: 0 3px; font-size: 13px; white-space: nowrap }
+    #project-tools #save-project { grid-column: 3; grid-row: 1 }
+    .project-mode #run { grid-column: 3; grid-row: 2; width: 100%; margin: 0 }
+    .project-mode #source, .project-mode #paint { font-size: 13px; padding-inline: 8px }
+    .project-mode #numbers { font-size: 13px }
+}

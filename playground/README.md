@@ -1,5 +1,44 @@
 # ArcticC Playground
 
+## Multi-file projects in ArcticC 1.6
+
+Choose **Project files** in the editor or open `?project=1` on your local
+Playground. Use `?project=1&lang=sl` for Slovenian project controls. The new
+tab starts with a small weather station or restores one draft saved on this
+origin. Restored and imported code waits for **Run**.
+
+1. Select `src/weather.arcticc` and edit the conversion formula. Press
+   **Run** or Ctrl / ⌘ + Enter from any file to run `main.arcticc`.
+2. Use **New file** to create `src/units.arcticc`. Paste
+   `export func twice(n) { return n * 2; }`. In `main.arcticc`, enter
+   `import src.units;` followed by `print(units.twice(21));`. Run to see
+   `42`. You can also use `import "./src/units.arcticc" as units;`.
+3. Use **New folder** for empty directories. File paths also create missing
+   parent folders. Click a diagnostic to jump to the file and position.
+   The × button next to a file or folder asks before deleting it and all
+   its children. The entry file stays in place.
+4. Choose **Download ZIP** to keep a copy. Extract it locally and run
+   `arcticc run main.arcticc` with CLI 1.6. Use **Open ZIP** to restore
+   the source tree, including empty folders. You can also import the
+   Playground's `modular.zip` starter or use **Open folder** in browsers
+   that support directory selection. Choose the folder containing
+   `main.arcticc`. Keep your original license, README and project metadata
+   separately. Only the ArcticC sources and their folders are exported.
+
+The project is stored locally in this browser. Download a ZIP before
+clearing site data or replacing the draft. If another tab has changed
+the saved project, the editor warns and keeps your edits in the current
+tab. Console input and output are never included in the draft or ZIP.
+
+Project limits are 64 files and folders combined, 32,768 UTF-16 code units
+per file, 262,144 per project and 1 MiB per imported archive. Use relative
+paths up to 180 characters, with letters, digits, hyphens, underscores and
+interior dots. Files use the lowercase `.arcticc` extension. Local imports
+resolve relative to the importing file and stay inside the project. The
+worker reads from memory. It never follows imports onto your computer or
+the network. Review unfamiliar code before running it. Share, GitHub
+publishing, app and WASM exports remain in the single-file editor.
+
 ## ArcticC 1.5.0
 
 In the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/), choose **Export app** to
@@ -94,12 +133,12 @@ python -B -m unittest discover -s community -p 'test_*.py'
   as the CLI. The .NET linker removes unused code. Compiler and OS template
   resources stay out of the browser runtime. `Playground.cs` uses the real
   lexer for highlighting, then parses and interprets each run with fresh I/O.
-- A dedicated worker runs the program locally. Closing the page loses edits.
+- A dedicated worker runs the program locally. Closing the single-file editor loses edits.
   Download `main.arcticc` to keep them. Share encodes the program in the URL
   fragment. Anyone with the link can read the code. Input is omitted.
   Only the built-in starter runs on page load. Review shared code before running.
 - Each run has four seconds. Stop and timeouts discard the entire worker.
-  Code and input are each limited to 32,768 UTF-16 code units. The output
+  Each source file and the input are limited to 32,768 UTF-16 code units. The output
   budget is 65,536 units including standard error. These limits cannot
   guarantee a memory bound. Keep very large workloads in the CLI.
 - Supported imports are `std:math`, `std:string`, `std:collections`, `std:io`,

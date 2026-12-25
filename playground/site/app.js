@@ -3,17 +3,20 @@ import {setupExport} from './export.js';
 import {setupPublish} from './publish.js';
 import {examples} from './examples.js';
 import {openCourse} from './learn.js';
+import {openWorkspace} from './workspace.js';
 
 const $ = id => document.getElementById(id);
 const source = $('source'), input = $('input'), run = $('run'), picker = $('example');
 const output = $('output'), error = $('error'), status = $('status'), paint = $('paint');
 const kinds = ['kw', 'directive', 'string', 'num', 'comment', 'op', 'punct', 'invalid'];
 let worker, startupTimer, deadline, started, ready = false, running = false;
-let revision = 0, pending = false, highlightTimer, toastTimer, lastRun, failedAt;
+let revision = 0, edition = 0, pending = false, highlightTimer, toastTimer, lastRun, failedAt;
 let selected = 0;
-let exercise, checking = false;
+let project, exercise, checking = false;
 if (new URL(location.href).searchParams.get('lang') === 'sl') {
     const game = $('play-frost-relay');
+    $('open-workspace').textContent = 'Datoteke projekta ↗';
+    $('open-workspace').href = '?project=1&lang=sl';
     $('preview-page').textContent = 'Predogled strani ↗';
     $('page-heading').textContent = 'Predogled spletne strani';
     game.lang = 'sl';
@@ -24,7 +27,7 @@ setupPublish(source);
 setupExport(source);
 
 function showStatus(text, state = '') {
-    status.textContent = text;
+    status.textContent = project?.messages[text] ?? text;
     status.dataset.state = state;
 }
 function toast(text) {
@@ -90,10 +93,15 @@ function dirty() {
 function changed() {
     // Autostart only the bundled example. Edits during startup require an explicit run.
     if (!running) pending = false;
-    ++revision;
+    ++edition;
     exercise?.resetFeedback();
-    $('modified').hidden = !dirty();
+    $('modified').hidden = !!project || !dirty();
     if (lastRun !== undefined && !running) showStatus('Edited · run again');
+    refreshEditor();
+}
+// Switching files changes highlighting, but keeps diagnostics from this run valid.
+function refreshEditor() {
+    ++revision;
     colorize('');
     $('numbers').textContent = source.value.split('\n').map((_, i) => i + 1).join('\n');
     cursor();
@@ -116,7 +124,7 @@ function loadExample(index, draft) {
 function busy(value) {
     running = value;
     run.classList.toggle('running', value);
-    const labels = exercise?.labels ?? {stop: 'Stop', run: 'Run'};
+    const labels = exercise?.labels ?? project?.labels ?? {stop: 'Stop', run: 'Run'};
     run.querySelector('span').textContent = value ? labels.stop : labels.run;
     run.querySelector('use').setAttribute('href', value ? '#stop' : '#play');
     run.title = value ? labels.stop : labels.run + ' (Ctrl / ⌘ + Enter)';
@@ -160,12 +168,14 @@ function start() {
                 $('preview-page').hidden = !!data.Error || !/^\s*<!doctype\s+html\s*>/i.test(data.Output);
                 $('time').textContent = Math.round(performance.now() - started) + ' ms';
                 if (data.Error) {
-                    failedAt = [data.Line, data.Column];
-                    error.textContent = (data.Line ? 'Line ' + data.Line + ', column ' + data.Column + '\n' : '') + data.Error;
+                    failedAt = [data.Line, data.Column, data.File];
+                    error.textContent = (data.File ? data.File + ' · ' : '') +
+                        (data.Line ? (project?.labels.line ?? 'Line') + ' ' + data.Line + ', ' +
+                            (project?.labels.column ?? 'column') + ' ' + data.Column + '\n' : '') + data.Error;
                     error.hidden = false;
                     showStatus('Error', 'error');
                 } else showStatus('Completed', 'success');
-                if (lastRun !== revision) showStatus('Edited · run again');
+                if (lastRun !== edition) showStatus('Edited · run again');
                 else if (data.check) {
                     exercise.finish(data);
                     if (!data.check.passed && !data.Error) showStatus('Output differs', 'error');
@@ -200,12 +210,12 @@ function execute() {
     }
     pending = false;
     busy(true);
-    lastRun = revision;
+    lastRun = edition;
     showStatus('Running…');
     started = performance.now();
     worker.postMessage(checking
         ? {type: 'check', source: source.value, cases: exercise.cases}
-        : {type: 'run', source: source.value, input: input.value});
+        : {type: 'run', source: source.value, files: project?.files(), input: input.value});
     deadline = setTimeout(() => cancel('Stopped · 4 second limit'), 4000);
 }
 function restart() {
@@ -226,7 +236,10 @@ document.addEventListener('keydown', event => {
     }
 });
 source.addEventListener('scroll', syncScroll);
-source.addEventListener('input', changed);
+source.addEventListener('input', () => {
+    project?.edit();
+    changed();
+});
 input.addEventListener('input', changed);
 document.addEventListener('selectionchange', cursor);
 source.addEventListener('selectionchange', cursor);
@@ -234,7 +247,8 @@ $('show-input').onclick = () => showInput(true);
 $('show-output').onclick = () => showInput(false);
 $('clear').onclick = clearOutput;
 error.onclick = () => {
-    if (lastRun !== revision || !failedAt[0]) return;
+    if (lastRun !== edition || !failedAt[0]) return;
+    if (project && !project.select(failedAt[2])) return;
     const lines = source.value.split('\n');
     const start = lines.slice(0, failedAt[0] - 1).reduce((n, line) => n + line.length + 1, 0);
     const offset = start + failedAt[1] - 1;
@@ -295,7 +309,16 @@ function sharedCode() {
     return true;
 }
 if (/Mac|iPhone|iPad/.test(navigator.platform)) run.querySelector('kbd').textContent = '⌘ ↵';
-exercise = openCourse(loadExample);
-loadExample(exercise?.index ?? 0);
-pending = !exercise && !sharedCode();
+project = openWorkspace(source, refreshEditor, changed, toast, () => {
+    if (running) cancel();
+    clearOutput();
+    input.value = '';
+    showInput(false);
+});
+if (project) busy(false);
+else {
+    exercise = openCourse(loadExample);
+    loadExample(exercise?.index ?? 0);
+    pending = !exercise && !sharedCode();
+}
 start();

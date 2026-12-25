@@ -4,10 +4,11 @@ namespace ArcticC.Tooling;
 
 internal static class NewCommand
 {
-    private const string Usage = "Usage: arcticc new <game|desktop|microcontroller> <directory> [--github] or arcticc new --list";
+    private const string Usage = "Usage: arcticc new <modular|game|desktop|microcontroller> <directory> [--github] or arcticc new --list";
 
     internal static ProjectTemplate? Starter(string name) => name.ToLowerInvariant() switch
     {
+        "modular" => ProjectTemplate.Modular,
         "game" => ProjectTemplate.Game,
         "desktop" => ProjectTemplate.Desktop,
         "microcontroller" => ProjectTemplate.Microcontroller,
@@ -21,6 +22,7 @@ internal static class NewCommand
             output.WriteLine(Usage);
             output.WriteLine("  --github         Include a GitHub Actions workflow for strict checks and tests.");
             output.WriteLine("Choose a new directory inside an existing folder.");
+            output.WriteLine("  modular          Build a trip report with separate source modules and tests.");
             output.WriteLine("  game             Play a terminal puzzle on a grid of ice.");
             output.WriteLine("  desktop          Convert temperatures in the visual project host.");
             output.WriteLine("  microcontroller  Simulate LED pulses and generate an Arduino sketch.");
@@ -51,6 +53,8 @@ internal static class NewCommand
             output.WriteLine("From the project directory, run:");
             output.WriteLine("  arcticc test");
             output.WriteLine(template == ProjectTemplate.Desktop ? "  arcticc serve ." : "  arcticc run main.arcticc");
+            if (template == ProjectTemplate.Modular)
+                output.WriteLine("  arcticc graph .");
             return 0;
         }
         catch (Exception exception) when (exception is ProjectManifestException or IOException or

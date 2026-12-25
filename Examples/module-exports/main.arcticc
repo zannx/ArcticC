@@ -1,4 +1,4 @@
-import "./racun.arcticc" as racun;
+import racun;
 
 cena = racun.Cena(racun.sestej(2, 3), "EUR");
 izpisi("Sestevek: ");

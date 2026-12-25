@@ -77,7 +77,8 @@ internal sealed partial class EditorForm
         return IsQuickOpenManifest(path) ? IdeIcon.Project : IdeIcon.NewFile;
     }
 
-    private static List<string> CollectQuickOpenFiles(string root, CancellationToken cancellation, out bool scanLimited)
+    private static List<string> CollectQuickOpenFiles(string root, CancellationToken cancellation, out bool scanLimited,
+        bool requireComplete = false)
     {
         var files = new List<string>();
         var pendingDirectories = new Queue<string>();
@@ -86,7 +87,7 @@ internal sealed partial class EditorForm
         var options = new EnumerationOptions
         {
             AttributesToSkip = 0,
-            IgnoreInaccessible = true,
+            IgnoreInaccessible = !requireComplete,
         };
 
         while (pendingDirectories.TryDequeue(out string? directory) &&
@@ -109,7 +110,8 @@ internal sealed partial class EditorForm
 
                     if (entry is DirectoryInfo)
                     {
-                        if (!QuickOpenBuildDirectories.Contains(entry.Name))
+                        if (!QuickOpenBuildDirectories.Contains(entry.Name) &&
+                            (!requireComplete || !File.Exists(Path.Combine(entry.FullName, ProjectManifest.ManifestFileName))))
                             pendingDirectories.Enqueue(entry.FullName);
                     }
                     else if (IsQuickOpenSource(entry.Name))
@@ -118,7 +120,7 @@ internal sealed partial class EditorForm
                     }
                 }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (!requireComplete && exception is IOException or UnauthorizedAccessException)
             {
                 // Continue with folders that stayed available during the search.
             }

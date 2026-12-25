@@ -28,7 +28,8 @@ internal static partial class SourceNavigation
             IReadOnlyList<Statement> program = ParseCompleteStatements(source, sources.EntryPath);
             cancellationToken.ThrowIfCancellationRequested();
             ImportStatement? import = program.OfType<ImportStatement>().FirstOrDefault(candidate =>
-                selected.Span == candidate.PathSpan || selected.Span == candidate.AliasSpan);
+                selected.Span == candidate.PathSpan || selected.Span == candidate.AliasSpan ||
+                candidate.NamespaceSpans?.Contains(selected.Span) == true);
             if (import is not null)
                 return sources.OpenImport(import);
             if (selected.Kind != TokenKind.Identifier)

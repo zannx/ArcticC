@@ -15,6 +15,15 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
+## In development · ArcticC 1.6.0
+
+[Work across files](docs/release-1.6.md) with the modular starter, dotted
+imports, an interactive dependency graph, [IDE refactoring](docs/refactoring.md)
+and [incremental GCC builds](docs/incremental.md). Try `arcticc new modular Trip`
+then `arcticc run Trip` with a build from this branch. The
+[local Playground](playground/README.md) opens a project with `?project=1`.
+Single-file programs still work as before.
+
 ## New in ArcticC 1.5.0
 
 [Try the seven additions](docs/release-1.5.md). Build a [website or a
@@ -310,7 +319,8 @@ dotnet run --project ArcticC.Ide -c Release
 ~~~
 
 Omit the argument to see the startup screen. **Odpri projekt** opens an
-existing `arcticc.json` project. **Ustvari projekt** offers seven templates.
+existing `arcticc.json` project. **Ustvari projekt** offers eight templates in 1.6.
+Choose **Modularni projekt** to start with source modules and tests.
 **Konzolna aplikacija** is the default and creates `arcticc.json` with a runnable
 `main.arcticc`. **Prazen projekt** creates only `arcticc.json`, so you can add
 your own source files. **Vizualna aplikacija** creates a browser interface and

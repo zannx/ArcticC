@@ -13,6 +13,11 @@ arcticc github my-program --file main.arcticc --dry-run
 
 For a real upload, install [GitHub CLI](https://cli.github.com/) as `gh` on your PATH, then run `gh auth login --hostname github.com`. Use an account that can create repositories. Starters include an Actions workflow. If your login lacks workflow access, review and grant it with `gh auth refresh --hostname github.com --scopes workflow` before creating the repository.
 
+With CLI 1.6, use `arcticc github my-trip --starter modular --dry-run` to
+preview a new multi-file starter and its workflow. To transfer an edited
+Playground project, download the source ZIP and review it locally. The
+Playground pairing dialog transfers one program at a time.
+
 ## Send one Playground program
 
 1. Run your own program in the editor. Choose **Publish to GitHub** and review the snapshot of `main.arcticc`. Remove private data, keys and code you cannot share. Only the editor text is included. Standard input, output, lesson progress and other files stay in the browser.

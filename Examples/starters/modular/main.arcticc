@@ -1,0 +1,2 @@
+import "./src/report.arcticc" as report;
+print(report.summary("Lakeside", [12, 8, 5]) + "\n");

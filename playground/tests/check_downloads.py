@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ".github/workflows/arcticc.yml"
-TEMPLATES = ("game", "desktop", "microcontroller")
+TEMPLATES = ("game", "desktop", "microcontroller", "modular")
 TASKS = ("ascent", "uptime", "battery", "relay")
 INVALID_PARTS = {"", ".", "..", ".git", "__pycache__", "node_modules", "obj", "bin"}
 
@@ -47,7 +47,8 @@ def check_sources(site):
         "playground/tests/export.mjs", "playground/tests/cup.mjs", "docs/web-export.md", "docs/sqlite.md", "docs/relay-cup.md",
         "ArcticC/Compiler/WasmCompiler.cs", "ArcticC/Tooling/ExportCommand.cs", "ArcticC/Runtime/SqliteNative.cs",
         "Examples/sdk/orbit/sound.js", "Examples/sdk/site/main.arcticc", "Examples/sdk/wasm/measure.arcticc",
-        "Examples/sdk/orbit/simulation.arcticc", "playground/site/worker.js", "playground/tests/frost-relay.mjs",
+        "Examples/sdk/orbit/simulation.arcticc", "Examples/sdk/orbit/assets.arcticc", "Examples/sdk/api/stations.arcticc",
+        "playground/site/worker.js", "playground/tests/frost-relay.mjs",
         "playground/site/frost-relay.html", "playground/site/frost-relay.css",
         "playground/site/frost-relay.js", "playground/site/frost-scene.js",
         "playground/site/index.html", "playground/site/academy.js", "playground/site/projects.js",
@@ -63,7 +64,7 @@ def check_sources(site):
             require(source[name] == (ROOT / name).read_bytes(), f"Stale source.zip file: {name}")
 
     kit = read(site / "browser-kit.zip")
-    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-1.5.0.txt", "LICENSE",
+    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-1.6.0.txt", "LICENSE",
              "LICENSES/dotnet/THIRD-PARTY-NOTICES.TXT", "source.zip"} <= kit.keys(), "Incomplete browser kit")
     require("main.arcticc" not in kit and len(kit["source.zip"]) > 0, "Invalid browser kit")
     for path in ("app.js", "app.css", "index.html", "static-page.js"):
@@ -86,7 +87,11 @@ def check_starters(site, source, workflow):
     require(starter == {"arcticc-starter/" + p: source["community/starter/" + p].replace(b"\r\n", b"\n")
                         for p in files}, "Unexpected starter content")
     for name in TEMPLATES:
-        paths = {"main.arcticc", "logic.arcticc", "tests/logic.test.arcticc", "arcticc.json", "README.md"}
+        paths = {"main.arcticc", "arcticc.json", "README.md"}
+        if name == "modular":
+            paths.update({"src/report.arcticc", "src/distance.arcticc", "tests/trip.test.arcticc"})
+        else:
+            paths.update({"logic.arcticc", "tests/logic.test.arcticc"})
         if name == "desktop":
             paths.add("layout.arcticui")
         expected = {f"{name}/{p}": source[f"Examples/starters/{name}/{p}"] for p in paths}
@@ -102,6 +107,7 @@ def check_starters(site, source, workflow):
     require({"Examples/sdk/contact/layout.arcticui", "Examples/sdk/contact/main.arcticc",
              "Examples/sdk/sqlite/main.arcticc", "Examples/sdk/wasm/measure.arcticc", "Examples/sdk/orbit/sound.js",
              "Examples/sdk/orbit/index.html", "Examples/sdk/orbit/player.js", "Examples/sdk/api/main.arcticc",
+             "Examples/sdk/orbit/assets.arcticc", "Examples/sdk/api/stations.arcticc",
              "Examples/sdk/verify.py", "Examples/sdk/desktop/layout.arcticui",
              "Examples/sdk/desktop/arcticc.json", "README.md"} <= sdk.keys(), "Incomplete SDK")
     require(sdk["Lib/sqlite.arcticc"] == source["Lib/sqlite.arcticc"], "Stale SQLite module")

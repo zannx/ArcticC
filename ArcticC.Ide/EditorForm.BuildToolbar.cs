@@ -31,6 +31,10 @@ internal sealed partial class EditorForm
     };
 
     private readonly IdeIconButton buildButton = MakeCommandButton(IdeIcon.Build);
+    private readonly CheckBox incrementalBuild = new()
+    {
+        Text = "Inkrementalno", AutoSize = true, ForeColor = TextColor, Margin = new Padding(6, 8, 2, 0)
+    };
     private readonly Label buildConfigurationLabel = MakeLabel("Konfiguracija");
     private readonly Label buildPlatformLabel = MakeLabel("Platforma");
     private readonly Label systemBuildPlatform = MakeLabel("x86 · Multiboot");
@@ -83,6 +87,8 @@ internal sealed partial class EditorForm
 
         buildButton.Margin = new Padding(0, 2, 0, 0);
         AddToolbarButton(toolbar, buildButton, "Prevedi .exe", "Prevedi v samostojni .exe (Ctrl+Shift+B)", () => _ = BuildWorkspaceAsync());
+        shortcuts.SetToolTip(incrementalBuild, "Pri gradnji za računalnik ponovno uporabi nespremenjene prevedene module.");
+        toolbar.Controls.Add(incrementalBuild);
         bootImageInspectorButton.Margin = new Padding(6, 2, 0, 0);
         AddToolbarButton(toolbar, bootImageInspectorButton, BootImageInspectorName, BootImageInspectorHint, ShowBootImageInspector);
         arcticFsBrowserButton.Margin = new Padding(6, 2, 0, 0);
@@ -144,6 +150,8 @@ internal sealed partial class EditorForm
         else
             SetCommandHint(buildButton, "Prevedi .exe", "Prevedi v samostojni .exe (Ctrl+Shift+B)");
         buildButton.Enabled = available && CanRunProject;
+        incrementalBuild.Visible = !workspaceIsFreestanding;
+        incrementalBuild.Enabled = available;
         SetCommandVisible(bootImageInspectorButton, workspaceIsFreestanding);
         bootImageInspectorButton.Enabled = !IsDocumentLocked;
         SetCommandVisible(arcticFsBrowserButton, workspaceIsFreestanding);

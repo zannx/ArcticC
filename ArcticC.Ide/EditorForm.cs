@@ -225,6 +225,14 @@ internal sealed partial class EditorForm : Form
                 () => _ = FindReferencesAsync(), "Alt+F7", CanFindReferences),
             new("Preimenuj simbol", "Pripravi predogled varnega preimenovanja funkcije", IdeIcon.Rename,
                 RenameSourceSymbol, "Shift+F6", CanFindReferences),
+            new("Samodejno uvozi simbol", "Dodaj uvoz za funkcijo ali konstruktor pod kazalcem", IdeIcon.Search,
+                () => _ = RefactorModuleAsync(move: false), "Ctrl+.", CanFindReferences && documentPath is not null),
+            new("Premakni funkcijo v modul", "Premakni deklaracijo in posodobi klice v projektu", IdeIcon.Rename,
+                () => _ = RefactorModuleAsync(move: true), "Ctrl+Shift+R", CanFindReferences && documentPath is not null),
+            new("Graf odvisnosti", "Pokaži uvoze med moduli projekta", IdeIcon.Project,
+                ShowDependencyGraph, Enabled: !IsDocumentLocked),
+            new("Shrani vse", "Shrani vse spremenjene zavihke", IdeIcon.Save,
+                SaveAllDocuments, "Ctrl+Shift+S", !IsDocumentLocked),
             new("Zmogljivost", "Pokaži trajanje, CPU in izmerjeni pomnilnik", IdeIcon.Memory,
                 () => activityTabs.SelectedTab = performancePage),
         };
@@ -433,6 +441,15 @@ internal sealed partial class EditorForm : Form
                 return true;
             case Keys.Shift | Keys.F6:
                 RenameSourceSymbol();
+                return true;
+            case Keys.Control | Keys.OemPeriod:
+                _ = RefactorModuleAsync(move: false);
+                return true;
+            case Keys.Control | Keys.Shift | Keys.R:
+                _ = RefactorModuleAsync(move: true);
+                return true;
+            case Keys.Control | Keys.Shift | Keys.S:
+                SaveAllDocuments();
                 return true;
             case Keys.Alt | Keys.Left:
                 NavigateBack();

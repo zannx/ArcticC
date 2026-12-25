@@ -84,14 +84,30 @@ The [standard library](standard-library.md) is embedded in the application and
 .NET tool package. An unknown `std:` name produces a diagnostic. Bundled
 modules may import other bundled modules.
 
-Other import strings are filesystem paths to ArcticC source; local module
+In 1.6 a dotted name also binds a module namespace. The loader replaces dots
+with path separators, adds `.arcticc` and looks next to the file containing
+the import. The last identifier is the default alias. An explicit `as`
+chooses another alias, which is useful when two modules have the same name.
+
+~~~arcticc
+import src.billing.tax;
+import src.billing.tax as vat;
+print(tax.total(100));
+~~~
+
+Both imports above name the same module as `import "./src/billing/tax.arcticc" as tax;`.
+The short form `import tax;` selects the adjacent `tax.arcticc`. Use quoted
+paths for parent directories, filenames with punctuation and the `std:` or
+`dep:` schemes. No global module search is performed for dotted names.
+
+Other import strings are filesystem paths to ArcticC source. Local module
 filenames should use the `.arcticc` extension. Relative paths are resolved from
-the directory containing the importing file; absolute paths are accepted.
+the directory containing the importing file. Absolute paths are accepted.
 Source read from standard input and code entered in the REPL resolve relative
-imports from the process's current working directory. The path must be a
+imports from the process's current working directory. A quoted path must be a
 nonempty, non-whitespace string literal and supports the usual string escapes.
 
-An import with `as` executes the imported file in its own scope. For a module
+A named import executes the imported file in its own scope. For a module
 with the default visibility, access variables, functions, types, and nested
 aliases with `alias.name`. Module
 functions can update their own state. The caller can read namespace members
@@ -101,7 +117,7 @@ share one initialized instance during a run. Repeating the same binding is
 allowed. An alias cannot replace a different variable binding in the same
 scope.
 
-An import without `as` executes the imported statements in the importer's
+A quoted import without `as` executes the imported statements in the importer's
 scope in source order, as if written at the import site. Repeating such an
 import within the same scope executes its body once. A circular import is a
 language diagnostic.

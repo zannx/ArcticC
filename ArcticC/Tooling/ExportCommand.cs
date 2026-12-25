@@ -100,8 +100,8 @@ internal static class ExportCommand
             }
             if (names.Contains("main.arcticc") || archive.GetEntry("index.html") == null || archive.GetEntry("worker.js") == null ||
                 archive.GetEntry("_framework/dotnet.js") == null || archive.GetEntry("source.zip") == null ||
-                archive.GetEntry("ArcticC-1.5.0.txt") == null)
-                throw new InvalidDataException("Expected an ArcticC 1.5.0 browser kit.");
+                archive.GetEntry("ArcticC-1.6.0.txt") == null)
+                throw new InvalidDataException("Expected an ArcticC 1.6.0 browser kit.");
             var main = archive.CreateEntry("main.arcticc", CompressionLevel.NoCompression);
             main.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
             using var stream = main.Open();

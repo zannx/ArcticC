@@ -12,8 +12,10 @@ import { testFrostRelay } from './frost-relay.mjs';
 import { testPublish } from './publish.mjs';
 import { testEcosystem, testResume } from './ecosystem.mjs';
 import { testCourse } from './learn.mjs';
+import { testWorkspace } from './workspace.mjs';
 
-const root = fileURLToPath(new URL('../dist/', import.meta.url));
+const root = process.env.PLAYGROUND_SITE ? resolve(process.env.PLAYGROUND_SITE)
+    : fileURLToPath(new URL('../dist/', import.meta.url));
 const mime = { '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml',
     '.wasm':'application/wasm', '.html':'text/html', '.json':'application/json' };
 const requests = [];
@@ -164,6 +166,7 @@ try {
     await testPublish(page, url);
     await testCatalog(page, url);
     await testFrostRelay(browser, url);
+    await testWorkspace(browser, url);
     await testCup(browser, url);
     await testExport(browser, url);
     await testPeople(page, url);

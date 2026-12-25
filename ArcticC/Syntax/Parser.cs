@@ -178,18 +178,33 @@ namespace ArcticC.Syntax
 
             private ImportStatement ParseImport(Token importToken)
             {
-                var pathToken = Expect(
-                    TokenKind.String,
-                    "Expected a string literal after 'import'.");
-                var path = DecodeQuotedLiteral(pathToken);
-                if (string.IsNullOrWhiteSpace(path))
+                Token pathToken = Current;
+                string path;
+                List<SourceSpan>? namespaceSpans = null;
+                Token? alias = null;
+                if (Match(TokenKind.Identifier))
                 {
-                    throw new LanguageException(
-                        pathToken.Span,
-                        "Import path cannot be empty or whitespace.");
+                    // A dotted namespace maps deterministically to an adjacent source
+                    // tree. No working-directory search or implicit library lookup.
+                    var parts = new List<string> { pathToken.Lexeme };
+                    namespaceSpans = [pathToken.Span];
+                    alias = pathToken;
+                    while (Match(TokenKind.Dot))
+                    {
+                        alias = Expect(TokenKind.Identifier, "Expected a namespace name after '.'.");
+                        parts.Add(alias.Lexeme);
+                        namespaceSpans.Add(alias.Span);
+                    }
+                    path = "./" + string.Join('/', parts) + ".arcticc";
+                }
+                else
+                {
+                    Expect(TokenKind.String, "Expected a string literal or a namespace after 'import'.");
+                    path = DecodeQuotedLiteral(pathToken);
+                    if (string.IsNullOrWhiteSpace(path))
+                        throw new LanguageException(pathToken.Span, "Import path cannot be empty or whitespace.");
                 }
 
-                Token? alias = null;
                 if (Match(TokenKind.As))
                 {
                     alias = Expect(
@@ -202,6 +217,7 @@ namespace ArcticC.Syntax
                 {
                     Alias = alias?.Lexeme,
                     PathSpan = pathToken.Span,
+                    NamespaceSpans = namespaceSpans,
                     AliasSpan = alias?.Span,
                 };
             }
