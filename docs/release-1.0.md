@@ -1,9 +1,14 @@
-# ArcticC 1.0.0
+# ArcticC 1.0.1
 
-This release defines the [1.x compatibility policy](compatibility.md) for the
-language, its CLI, imports, libraries and supported project formats. Version
-1.0.0 belongs to the language toolchain. ArcticC OS has its own version and
-release schedule.
+The CLI, compiler and language server now recognize `izpiši` in both keyword
+modes. The existing `izpisi` and `print` spellings still work. In VS Code,
+install [ArcticC 1.1.1](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
+and select the new CLI for diagnostics and completion.
+
+If a 1.0.0 program declared a function or type named `izpiši`, rename that
+declaration and its uses before upgrading. The name is now reserved for
+output. See the [1.x compatibility policy](compatibility.md) for the release
+baseline. ArcticC OS has its own version and release schedule.
 
 ## Quick start on Windows
 
@@ -14,13 +19,14 @@ commands in PowerShell from the extracted directory.
 
 ```powershell
 .\ArcticC.exe --version
+.\ArcticC.exe run Examples/slovenski-keywordi.arcticc
 .\ArcticC.exe check --strict Examples/typed.arcticc
 .\ArcticC.exe run Examples/typed.arcticc
 .\ArcticC.exe run Examples/workers.arcticc
 ```
 
-The version is `ArcticC 1.0.0`. The two programs print `22 C` and
-`338350,2686700`. For VS Code, install the VSIX and point the user setting
+The version is `ArcticC 1.0.1`. The programs print `Vsota od 1 do 6 je 21.`,
+`22 C` and `338350,2686700`. For VS Code, point the user setting
 `arcticc.executable` to the extracted `ArcticC.exe`. The extension uses the
 same language server available to other editors through `arcticc lsp`.
 
@@ -30,7 +36,7 @@ With the .NET 10 SDK and the local package directory, choose a new tool
 directory. Adjust the package path if you are outside the checkout.
 
 ```sh
-dotnet tool install --tool-path .tools ArcticC --version 1.0.0 --source ./artifacts/ArcticC-1.0.0
+dotnet tool install --tool-path .tools ArcticC --version 1.0.1 --source ./artifacts/ArcticC-1.0.1
 .tools/arcticc --version
 ```
 
@@ -67,7 +73,7 @@ when a tool is absent.
 ```sh
 dotnet build ArcticC.sln -c Release
 dotnet test ArcticC.sln -c Release --no-build
-dotnet pack ArcticC -c Release --no-build -o artifacts/ArcticC-1.0.0
+dotnet pack ArcticC -c Release --no-build -o artifacts/ArcticC-1.0.1
 ```
 
 Run `bash scripts/test-linux-targets.sh` on Linux with the two

@@ -139,6 +139,7 @@ jobs:
           dotnet tool install --tool-path "$tool_dir" ArcticC --source artifacts --version "$version"
           test "$("$tool_dir/arcticc" --version)" = "ArcticC $version"
           test "$("$tool_dir/arcticc" run Examples/hello.arcticc)" = "Hello, world!"
+          test "$("$tool_dir/arcticc" run Examples/slovenski-keywordi.arcticc)" = "Vsota od 1 do 6 je 21."
           test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"
           test "$("$tool_dir/arcticc" run Examples/workers.arcticc)" = "338350,2686700"
           demo=Examples/library-packages

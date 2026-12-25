@@ -13,15 +13,16 @@ and Slovenian syntax in `.arcticc` files. Highlighting works in Restricted
 Mode and without a compiler. To use highlighting alone, set
 `arcticc.languageServer.enabled` to `false` in user settings.
 
-With the local package available, run this from the repository root.
+Install [ArcticC from the Marketplace](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
+with the VS Code command or choose **Extensions → Install from VSIX…** for
+the offline package from the [release](https://github.com/zannx/ArcticC/releases/tag/v1.0.1).
 
 ~~~sh
-code --install-extension artifacts/ArcticC-1.1.1/arcticc-language-1.1.1.vsix
+code --install-extension arcticc.arcticc-language
 ~~~
 
-You can also use **Extensions → Install from VSIX…**. For code assistance,
-install the ArcticC CLI separately and check that `arcticc --help` lists
-`lsp`. The 1.1.1 extension works with the 1.0.0 CLI. Open a trusted workspace
+For code assistance, install the ArcticC CLI separately and check that
+`arcticc --version` reports 1.0.1 or later. Open a trusted workspace
 and an `.arcticc` file. For a CLI outside PATH, set **ArcticC: Executable**
 in user settings to the full executable path and reload the window. For
 example, after `dotnet build ArcticC/ArcticC.csproj -c Release`, select
@@ -30,7 +31,7 @@ example, after `dotnet build ArcticC/ArcticC.csproj -c Release`, select
 
 Both keyword modes highlight the preferred Slovenian `izpiši`, the
 legacy `izpisi` and `print`. The CLI supplies the compiler and language
-server. Use an updated CLI for `izpiši` to run and pass the editor checks.
+server. CLI 1.0.1 adds support for `izpiši` in programs and editor checks.
 With CLI 1.0.0, replace `izpiši` in the example with `izpisi` or `print`.
 
 Try the following example. Hover over the call to see its signature, use
