@@ -40,7 +40,8 @@ function render() {
         'Napiši prvi program, ga preveri v brskalniku in ustvari svoj projekt.');
     $('#start').replaceChildren(link(first ? (count ? tr('Continue →', 'Nadaljuj →') : tr('Start learning →', 'Začni z vajami →')) :
         tr('Try a challenge →', 'Reši izziv →'), first ? url(first) : '#challenges', true),
-        link(tr('Challenges', 'Izzivi'), '#challenges'), link(tr('For teachers', 'Za učitelje'), '#schools'));
+        link(tr('Challenges', 'Izzivi'), '#challenges'), link(tr('Team contest', 'Tekmovanje'), '#contest'),
+        link(tr('For teachers', 'Za učitelje'), '#schools'));
     $('#lessons h2').textContent = tr('Learning path', 'Učna pot');
     $('#score').textContent = count + ' / ' + lessons.length + tr(' complete on this device', ' opravljenih vaj na tej napravi');
     $('#modules').replaceChildren();
@@ -75,14 +76,22 @@ function render() {
         $('#tasks').append(card);
     }
 }
+$('#contest h2').textContent = tr('Field station challenge', 'ArcticC na terenu');
+$('#contest .heading span').textContent = tr('60 min · 3 tasks · 12 points', '60 min · 3 naloge · 12 točk');
+$('#contest p').textContent = tr('Team up for a coding contest. Solve the three projects above, then test your programs on fresh measurements. The organizer ranks anonymous answers offline.',
+    'V paru rešita zgornje tri naloge in preizkusita programe z novimi meritvami. Organizator iz anonimnih odgovorov izračuna uvrstitve brez internetne povezave.');
+$('#contest .actions').append(link(tr('Contest kit ↓', 'Tekmovalni paket ↓'), 'contest-kit.zip', true),
+    link(tr('How to host a round →', 'Kako izvesti tekmovanje →'),
+        'docs-challenges.html#' + tr('team-contest', 'tekmovanje-v-parih')));
 $('#schools h2').textContent = tr('Teach with ArcticC', 'ArcticC pri pouku');
-$('#schools p').textContent = tr('Plan a school lesson or a university lab. The bilingual pack includes printable worksheets, offline tests and separate instructor solutions.',
-    'Pripravi šolsko uro ali laboratorijsko vajo. Dvojezični paket vsebuje učne liste za tisk, lokalne preizkuse in ločene rešitve za učitelje.');
+$('#schools p').textContent = tr('Choose a 45-minute lesson, a 90-minute university lab or a 60-minute project on powering a radio with sunlight. The bilingual kit includes worksheets, tests and separate instructor solutions.',
+    'Izberi 45-minutno učno uro, 90-minutne laboratorijske vaje ali 60-minutni projekt s sončnim oddajnikom. Dvojezični paket vsebuje učne liste, preizkuse in ločene rešitve za učitelje.');
 $('#schools .actions').append(link(tr('Teacher kit ↓', 'Paket za učitelje ↓'), 'school-kit.zip', true),
+    link(tr('Solar relay starter ↓', 'Sončni oddajnik ↓'), 'challenge-relay-' + lang + '.zip'),
     link(tr('Printable worksheet', 'Delovni list za tisk'), 'worksheet-' + lang + '.html'),
     link(tr('Teaching guide →', 'Priročnik za pouk →'), 'docs-education.html'));
 $('#more').append(link(tr('Course guide', 'Vodnik po vajah'), 'docs-course.html'),
-    link(tr('Publish a project', 'Objavi projekt'), 'docs-challenges.html'),
+    link(tr('Publish a project', 'Objavi projekt'), 'docs-github.html'),
     link(tr('Explore the SDK', 'Razišči SDK'), 'community.html?lang=' + lang + '#sdk'));
 render();
 scrollToSection();

@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>arcticc</ToolCommandName>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Description>ArcticC interpreter, native compiler, language server, package manager and project tools.</Description>
     <PackageLicenseFile>LICENSING.md</PackageLicenseFile>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
@@ -36,6 +36,7 @@
     <EmbeddedResource Include="../Examples/freestanding-os/ui/apps/**/*.arcticui;../Examples/freestanding-os/ui/apps/**/*.arcticc;../Examples/freestanding-os/ui/apps/**/*.png;../Examples/freestanding-os/ui/apps/**/*.svg"
                       LogicalName="ArcticC.SystemTemplate.apps/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="../LICENSES/MIT.txt" LogicalName="ArcticC.Starter/LICENSE" />
+    <EmbeddedResource Include="../community/starter/.github/workflows/arcticc.yml" LogicalName="ArcticC.Starter/workflow" />
     <StarterFile Include="main.arcticc;logic.arcticc;arcticc.json;README.md;tests/logic.test.arcticc" />
     <EmbeddedResource Include="@(StarterFile->'../Examples/starters/game/%(Identity)')"
                       LogicalName="ArcticC.Starter/game/%(Filename)%(Extension)" />

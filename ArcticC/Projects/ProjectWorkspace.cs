@@ -159,7 +159,7 @@ internal sealed class ProjectWorkspace
         }
     }
 
-    internal static ProjectWorkspace Create(string parentDirectory, string name, ProjectTemplate template)
+    internal static ProjectWorkspace Create(string parentDirectory, string name, ProjectTemplate template, bool github = false)
     {
         if (string.IsNullOrWhiteSpace(parentDirectory))
             throw new ProjectManifestException("Izberi mapo, v kateri želiš ustvariti projekt.");
@@ -203,7 +203,7 @@ internal sealed class ProjectWorkspace
             }
             else if (template is ProjectTemplate.Game or ProjectTemplate.Desktop or ProjectTemplate.Microcontroller)
             {
-                files = StarterFiles(template);
+                files = StarterFiles(template, github);
                 string entry = template == ProjectTemplate.Desktop ? LayoutFileName : MainFileName;
                 WriteTemplate(staging, files);
                 startupSourcePath = Path.Combine(destination, entry);
@@ -247,7 +247,7 @@ internal sealed class ProjectWorkspace
         writer.Write(contents);
     }
 
-    private static TemplateFile[] StarterFiles(ProjectTemplate template)
+    private static TemplateFile[] StarterFiles(ProjectTemplate template, bool github)
     {
         string prefix = $"ArcticC.Starter/{template.ToString().ToLowerInvariant()}/";
         var files = new List<TemplateFile>
@@ -259,10 +259,29 @@ internal sealed class ProjectWorkspace
             new(prefix + "README.md", "README.md"),
             new(prefix + "logic.test.arcticc", Path.Combine("tests", "logic.test.arcticc"))
         };
+        if (github)
+            files.Add(new TemplateFile("ArcticC.Starter/workflow", Path.Combine(".github", "workflows", "arcticc.yml")));
         if (template == ProjectTemplate.Desktop)
             files.Add(new TemplateFile(prefix + LayoutFileName, LayoutFileName));
         return files.ToArray();
     }
+
+    internal static Dictionary<string, byte[]> ReadGitHubStarter(ProjectTemplate template)
+    {
+        var result = new Dictionary<string, byte[]>();
+        foreach (TemplateFile file in StarterFiles(template, github: true))
+        {
+            using Stream source = OpenResource(file);
+            using var buffer = new MemoryStream();
+            source.CopyTo(buffer);
+            result.Add(file.RelativePath.Replace('\\', '/'), buffer.ToArray());
+        }
+        return result;
+    }
+
+    private static Stream OpenResource(TemplateFile file) =>
+        typeof(ProjectWorkspace).Assembly.GetManifestResourceStream(file.ResourceName)
+        ?? throw new IOException($"Manjka datoteka predloge {file.RelativePath}.");
 
     private static void WriteTemplate(string directory, TemplateFile[] files, params string[] required)
     {
@@ -272,8 +291,7 @@ internal sealed class ProjectWorkspace
 
         foreach (TemplateFile file in files)
         {
-            using Stream source = typeof(ProjectWorkspace).Assembly.GetManifestResourceStream(file.ResourceName)
-                ?? throw new IOException($"Manjka datoteka predloge {file.RelativePath}.");
+            using Stream source = OpenResource(file);
             string path = Path.Combine(directory, file.RelativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using var destination = new FileStream(path, FileMode.CreateNew, FileAccess.Write);

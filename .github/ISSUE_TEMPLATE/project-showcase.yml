@@ -15,6 +15,15 @@ body:
       placeholder: https://github.com/owner/project
     validations:
       required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category / Vrsta projekta
+      options:
+        - Application / Aplikacija
+        - Game / Igra
+    validations:
+      required: true
   - type: textarea
     id: purpose
     attributes:

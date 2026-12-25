@@ -1,3 +1,4 @@
+import {setupPublish} from './publish.js';
 import {examples} from './examples.js';
 import {openCourse} from './learn.js';
 
@@ -9,6 +10,7 @@ let worker, startupTimer, deadline, started, ready = false, running = false;
 let revision = 0, pending = false, highlightTimer, toastTimer, lastRun, failedAt;
 let selected = 0;
 let exercise, checking = false;
+setupPublish(source);
 
 function showStatus(text, state = '') {
     status.textContent = text;

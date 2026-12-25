@@ -1,14 +1,29 @@
-# ArcticC project directory
+# ArcticC apps and games
 
-Find an example, try it with your own input, then share what you build.
-The [directory](projects.json) links to a reviewed revision of each project.
-The [benchmark](README.md#compare-repeated-timings) and
-[sensor](README.md#inspect-sensor-logs) reports are examples maintained in
-this repository. Their entries are separate from community submissions.
+Browse [apps](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?category=app)
+or [games](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?category=game).
+Search titles and descriptions in English or Slovenian, or enter an owner's
+GitHub username. The [directory](projects.json) distinguishes examples
+maintained by ArcticC from independently submitted work. Every source,
+guide and license link points at a reviewed commit.
+
+- **Open demo** loads the bundled maze or button simulator into the Playground.
+  Review the code, then choose **Run**. For the maze, put one movement per
+  line in **Input**, or type `?` for a hint.
+- **Use template** starts a customizable project. **ZIP + CI** downloads the
+  template with its tests and GitHub Actions workflow.
+- **SDK ZIP** and **Examples ZIP** contain multiple projects. Extract the whole
+  archive and follow the linked project guide. See [SDK](../docs/sdk.md)
+  for the maze, battery dashboard, weather station and button simulator.
+
+V [slovenskem katalogu](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?lang=sl)
+izberi aplikacije ali igre. Za poskus brez namestitve odpri simulator tipke ali
+zvezdni labirint in klikni **Run**. V labirintu na zavihku **Input** vnesi
+po en premik v vsako vrstico. Za namig vpiši `?`.
 
 ## Start a project
 
-1. Install the [ArcticC 1.1.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.1.0)
+1. Install the [ArcticC 1.2.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.2.0)
    and .NET 10. Run `arcticc --version` to check your setup.
 2. Extract `arcticc-starter.zip` from the playground build, or copy
    [starter/](starter/) from this checkout, including its hidden
@@ -29,7 +44,7 @@ To reuse the [workflow](starter/.github/workflows/arcticc.yml), put it
 under `.github/workflows/` **at your project root**. Keep the
 [MIT notice](starter/LICENSE) with copied code. Adjust the main and test
 paths if you reorganize the project. The workflow downloads the pinned
-CLI and checks its SHA-256 against the [release checksums](https://github.com/zannx/ArcticC/releases/download/v1.1.0/SHA256SUMS).
+CLI and checks its SHA-256 against the [release checksums](https://github.com/zannx/ArcticC/releases/download/v1.2.0/SHA256SUMS).
 Projects using packages should restore their committed lock file with
 `arcticc pkg restore --locked --registry <registry-url>` before checking.
 See [package management](../docs/packages.md).
@@ -74,6 +89,10 @@ izvorne kode, navodil in licence. Osebne podatke in gesla izpusti.
 3. Add a record to [projects.json](projects.json) in a reviewed change.
    Copy the shape of an example, use a unique lowercase hyphenated `id`,
    and set `kind` to `community` for projects outside the `zannx` account.
+   Choose `app` or `game` for `category`. Include `name` and `name_sl`
+   (use the same spelling for brand names). Only bundled ArcticC projects
+   get local archive links or Playground demos. Do not include code, HTML,
+   download URLs or external scripts in the submission record.
    Use the GitHub repository root, a full lowercase commit SHA and paths
    relative to that root for `source`, `guide` and `license_url`. The guide
    may include a heading fragment. Use the applicable SPDX identifier in

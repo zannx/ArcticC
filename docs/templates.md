@@ -15,6 +15,23 @@ Select **Igra** for the game, **Namizna aplikacija** for the converter or
 **Mikrokrmilnik** for the LED simulator. These options use the same files
 as the CLI and the project downloads on the documentation site.
 
+## Prepare a GitHub project
+
+ArcticC CLI 1.3 accepts `--github` after the destination. The same three
+projects are available as ZIP files on [Start a project](https://arcticc-playground.clean-gecko-7746.chatgpt.site/publish.html).
+
+~~~sh
+arcticc new game IceRun --github
+arcticc new desktop Converter --github
+arcticc new microcontroller Pulse --github
+~~~
+
+Each adds `.github/workflows/arcticc.yml` to the new directory. On pushes
+and pull requests the workflow verifies the SHA-256 digest of the pinned
+ArcticC 1.2.0 release, checks the program in strict mode and runs its tests.
+Local creation works offline. To create a fresh reusable repository directly
+from the built-in starter, follow [Publish to GitHub](github.md).
+
 ## Play Ice Run
 
 ~~~sh

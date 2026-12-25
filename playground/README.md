@@ -5,6 +5,14 @@ interpreter. Try **Slovenščina** for Slovenian keywords or **Standard input**
 to supply a city in the Input tab. Change the example and press **Run**
 or **Ctrl / ⌘ + Enter**. Click a source diagnostic to select its location.
 
+The 1.3 development build includes a bilingual project catalogue and a
+[GitHub publishing guide](../docs/github.md). The editor hands a single
+program to a local ArcticC CLI 1.3 process when the author pairs it.
+The browser receives no GitHub credentials. A live upload requires GitHub
+CLI, a new repository name and explicit confirmation in the terminal.
+Use `--dry-run` for local tests. File download works even if a browser
+blocks loopback connections.
+
 ## Run locally
 
 Use the .NET 10 SDK and Python 3.10+ from the root of a checkout or an
@@ -35,15 +43,17 @@ refuses to overwrite a modified output directory.
   each case with fresh I/O under the same four-second limit. Switching
   lessons or languages keeps drafts in memory. A reload clears drafts.
   Only completed exercise IDs are saved in local storage when available.
-- [Projects](http://127.0.0.1:8000/projects.html) includes a game, a visual
-  application and an LED simulator as individual ZIP downloads. The
-  `arcticc-starter.zip` project includes a GitHub Actions workflow.
+- [Projects](http://127.0.0.1:8000/projects.html) offers search in both languages
+  and filters for apps and games. [Start a project](http://127.0.0.1:8000/publish.html)
+  includes ZIPs with GitHub Actions for a game, a desktop application
+  and a microcontroller simulation. Plain ZIPs remain available.
   See the [submission guide](../community/SHOWCASE.md) for directory reviews.
 
 - [Academy](http://127.0.0.1:8000/academy.html?lang=sl) groups 32 exercises,
-  links to three challenge editors and offers six localized GitHub ZIPs.
-  [The instructor pack](../docs/education.md) includes separate student and
-  solution folders. Download edits separately before replacing the starter.
+  links to three challenge editors and offers four downloadable projects in
+  two languages. [The instructor pack](../docs/education.md) separates
+  student files from solutions. The [contest kit](../docs/challenges.md)
+  includes offline scoring for a 60-minute team session.
 - [Community](http://127.0.0.1:8000/community.html) displays the
   [reviewed library catalog](../docs/registry.md), portable [SDK](../docs/sdk.md)
   and [project snapshot](../docs/ecosystem.md). To update the snapshot, run
@@ -81,9 +91,12 @@ python -B -m unittest discover -s community -p 'test_*.py'
 
 ## Check and deploy
 
-For browser tests use Node.js 22+ after building the site.
+For browser tests use Node.js 22+ after building the site. Build the Release
+CLI for the Chromium-to-CLI dry run. The test makes no live GitHub writes.
 
 ~~~sh
+dotnet build ArcticC/ArcticC.csproj -c Release
+python -B playground/tests/check_downloads.py
 cd playground/tests
 npm ci --ignore-scripts
 npx playwright install chromium --only-shell
@@ -93,7 +106,7 @@ npm test
 The tests serve a loopback-only project page at a subpath, run all six
 examples, verify error locations and test recovery from a runaway loop.
 They also open every documentation chapter, search for Slovenian keywords,
-exercise all sixteen solutions and check the download links. For the CLI
+exercise the course solutions and check the download links. For the CLI
 checks run `node playground/tests/course.mjs` from the repository root
 after a Release build of the CLI.
 Set `PLAYGROUND_SCREENSHOTS` to a local directory to save four viewport captures.

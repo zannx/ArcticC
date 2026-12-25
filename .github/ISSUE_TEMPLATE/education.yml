@@ -23,6 +23,8 @@ body:
       options:
         - High school, 45 minutes / Srednja šola, 45 minut
         - University, 90 minutes / Fakulteta, 90 minut
+        - Solar relay, 60 minutes / Sončni oddajnik, 60 minut
+        - Team contest, 60 minutes / Tekmovanje v parih, 60 minut
     validations:
       required: true
   - type: dropdown

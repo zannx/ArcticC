@@ -14,12 +14,13 @@ from showcase import starter_files
 HERE = Path(__file__).resolve().parent
 TASKS = HERE / "challenges"
 IDS = ("ascent", "uptime", "battery")
+CLASSROOM = "relay"
 LANGUAGES = ("en", "sl")
 
 
-def load_tasks():
+def load_tasks(ids=IDS):
     tasks = []
-    for key in IDS:
+    for key in ids:
         item = json.loads((TASKS / key / "task.json").read_bytes())
         if item["id"] != key or set(item) != {"id", "cases", *LANGUAGES}:
             raise ValueError(f"Unexpected challenge fields for {key}")
@@ -37,22 +38,25 @@ def load_tasks():
     return tasks
 
 
-def project(item, lang):
+def project(item, lang, *, team=False):
     text = item[lang]
-    instructions = (TASKS / ("guide-" + lang + ".md")).read_text(encoding="utf-8")
+    instructions = "" if team else (TASKS / f"guide-{lang}.md").read_text(encoding="utf-8")
     examples = "\n".join(f'| ~{c["input"]}~ | ~{c["output"]}~ |' for c in item["cases"]).replace("~", chr(96))
     columns = "Vhod | Izpis" if lang == "sl" else "Input | Output"
     readme = (f'# {text["title"]}\n\n{text["intro"]} {text["task"]}\n\n{text["hint"]}\n\n'
               f'| {columns} |\n| --- | --- |\n{examples}\n\n{instructions}')
+    files = {"main.arcticc": text["starter"] + "\n", "README.md": readme,
+             "cases.json": json.dumps(item["cases"], indent=2) + "\n",
+             "check.py": (TASKS / "check.py").read_text(encoding="utf-8"),
+             "LICENSE": (HERE / "LICENSE").read_text(encoding="utf-8")}
+    if team:
+        return files
     workflow = next(p for p in starter_files() if p.suffix == ".yml").read_text(encoding="utf-8")
     before, last = workflow.rsplit("      - run: ", 1)
     if last.strip() != "arcticc test tests":
         raise ValueError("Check the updated starter workflow before packaging challenges")
-    return {"main.arcticc": text["starter"] + "\n", "README.md": readme,
-            "cases.json": json.dumps(item["cases"], indent=2) + "\n",
-            "check.py": (TASKS / "check.py").read_text(encoding="utf-8"),
-            "LICENSE": (HERE / "LICENSE").read_text(encoding="utf-8"),
-            ".github/workflows/arcticc.yml": before + "      - run: python3 check.py\n"}
+    files[".github/workflows/arcticc.yml"] = before + "      - run: python3 check.py\n"
+    return files
 
 
 def archive(path, files):
@@ -65,10 +69,28 @@ def solution(item, lang):
     return (TASKS / item["id"] / f"solution-{lang}.arcticc").read_text(encoding="utf-8")
 
 
+def contest_kit(tasks):
+    """Only distribute starters to teams. The instructor tool reads answer files."""
+    contest = HERE / "contest"
+    pack = {"score.py": (contest / "score.py").read_text(encoding="utf-8")}
+    for lang in LANGUAGES:
+        pack[f"README-{lang}.md"] = (contest / f"README-{lang}.md").read_text(encoding="utf-8")
+        folder = f"teams/{lang}"
+        pack[f"{folder}/play.py"] = (contest / "play.py").read_text(encoding="utf-8")
+        pack[f"{folder}/README.md"] = (contest / f"team-{lang}.md").read_text(encoding="utf-8")
+        for task in tasks:
+            for path, content in project(task, lang, team=True).items():
+                pack[f"{folder}/{task['id']}/{path}"] = content
+    pack["LICENSE"] = (HERE / "LICENSE").read_text(encoding="utf-8")
+    return pack
+
+
 def build_challenges(site):
     tasks = load_tasks()
     (site / "challenges.js").write_text("export const challenges = " + json.dumps(tasks, ensure_ascii=False)
                                        + ";\n", encoding="utf-8")
+    archive(site / "contest-kit.zip", contest_kit(tasks))
+    tasks.extend(load_tasks([CLASSROOM]))
     pack = {"LICENSE": (HERE / "LICENSE").read_text(encoding="utf-8")}
     for lang in LANGUAGES:
         for part in ("teacher", "worksheet"):
@@ -98,7 +120,7 @@ def build_challenges(site):
 
 
 def verify(cli):
-    for item in load_tasks():
+    for item in load_tasks((*IDS, CLASSROOM)):
         for lang in LANGUAGES:
             with tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
@@ -112,6 +134,30 @@ def verify(cli):
                 (root / "main.arcticc").write_text(solution(item, lang), encoding="utf-8")
                 print(item["id"], lang, flush=True)
                 subprocess.run(command, cwd=root, check=True)
+
+    # Exercise an offline contest from the packaged scripts. Only use the
+    # checked-in bilingual reference solutions. The grader never runs code.
+    tasks = load_tasks()
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        archive(root / "test.zip", contest_kit(tasks))
+        with ZipFile(root / "test.zip") as zipped:
+            zipped.extractall(root)
+        grader = [sys.executable, "-B", "score.py"]
+        subprocess.run([*grader, "prepare", "42"], cwd=root, check=True)
+        entries = root / "entries"
+        entries.mkdir()
+        for team, lang in enumerate(LANGUAGES, 1):
+            folder = root / "teams" / lang
+            for item in tasks:
+                (folder / item["id"] / "main.arcticc").write_text(solution(item, lang), encoding="utf-8")
+            subprocess.run([sys.executable, "-B", str(folder / "play.py"), str(root / "round-42.json"),
+                            str(team), "--arcticc", cli], cwd=entries, check=True)
+        table = subprocess.check_output([*grader, "rank", "42", "entries"], cwd=root, text=True)
+        if [row.split() for row in table.splitlines()[1:]] != [
+                ["1", str(team), "4", "4", "4", "12"] for team in (1, 2)]:
+            raise RuntimeError(f"Unexpected contest result: {table}")
+        print(table)
 
 
 if __name__ == "__main__":

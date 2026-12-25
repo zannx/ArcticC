@@ -25,7 +25,7 @@ $('#statistics p').textContent = tr('This snapshot covers the two core repositor
     'Pregled zajema oba osnovna repozitorija in pregledane projekte skupnosti. Štejemo različne avtorje s povezanim računom GitHub pri pregledanih datotekah zunanjih projektov. GitHub Linguist razširjenost ocenjuje ločeno.');
 $('#sources').append(link(tr('How we count', 'Kako štejemo'), 'docs-ecosystem.html'),
     link(tr('Raw data', 'Podatki JSON'), 'ecosystem.json'));
-$('#more').append(link(tr('Projects', 'Projekti'), 'projects.html'),
+$('#more').append(link(tr('Projects', 'Projekti'), 'projects.html?lang=' + lang),
     link(tr('Share a project ↗', 'Predlagaj projekt ↗'), tickets + 'project-showcase.yml'),
     link(tr('Challenges', 'Izzivi'), 'academy.html?lang=' + lang + '#challenges'));
 

@@ -21,6 +21,7 @@ export async function testEcosystem(page, url) {
             await page.goto(url + role + '-' + lang + '.html');
             assert.ok(await page.locator('table').count() >= 2);
             assert.equal(await page.locator('h2[id^="b-"]').count(), 1);
+            assert.equal(await page.locator('h2[id^="c-"]').count(), 1);
             assert.equal(await page.locator('html').getAttribute('lang'), lang);
         }
     }
@@ -29,13 +30,26 @@ export async function testEcosystem(page, url) {
     assert.equal(await page.locator('#modules article').count(), 4);
     assert.equal(await page.locator('#modules details a').count(), 32);
     assert.equal(await page.locator('#tasks article').count(), 3);
+    const classroom = async (lang, heading) => {
+        for (const [selector, name] of [['#schools .primary', 'school-kit.zip'],
+            ['#schools a[download]:not(.primary)', 'challenge-relay-' + lang + '.zip'],
+            ['#contest .primary', 'contest-kit.zip']]) {
+            assert.equal(await page.locator(selector).getAttribute('href'), name);
+            assert.ok((await page.request.get(url + name)).ok(), name);
+        }
+        const guide = await page.locator('#contest a:not([download])').getAttribute('href');
+        assert.equal(guide, 'docs-challenges.html#' + heading);
+        const html = await (await page.request.get(url + 'docs-challenges.html')).text();
+        assert.ok(html.includes('id="' + heading + '"'));
+    };
+    await classroom('en', 'team-contest');
     await page.locator('#modules summary').first().click();
     await fit();
     await page.selectOption('#lang', 'sl');
     await page.waitForURL(url + 'academy.html?lang=sl');
     await page.waitForSelector('#modules article');
     assert.equal(await page.locator('#modules h3').first().textContent(), 'Vremenska postaja');
-    assert.equal(await page.locator('#schools a[download]').getAttribute('href'), 'school-kit.zip');
+    await classroom('sl', 'tekmovanje-v-parih');
     assert.equal(await page.locator('#start a').first().getAttribute('href'), './?lesson=signal&lang=sl');
     await page.locator('#tasks a').first().click();
     await page.waitForFunction(() => document.getElementById('status').textContent === 'Ready');

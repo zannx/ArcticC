@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Prepare reviewed project links offline. Only the local starter can run."""
+"""Prepare reviewed project links and bundled demos offline. Only the local starter can run."""
 
 import argparse
 import json
@@ -14,9 +14,12 @@ from zipfile import ZipFile, ZipInfo
 HERE = Path(__file__).resolve().parent
 STARTER_FILES = ("README.md", "LICENSE", "main.arcticc", "seating.arcticc",
                  "tests/seating.test.arcticc", ".github/workflows/arcticc.yml")
-FIELDS = {"id", "name", "kind", "summary", "summary_sl", "repository", "revision",
+FIELDS = {"id", "name", "name_sl", "kind", "category", "summary", "summary_sl", "repository", "revision",
           "source", "guide", "license", "license_url"}
 REPOSITORY = re.compile(r"https://github\.com/([a-zA-Z0-9][a-zA-Z0-9-]*)/([a-zA-Z0-9_.-]+)")
+CORE = "https://github.com/zannx/ArcticC"
+# Only bundled, single-file programs that use browser-compatible standard modules.
+DEMOS = ("Examples/sdk/game/main.arcticc", "Examples/sdk/microcontroller/main.arcticc")
 
 
 def _unique_keys(pairs):
@@ -62,6 +65,8 @@ def load_projects(path=HERE / "projects.json"):
         kind = "example" if match[1].lower() == "zannx" else "community"
         if project["kind"] != kind:
             raise ValueError(f"Expected {kind} for {slug}")
+        if project["category"] not in ("app", "game"):
+            raise ValueError(f"Expected app or game for {slug}")
         if not re.fullmatch(r"[0-9a-f]{40}", project["revision"]):
             raise ValueError(f"Expected a full commit SHA for {slug}")
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.+-]*", project["license"]):
@@ -76,18 +81,45 @@ def load_projects(path=HERE / "projects.json"):
     return projects
 
 
+def _bundled(root, relative):
+    path = root
+    for component in relative.split("/"):
+        path = path / component
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError(f"Refusing a linked path {path}")
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"Expected an ordinary file at {path}")
+    return path
+
+
+def catalog():
+    """Enrich only the core examples. Never read a file name supplied by a submission."""
+    projects = load_projects()
+    for item in projects:
+        if item["repository"] != CORE:
+            continue
+        relative = item["source"].removeprefix(f"{CORE}/blob/{item['revision']}/")
+        for demo in DEMOS:
+            if relative == demo:
+                code = _bundled(HERE.parent, demo).read_text(encoding="utf-8")
+                if not code.strip() or len(code.encode("utf-16-le")) > 2 * 32768:
+                    raise ValueError(f"Invalid Playground demo {demo}")
+                item["demo"] = code
+        starter = re.fullmatch(r"Examples/starters/(game|desktop|microcontroller)/main\.arcticc", relative)
+        if starter:
+            item["template"] = starter[1]
+        elif relative.startswith("Examples/sdk/"):
+            item["bundle"] = "sdk"
+        elif relative.startswith("community/"):
+            item["bundle"] = "community"
+    return projects
+
+
 def starter_files():
     """Include the workflow explicitly and ignore unrelated local files."""
     for name in STARTER_FILES:
-        path = HERE
-        for component in ("starter", *name.split("/")):
-            path = path / component
-            info = path.lstat()
-            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-                raise ValueError(f"Refusing a linked starter path {path}")
-        if not stat.S_ISREG(info.st_mode):
-            raise ValueError(f"Expected an ordinary file at {path}")
-        yield path
+        yield _bundled(HERE, "starter/" + name)
 
 
 def build_starter(output_path):

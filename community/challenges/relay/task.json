@@ -1,0 +1,43 @@
+{
+  "id": "relay",
+  "en": {
+    "title": "Solar relay",
+    "intro": "A remote radio starts with 2 Wh in a 6 Wh battery. Each minute it collects sunlight, then tries to send one packet. Read one JSON array of non-negative whole Wh, one value per minute.",
+    "task": "Add the energy, discard anything above 6 Wh and then send if at least 3 Wh remain. A send costs 3 Wh. A silent minute costs nothing. Print packets sent and the longest run of silent minutes, separated by a slash. An empty array gives 0/0.",
+    "hint": "Trace the charge after collection and after transmission separately. What resets the current run of silence?",
+    "starter": "import \"std:json\" as json;\nlocal sunlight = json.parse(readLine());\nlocal charge = 2;\nlocal sent = 0;\nlocal longest = 0;\nfor (energy : sunlight) {\n    charge = charge + energy;\n    ° Limit the charge, decide whether to send and track silence. °\n}\nprint($\"{sent}/{longest}\");"
+  },
+  "sl": {
+    "title": "Sončni oddajnik",
+    "intro": "Oddajnik ima na začetku 2 Wh v bateriji s kapaciteto 6 Wh. Vsako minuto zbere sončno energijo in nato poskusi poslati en paket. Preberi polje JSON z nenegativnimi celimi števili, ki podajajo zbrano energijo v Wh po minutah.",
+    "task": "Prištej energijo in zavrzi presežek nad 6 Wh. Če je v bateriji vsaj 3 Wh, pošlji paket in odštej 3 Wh. V minuti brez oddaje ni porabe. Izpiši število poslanih paketov in dolžino najdaljšega niza minut brez oddaje, ločeni s poševnico. Za prazno polje izpiši 0/0.",
+    "hint": "Ločeno spremljaj zalogo po polnjenju in po oddaji. Kdaj se trenutni niz tišine prekine?",
+    "starter": "#jezik sl\nuvozi \"std:json\" kot json;\nlokalno sonce = json.parse(preberi());\nlokalno zaloga = 2;\nlokalno poslano = 0;\nlokalno največ = 0;\nza (energija : sonce) {\n    zaloga = zaloga + energija;\n    ° Omeji zalogo, odloči se o oddaji in spremljaj tišino. °\n}\nizpiši($\"{poslano}/{največ}\");"
+  },
+  "cases": [
+    {
+      "input": "[0,1,7,0,2,0,1]",
+      "output": "4/2"
+    },
+    {
+      "input": "[]",
+      "output": "0/0"
+    },
+    {
+      "input": "[0]",
+      "output": "0/1"
+    },
+    {
+      "input": "[1]",
+      "output": "1/0"
+    },
+    {
+      "input": "[10,0,0]",
+      "output": "2/1"
+    },
+    {
+      "input": "[0,0,1,0]",
+      "output": "1/2"
+    }
+  ]
+}

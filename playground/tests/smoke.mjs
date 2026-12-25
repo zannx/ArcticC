@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { testCatalog } from './catalog.mjs';
+import { testPublish } from './publish.mjs';
 import { testEcosystem, testResume } from './ecosystem.mjs';
 import { testCourse } from './learn.mjs';
 
@@ -152,6 +154,8 @@ try {
         await status('Ready');
         assert.equal(await run(), '7');
     }
+    await testPublish(page, url);
+    await testCatalog(page, url);
     await testEcosystem(page, url);
     await testCourse(page, url);
     await testResume(page, url);

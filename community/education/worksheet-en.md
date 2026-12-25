@@ -1,6 +1,6 @@
 # ArcticC worksheet · Measurements in order
 
-Work in pairs. Choose section A or B. In each project folder, read `README.md`,
+Work in pairs. Choose section A, B or C. In each project folder, read `README.md`,
 change `main.arcticc` and run `python check.py`. The program receives one JSON
 array on one line. Print only the requested result. If your system uses
 `python3`, substitute it for `python`. Keep all original cases.
@@ -66,3 +66,41 @@ For an empty input print `0/0`.
 
 **Extension** — Could the same sequence fit a 4 Wh battery if you chose a
 different initial charge? Justify your answer. ____________________
+
+---
+
+## C · Solar relay · 60 minutes
+
+Open `students/relay-en`. A solar radio starts with 2 Wh stored in a battery
+that holds 6 Wh. Each minute it collects energy, then tries to send one packet.
+Read a JSON array with the whole Wh collected each minute. Values are non-negative.
+
+1. Add the energy and discard anything above 6 Wh.
+2. With at least 3 Wh available, send one packet and spend 3 Wh.
+   Otherwise the radio stays silent and spends nothing.
+3. At the end print `packets/longestSilence`. Silence means consecutive minutes
+   without a packet. With no readings print `0/0`.
+
+### Trace before coding
+
+| Minute | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Collected (Wh) | 0 | 1 | 7 | 0 | 2 | 0 | 1 |
+| After limiting to 6 Wh | ___ | ___ | ___ | ___ | ___ | ___ | ___ |
+| Sent a packet? | ___ | ___ | ___ | ___ | ___ | ___ | ___ |
+| Remaining (Wh) | ___ | ___ | ___ | ___ | ___ | ___ | ___ |
+| Current silence (min) | ___ | ___ | ___ | ___ | ___ | ___ | ___ |
+
+Predicted output ______. When is energy discarded? ____________________
+
+### Test the update order
+
+1. Complete `main.arcticc` together. Run `python check.py`. Score ____ / 6.
+2. A radio tries to send before collecting energy. How does that change
+   the result for `[1]`? ____________________
+3. Swap roles. Add your own case to `cases.json`. Explain what fault it
+   would catch. ____________________ New score ____ / 7.
+
+**Extension** — For `[10,0,0]`, predict how the answer changes if the
+battery holds 9 Wh. What range of charge is possible at the end of each
+minute with the original 6 Wh battery? ____________________

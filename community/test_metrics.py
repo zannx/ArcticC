@@ -18,7 +18,7 @@ def fixture(key):
         return dict(sha="a" * 40, commit=dict(tree=dict(sha="b" * 40)))
     if "/git/trees/" in key:
         return dict(truncated=False, tree=[
-            dict(type="blob", mode="100644", path="main.arcticc"),
+            dict(type="blob", mode="100644", path="main.arcticc", sha="c" * 40),
             dict(type="blob", mode="120000", path="link.arcticc"),
             dict(type="tree", mode="040000", path="folder.arcticc"),
             dict(type="blob", mode="100644", path="README")])
@@ -27,6 +27,20 @@ def fixture(key):
 
 
 class CensusTests(unittest.TestCase):
+    def test_inventory_counts_shared_blobs_once(self):
+        snapshot, unique = metrics.inventory([], fixture)
+        self.assertEqual(snapshot["totals"]["files"], 2)
+        self.assertEqual(unique, 1)
+
+        def missing_hash(key):
+            data = fixture(key)
+            if "/git/trees/" in key:
+                del data["tree"][0]["sha"]
+            return data
+
+        with self.assertRaisesRegex(ValueError, "content ID"):
+            metrics.inventory([], missing_hash)
+
     def test_owner_count(self):
         projects = [dict(kind="community", repository="https://github.com/" + name, revision="a" * 40,
                          source="https://github.com/" + name + "/blob/" + "a" * 40 + "/main.arcticc")
@@ -54,7 +68,8 @@ class CensusTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "previous.json"
             path.write_bytes(b"prior")
-            for bad in (dict(fork=True), dict(private=True), dict(truncated=True), dict(tree=[])):
+            for bad in (dict(fork=True), dict(private=True), dict(fork=None), dict(truncated=True),
+                        dict(truncated=None), dict(tree=[])):
                 with self.assertRaises(ValueError):
                     metrics.refresh(path, lambda key: fixture(key) | bad if "/commits/" not in key else fixture(key))
                 self.assertEqual(path.read_bytes(), b"prior")

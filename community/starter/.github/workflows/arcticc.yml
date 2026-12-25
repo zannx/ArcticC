@@ -19,12 +19,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir feed
-          package=feed/ArcticC.1.1.0.nupkg
+          package=feed/ArcticC.1.2.0.nupkg
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --output "$package" https://github.com/zannx/ArcticC/releases/download/v1.1.0/ArcticC.1.1.0.nupkg
-          echo "0477108807bd84f52c786c0a4e38c484a89ccc82d811d839ad19140d36cf6bad  $package" | sha256sum --check
-          dotnet tool install ArcticC --version 1.1.0 --source "$PWD/feed" --tool-path "$PWD/tools"
-          test "$("$PWD/tools/arcticc" --version)" = "ArcticC 1.1.0"
+            --output "$package" https://github.com/zannx/ArcticC/releases/download/v1.2.0/ArcticC.1.2.0.nupkg
+          echo "8522d2aec8a7aed85e1856a48b933eeb4191538c3543f0b83bc6d05ac3e416d8  $package" | sha256sum --check
+          dotnet tool install ArcticC --version 1.2.0 --source "$PWD/feed" --tool-path "$PWD/tools"
+          test "$("$PWD/tools/arcticc" --version)" = "ArcticC 1.2.0"
           echo "$PWD/tools" >> "$GITHUB_PATH"
       - uses: actions/checkout@v7
         with:

@@ -15,6 +15,21 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
+## ArcticC 1.3.0 development preview
+
+Create your own repository from a game, desktop application or microcontroller
+project. Preview the files offline before connecting to GitHub.
+
+~~~sh
+arcticc new game ice-run --github
+arcticc github ice-run --starter game --template --dry-run
+~~~
+
+The [publishing guide](docs/github.md) covers sharing one program from the
+editor, reviewing the destination and confirming in the terminal. Explore
+[the 1.3.0 changes](docs/release-1.3.md) or [run the new site locally](playground/README.md#run-locally).
+The downloads below are for the published 1.2.0 release.
+
 ## Learn and build
 
 Start with [your first program](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs.html). Build a weather station in

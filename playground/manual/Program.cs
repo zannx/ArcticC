@@ -16,7 +16,7 @@ var topics = new Dictionary<string, string>
 {
     ["getting-started"] = "First steps", ["course"] = "Academy", ["education"] = "Classroom",
     ["challenges"] = "Challenges", ["sdk"] = "SDK", ["registry"] = "Library registry",
-    ["ecosystem"] = "Project statistics", ["templates"] = "Project templates",
+    ["ecosystem"] = "Project statistics", ["templates"] = "Project templates", ["github"] = "Publish to GitHub",
     ["packages"] = "Packages", ["language-reference"] = "Language", ["standard-library"] = "Standard library",
     ["types"] = "Types", ["concurrency"] = "Concurrency", ["lsp"] = "Editor tools",
     ["linux-targets"] = "Linux targets", ["optimizations"] = "Optimization", ["compatibility"] = "Compatibility"
@@ -97,7 +97,7 @@ foreach (var role in new[] { "worksheet", "teacher" })
             body { font: 10.5pt/1.34 Arial, sans-serif; padding: 0 }
             h1, h2, h3 { break-after: avoid }
             tr, li, p, table { break-inside: avoid }
-            h2[id^="b-"] { break-before: page; margin-top: 0 }
+            h2[id^="b-"], h2[id^="c-"] { break-before: page; margin-top: 0 }
             hr { display: none }
         }
         </style>
