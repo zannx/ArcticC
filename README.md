@@ -15,7 +15,12 @@ For a first project, use the
 sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
 or help with [GitHub Linguist support](linguist/README.md).
 
-## ArcticC 1.0.0
+## ArcticC 1.0.1
+
+[Download ArcticC 1.0.1](https://github.com/zannx/ArcticC/releases/tag/v1.0.1)
+for the CLI, Windows IDE and language server. You can now use `izpiši` for
+Slovenian output. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
+uses the installed CLI for diagnostics and completion.
 
 The [1.x compatibility policy](docs/compatibility.md) describes the supported
 language, tooling and migration from 0.5.0-beta.2. Existing unannotated programs
