@@ -28,6 +28,23 @@ extension saves the selected file and runs it with the configured CLI. The
 integrated terminal accepts input and shows output and errors. An explicit
 run can use the CLI even when the language server is off.
 
+### Debugging in VS Code
+
+Extension 1.4.0 includes a [debug adapter](https://microsoft.github.io/debug-adapter-protocol/overview)
+and a matching interpreter. Use **F9** on an executable statement and **F5**
+in a trusted window. With no breakpoint, the default launch stops before
+the first executable statement. Use **F10**, **F11** and **Shift+F11** to
+step over, into and out of calls. See the [extension guide](../editors/vscode/README.md#debug-a-program)
+for variables, input, limitations and optional launch settings.
+
+The adapter runs in a separate process. The VSIX includes its sources
+in `debug/source.zip`. After extraction, build them with
+`dotnet build editors/vscode/adapter/ArcticC.csproj -c Release`. Development
+builds of the CLI also expose `arcticc dap` on standard input and output.
+The published CLI 1.0.1 is still sufficient for Run File and the language server.
+
+### CLI installation
+
 Since version 1.2.0, the extension installs the latest stable CLI by default
 when activated in a trusted window.
 It checks GitHub again on activation after 24 hours. Run **ArcticC: Install or
@@ -81,7 +98,7 @@ to 8 KiB of headers and 16 MiB of JSON. A normal session ends with the
 
 ## Build and test the extension
 
-Use Node.js 20.20 or newer with npm. Run the TextMate and Oniguruma tests
+Use the .NET 10 SDK and Node.js 20.20 or newer with npm. Run the TextMate and Oniguruma tests
 before packaging. Start at the repository root.
 
 ~~~sh
@@ -108,7 +125,7 @@ or publish the extension.
 For protocol tests including a real subprocess, run
 
 ~~~sh
-dotnet test ArcticC.Tests --filter "FullyQualifiedName~LanguageServerLspTests|FullyQualifiedName~ModuleCompletionTests"
+dotnet test ArcticC.Tests --filter "FullyQualifiedName~LanguageServerLspTests|FullyQualifiedName~ModuleCompletionTests|FullyQualifiedName~DebugAdapterTests|FullyQualifiedName~InterpreterDebuggerTests"
 ~~~
 
 For a VS Code extension development session, run the following in PowerShell
@@ -118,6 +135,7 @@ from the repository root. Set `arcticc.executable` to test a specific build.
 Push-Location editors/vscode
 npm ci --ignore-scripts
 npm run sync-grammar
+npm run build-debug
 $extension = (Get-Location).Path
 Pop-Location
 code --install-extension ms-dotnettools.vscode-dotnet-runtime
@@ -127,7 +145,10 @@ code --extensionDevelopmentPath="$extension" --extensionTestsPath="$extension/te
 The editor test checks that the installed grammar and license match the
 standalone files byte for byte. It checks completion, Go to Definition,
 signature help and formatting on an unsaved Unicode document. It also
-checks that Run File saves edits and runs the program successfully. Rerun
+checks that Run File saves edits and runs the program successfully. It
+starts a debug session with a line breakpoint, steps into a function,
+reads a variable, steps out and checks the final output. Rerun
+`npm run build-debug` after modifying the interpreter or adapter and
 `npm run sync-grammar` in `editors/vscode` after changing the standalone
 grammar during extension development. Packaging always copies the source.
 

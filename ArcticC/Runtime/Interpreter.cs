@@ -55,12 +55,24 @@ public sealed partial class Interpreter
 
     public void Execute(IReadOnlyList<Statement> program) => Execute(program, entryPath: null);
 
-    public void Execute(IReadOnlyList<Statement> program, string? entryPath)
+    public void Execute(IReadOnlyList<Statement> program, string? entryPath) =>
+        ExecuteExpanded(Prepare(program, entryPath, executionCancellation));
+
+    private static IReadOnlyList<Statement> Prepare(
+        IReadOnlyList<Statement> program, string? entryPath, CancellationToken cancellationToken)
     {
-        IReadOnlyList<Statement> expanded = ModuleLoader.Expand(program, entryPath);
-        SemanticCheck.ValidateTypes(expanded, freestanding: false, executionCancellation);
+        var expanded = ModuleLoader.Expand(program, entryPath, cancellationToken: cancellationToken);
+        SemanticCheck.ValidateTypes(expanded, freestanding: false, cancellationToken);
+        return expanded;
+    }
+
+    private void ExecuteExpanded(IReadOnlyList<Statement> expanded, IInterpreterDebugger? debugger = null,
+        DebugSites? sites = null)
+    {
         var state = new ExecutionState();
         var global = new Scope(state);
+        if (debugger is not null)
+            state.Trace = new DebugTrace(debugger, sites!, global);
         using var workers = new WorkerGroup(global, this);
         state.Workers = workers;
         ControlFlow result = ExecuteStatements(expanded, global, callDepth: 0, depth: 0);
@@ -84,6 +96,7 @@ public sealed partial class Interpreter
 
     private ControlFlow ExecuteStatement(Statement statement, Scope scope, int callDepth, int depth)
     {
+        scope.State.Trace?.Before(statement);
         switch (statement)
         {
             case AssignmentStatement assignment:
@@ -165,7 +178,9 @@ public sealed partial class Interpreter
             module = new ModuleValue(moduleScope, statement.HasExplicitExports);
             modules.Add(statement.Key, module);
 
+            importingScope.State.Trace?.Enter(statement.Alias, statement.Span, moduleScope);
             ControlFlow result = ExecuteStatements(statement.Statements, moduleScope, callDepth, depth);
+            importingScope.State.Trace?.Leave();
             CheckUnconsumedJump(result);
         }
 
@@ -253,6 +268,7 @@ public sealed partial class Interpreter
                 return default;
             if (result.Kind is FlowKind.Return or FlowKind.Fallthrough)
                 return result;
+            scope.State.Trace?.Before(loop);
         }
 
         return default;
@@ -274,6 +290,7 @@ public sealed partial class Interpreter
 
             if (loop.Increment is not null)
                 ExecuteStatement(loop.Increment, scope, callDepth, depth);
+            scope.State.Trace?.Before(loop, repeat: true);
         }
 
         return default;
@@ -596,7 +613,9 @@ public sealed partial class Interpreter
             local.BindParameter(parameters[i], argument);
         }
 
+        callerScope.State.Trace?.Enter(name, span, local);
         ControlFlow result = ExecuteStatements(function.Declaration.Body.Statements, local, callDepth + 1, depth);
+        callerScope.State.Trace?.Leave();
         CheckUnconsumedJump(result);
         return result.Value;
     }
@@ -1233,6 +1252,7 @@ public sealed partial class Interpreter
         }
 
         public UserType Type { get; }
+        public IEnumerable<KeyValuePair<string, object?>> Fields => _fields;
 
         public bool HasField(string name) => _fields.ContainsKey(name);
 
@@ -1243,6 +1263,8 @@ public sealed partial class Interpreter
 
     private sealed class ModuleValue(Scope scope, bool hasExplicitExports)
     {
+        public Scope Members => scope;
+
         public Callable GetCallable(string name, SourceSpan span)
         {
             Callable callable = scope.FindCallable(name)
@@ -1268,6 +1290,7 @@ public sealed partial class Interpreter
     private sealed class ExecutionState
     {
         public WorkerGroup? Workers { get; set; }
+        public DebugTrace? Trace { get; set; }
         public Dictionary<string, ModuleValue> Modules { get; } = new(StringComparer.Ordinal);
     }
 
@@ -1360,6 +1383,7 @@ public sealed partial class Interpreter
             return null;
         }
 
-        private Scope? Parent { get; }
+        public Scope? Parent { get; }
+        public IEnumerable<KeyValuePair<string, object?>> Variables => _variables;
     }
 }

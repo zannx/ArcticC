@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Build the same interpreter as the CLI without native toolchains or OS images. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StartupObject>AdapterHost</StartupObject>
+    <UseAppHost>false</UseAppHost>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Host.cs" />
+    <Compile Include="../../../ArcticC/*.cs;../../../ArcticC/*/*.cs"
+             Exclude="../../../ArcticC/obj/**;../../../ArcticC/bin/**" />
+    <EmbeddedResource Include="../../../Lib/*.arcticc" LogicalName="ArcticC.Library.%(Filename)%(Extension)" />
+    <AdapterSource Include="@(Compile);@(EmbeddedResource);ArcticC.csproj" />
+  </ItemGroup>
+
+  <!-- Ship the exact corresponding sources and build project in the VSIX. -->
+  <Target Name="BundleAdapter" AfterTargets="Build" Condition="'$(AdapterDirectory)' != ''">
+    <PropertyGroup>
+      <SourceRoot>$(IntermediateOutputPath)source</SourceRoot>
+    </PropertyGroup>
+    <RemoveDir Directories="$(SourceRoot)" />
+    <Copy SourceFiles="@(AdapterSource)"
+          DestinationFiles="@(AdapterSource->'$(SourceRoot)/editors/vscode/adapter/%(Identity)')" />
+    <Copy SourceFiles="$(TargetPath);$(ProjectDepsFilePath);$(ProjectRuntimeConfigFilePath)"
+          DestinationFolder="$(AdapterDirectory)" />
+    <ZipDirectory SourceDirectory="$(SourceRoot)" DestinationFile="$(AdapterDirectory)/source.zip" Overwrite="true" />
+  </Target>
+</Project>

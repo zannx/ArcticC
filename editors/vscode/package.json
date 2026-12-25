@@ -1,8 +1,8 @@
 {
   "name": "arcticc-language",
   "displayName": "ArcticC",
-  "description": "Run ArcticC files with one click. Includes English and Slovenian syntax highlighting, completion, diagnostics and automatic CLI installation.",
-  "version": "1.3.0",
+  "description": "Run and debug ArcticC programs with breakpoints, stepping, English and Slovenian syntax highlighting, completion and automatic CLI installation.",
+  "version": "1.4.0",
   "publisher": "arcticc",
   "license": "GPL-2.0-only",
   "repository": {
@@ -19,6 +19,7 @@
   },
   "categories": [
     "Programming Languages",
+    "Debuggers",
     "Formatters",
     "Linters"
   ],
@@ -32,29 +33,79 @@
   "main": "./extension.js",
   "extensionDependencies": ["ms-dotnettools.vscode-dotnet-runtime"],
   "scripts": {
-    "test": "node --test test/cli.test.js test/releases.test.js test/unpack.test.js test/run.test.js",
+    "test": "node --test test/cli.test.js test/releases.test.js test/unpack.test.js test/run.test.js test/debug.test.js",
     "sync-grammar": "node grammar.js",
+    "build-debug": "node build-debug.js",
     "package": "node package.js"
   },
   "activationEvents": [
     "onStartupFinished",
-    "onLanguage:arcticc"
+    "onLanguage:arcticc",
+    "onDebugResolve:arcticc"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Only syntax highlighting is available. CLI installation and the language server require trust."
+      "description": "Only syntax highlighting is available. CLI installation, the language server, running and debugging require trust."
     },
     "virtualWorkspaces": {
       "supported": false
     }
   },
   "contributes": {
+    "breakpoints": [{ "language": "arcticc" }],
+    "debuggers": [
+      {
+        "type": "arcticc",
+        "label": "ArcticC",
+        "languages": ["arcticc"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Absolute path to the ArcticC program.",
+                "default": "${file}"
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Absolute working directory. Defaults to the program's directory."
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Arguments passed to the ArcticC program.",
+                "default": []
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause before the first executable statement. When omitted, pause on entry only if there are no executable breakpoints."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "arcticc",
+            "request": "launch",
+            "name": "ArcticC: Debug File",
+            "program": "${file}"
+          }
+        ]
+      }
+    ],
     "commands": [
       {
         "command": "arcticc.runFile",
         "title": "ArcticC: Run File",
         "icon": "$(play)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "arcticc.debugFile",
+        "title": "ArcticC: Debug File",
+        "icon": "$(debug-alt)",
         "enablement": "isWorkspaceTrusted"
       },
       {
@@ -69,11 +120,20 @@
           "command": "arcticc.runFile",
           "when": "isWorkspaceTrusted && resourceLangId == arcticc && (resourceScheme == file || resourceScheme == untitled)",
           "group": "navigation@1"
+        },
+        {
+          "command": "arcticc.debugFile",
+          "when": "isWorkspaceTrusted && resourceLangId == arcticc && (resourceScheme == file || resourceScheme == untitled)",
+          "group": "navigation@2"
         }
       ],
       "commandPalette": [
         {
           "command": "arcticc.runFile",
+          "when": "isWorkspaceTrusted && editorLangId == arcticc"
+        },
+        {
+          "command": "arcticc.debugFile",
           "when": "isWorkspaceTrusted && editorLangId == arcticc"
         }
       ]

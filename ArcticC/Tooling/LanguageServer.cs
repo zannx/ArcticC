@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
 
 namespace ArcticC.Tooling;
@@ -8,8 +6,6 @@ namespace ArcticC.Tooling;
 // Only framed JSON goes to stdout. The caller owns all three streams.
 internal sealed partial class LanguageServer(Stream output, TextWriter error)
 {
-    private const int MaxHeaderBytes = 8192;
-    private const int MaxMessageBytes = 16 * 1024 * 1024;
     private bool initialized;
     private bool shutdown;
 
@@ -19,7 +15,7 @@ internal sealed partial class LanguageServer(Stream output, TextWriter error)
         var buffered = new BufferedStream(input);
         try
         {
-            while (ReadFrame(buffered) is { } bytes)
+            while (EditorMessage.Read(buffered) is { } bytes)
             {
                 JsonDocument message;
                 try { message = JsonDocument.Parse(bytes); }
@@ -43,51 +39,7 @@ internal sealed partial class LanguageServer(Stream output, TextWriter error)
         }
     }
 
-    private static byte[]? ReadFrame(Stream input)
-    {
-        int length = -1;
-        var line = new StringBuilder();
-        for (int count = 0; count < MaxHeaderBytes; count++)
-        {
-            int value = input.ReadByte();
-            if (value == -1 && count == 0)
-                return null;
-            if (value is < 0 or > 127)
-                throw new InvalidDataException("Invalid or truncated LSP header.");
-            if (value != '\n')
-            {
-                line.Append((char)value);
-                continue;
-            }
-
-            string header = line.ToString().TrimEnd('\r');
-            line.Clear();
-            if (header.Length == 0)
-            {
-                if (length < 0)
-                    throw new InvalidDataException("Missing Content-Length.");
-                byte[] bytes = new byte[length];
-                input.ReadExactly(bytes);
-                return bytes;
-            }
-            int colon = header.IndexOf(':');
-            if (colon < 1)
-                throw new InvalidDataException("Malformed LSP header.");
-            if (header[..colon].Equals("Content-Length", StringComparison.OrdinalIgnoreCase) &&
-                (length >= 0 || !int.TryParse(header.AsSpan(colon + 1).Trim(), NumberStyles.None,
-                    CultureInfo.InvariantCulture, out length) || length > MaxMessageBytes))
-                throw new InvalidDataException("Invalid or oversized Content-Length.");
-        }
-        throw new InvalidDataException("LSP header is too long.");
-    }
-
-    private void Send(object message)
-    {
-        byte[] body = JsonSerializer.SerializeToUtf8Bytes(message, JsonSerializerOptions.Web);
-        output.Write(Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n"));
-        output.Write(body);
-        output.Flush();
-    }
+    private void Send(object message) => EditorMessage.Write(output, message);
 
     private void Reject(JsonElement? id, int code, string message) =>
         Send(new { jsonrpc = "2.0", id, error = new { code, message } });

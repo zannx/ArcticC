@@ -3,7 +3,7 @@
 const path = require('node:path');
 const os = require('node:os');
 
-async function runFile(vscode, resource, getCli) {
+async function saveProgram(vscode, resource, action) {
     const { workspace, window } = vscode;
     if (!workspace.isTrusted) return;
 
@@ -13,23 +13,30 @@ async function runFile(vscode, resource, getCli) {
         ? workspace.textDocuments.find(doc => doc.uri.toString() === resource.toString())
         : window.activeTextEditor?.document;
     if (document?.languageId !== 'arcticc' || !['file', 'untitled'].includes(document.uri.scheme)) {
-        void window.showWarningMessage('Open an ArcticC file to run it.');
+        void window.showWarningMessage('Open an ArcticC file to ' + action + ' it.');
         return;
     }
 
-    try {
-        let uri = document.uri;
-        if (document.isUntitled) {
-            // Older VS Code versions cannot return the new URI after Save As.
-            if (!workspace.save) {
-                void window.showInformationMessage('Save this program as an .arcticc file, then run it again.');
-                return;
-            }
-            uri = await workspace.save(uri);
-            if (!uri || uri.scheme !== 'file') return;
-        } else if (document.isDirty && !await document.save()) {
+    let uri = document.uri;
+    if (document.isUntitled) {
+        // Older VS Code versions cannot return the new URI after Save As.
+        if (!workspace.save) {
+            void window.showInformationMessage('Save this program as an .arcticc file, then ' + action + ' it again.');
             return;
         }
+        uri = await workspace.save(uri);
+        if (!uri || uri.scheme !== 'file') return;
+    } else if (document.isDirty && !await document.save()) {
+        return;
+    }
+    if (workspace.isTrusted) return uri;
+}
+
+async function runFile(vscode, resource, getCli) {
+    const { workspace, window } = vscode;
+    try {
+        const uri = await saveProgram(vscode, resource, 'run');
+        if (!uri) return;
         const cli = await getCli();
         if (!cli || !workspace.isTrusted) return;
 
@@ -51,4 +58,4 @@ async function runFile(vscode, resource, getCli) {
     }
 }
 
-module.exports = { runFile };
+module.exports = { runFile, saveProgram };

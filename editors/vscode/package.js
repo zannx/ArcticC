@@ -7,6 +7,7 @@ const { execFileSync } = require('node:child_process');
 const manifest = require('./package.json');
 const lock = require('./package-lock.json');
 const copyGrammar = require('./grammar');
+const buildDebugAdapter = require('./build-debug');
 
 const root = path.resolve(__dirname, '../..');
 const output = path.join(root, 'artifacts', 'ArcticC-' + manifest.version);
@@ -21,12 +22,13 @@ try {
     // Use a clean staging directory. Never include a developer's untracked
     // files or a previously populated node_modules directory in the VSIX.
     fs.mkdirSync(output, { recursive: true });
-    const files = ['package.json', 'package-lock.json', 'extension.js', 'run.js', 'cli.js', 'record-lock.js', 'releases.js', 'unpack.js',
+    const files = ['package.json', 'package-lock.json', 'extension.js', 'run.js', 'debug.js', 'cli.js', 'record-lock.js', 'releases.js', 'unpack.js',
         'language-configuration.json', 'README.md', 'CHANGELOG.md', '.vscodeignore'];
     for (const file of files)
         fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
     fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
     copyGrammar(stage);
+    buildDebugAdapter(stage);
     npm('ci', '--ignore-scripts', '--no-fund', '--no-audit');
 
     const notices = [];

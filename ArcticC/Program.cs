@@ -26,10 +26,12 @@ namespace ArcticC
 
         public static int Main(string[] args)
         {
-            // LSP frames count UTF-8 bytes. Bypass console text encodings and
+            // LSP and DAP frames count UTF-8 bytes. Bypass console text encodings and
             // newline translation even when the editor launches us on Windows.
             if (args.Length == 1 && EqualsCommand(args[0], "lsp"))
                 return LanguageServer.Run(Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error);
+            if (args.Length == 1 && EqualsCommand(args[0], "dap"))
+                return DebugAdapter.Run(Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error);
             return Run(
                 args,
                 Console.In,
@@ -1219,6 +1221,7 @@ namespace ArcticC
             output.WriteLine("  arcticc serve <project> [--pixels] [--host <IPv4 address>] [--port <port>]");
             output.WriteLine("  arcticc pkg --help               Publish, install and lock library packages");
             output.WriteLine("  arcticc lsp                      Start the language server on standard I/O");
+            output.WriteLine("  arcticc dap                      Start the debug adapter on standard I/O");
             output.WriteLine("  arcticc test [<file|directory>]  Run ArcticC test files");
             output.WriteLine("  arcticc fmt [--check] <file|directory>  Format ArcticC source");
             output.WriteLine("  arcticc tokens <file|->          Print lexer tokens");

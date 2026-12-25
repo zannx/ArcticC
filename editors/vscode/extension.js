@@ -4,6 +4,7 @@ const vscode = require('vscode');
 const path = require('node:path');
 const { findRuntime, installCli } = require('./cli');
 const { runFile } = require('./run');
+const { registerDebugger } = require('./debug');
 
 let client;
 let stopped = false;
@@ -17,6 +18,9 @@ async function activate(context) {
     env.persistent = false;
     const usesArcticC = () => vscode.workspace.textDocuments.some(doc =>
         doc.languageId === 'arcticc' && ['file', 'untitled'].includes(doc.uri.scheme));
+    const getRuntime = () => findRuntime(() => vscode.commands.executeCommand('dotnet.acquire', {
+        version: '10.0', requestingExtensionId: context.extension.id, mode: 'runtime'
+    }));
 
     async function configure(force, forRun) {
         if (stopped || !vscode.workspace.isTrusted) return;
@@ -29,9 +33,7 @@ async function activate(context) {
             next = await vscode.window.withProgress({
                 location: vscode.ProgressLocation.Window, title: 'ArcticC CLI'
             }, async progress => {
-                const dotnet = await findRuntime(() => vscode.commands.executeCommand('dotnet.acquire', {
-                    version: '10.0', requestingExtensionId: context.extension.id, mode: 'runtime'
-                }));
+                const dotnet = await getRuntime();
                 return installCli({
                     root: context.globalStorageUri.fsPath, dotnet, force,
                     report: message => progress.report({ message })
@@ -81,6 +83,7 @@ async function activate(context) {
         return pending;
     }
 
+    registerDebugger(vscode, context, getRuntime);
     context.subscriptions.push(output,
         vscode.commands.registerCommand('arcticc.runFile', resource => runFile(vscode, resource, async () => {
             await schedule(false, true);
