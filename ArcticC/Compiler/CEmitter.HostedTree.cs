@@ -9,13 +9,16 @@ internal static partial class CEmitter
     // Reuse the native layout pass (including deduplication of module bodies).
     // Only the tree goes to the ArcticC lowering pass. Strings, source positions
     // and declaration tables travel unchanged to the standalone runtime.
-    internal static (byte[] Metadata, byte[] Tree) HostedTree(
+    internal sealed record HostedLayout(int Strings, int Spans, int Literals, int[] TableLengths,
+        int Functions, int Types, int[] ModuleSlots);
+
+    internal static (byte[] Metadata, byte[] Tree, HostedLayout Layout) HostedTree(
         IReadOnlyList<Statement> program, string sourceName, CancellationToken token, List<int>? starts = null) =>
         new Emitter(sourceName, false).Serialize(program, token, starts);
 
     private sealed partial class Emitter
     {
-        public (byte[], byte[]) Serialize(IReadOnlyList<Statement> program, CancellationToken token, List<int>? starts)
+        public (byte[], byte[], HostedLayout) Serialize(IReadOnlyList<Statement> program, CancellationToken token, List<int>? starts)
         {
             DiscoverStatements(program, _programLayout, 0);
             return new TreeWriter(this, token, starts).Write(program);
@@ -78,7 +81,7 @@ internal static partial class CEmitter
                 return literals.Count - 1;
             }
 
-            public (byte[], byte[]) Write(IReadOnlyList<Statement> program)
+            public (byte[], byte[], HostedLayout) Write(IReadOnlyList<Statement> program)
             {
                 token.ThrowIfCancellationRequested();
                 SpanId(default);
@@ -136,7 +139,9 @@ internal static partial class CEmitter
                 EmitTable(declarations);
                 EmitTable(records);
                 EmitTable(modules);
-                return (metadata.ToArray(), tree.ToArray());
+                return (metadata.ToArray(), tree.ToArray(), new HostedLayout(
+                    strings.Count, spans.Count, literals.Count, names.Select(n => n.Length).ToArray(),
+                    declarations.Count, records.Count, modules.Select(m => m[2]).ToArray()));
 
                 void EmitTable(List<int[]> rows, bool counted = false)
                 {

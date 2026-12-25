@@ -79,6 +79,7 @@ internal sealed partial class EditorForm
             string executable = await Task.Run(() => NativeCompiler.Compile(source, destination, gccPath: null,
                 CompilationTarget.Native, debug, token, overwriteExistingFile: replace,
                 architecture: platform.Architecture, incremental: incremental,
+                backend: debug ? CompilerBackend.Gcc : CompilerBackend.Auto,
                 reportBackend: message => QueueOutput(OutputChannel.Build, message + Environment.NewLine),
                 reportBuild: message => QueueOutput(OutputChannel.Build, message + Environment.NewLine)), token);
             QueueOutput(OutputChannel.Build, $"Prevedeno ({configuration}) · {executable}{Environment.NewLine}");

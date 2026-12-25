@@ -280,7 +280,7 @@ namespace ArcticC
 
         private static int RunCompile(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
         {
-            const string usage = "Usage: arcticc compile <file> [--backend auto|self|gcc] [--verbose] [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]";
+            const string usage = "Usage: arcticc compile <file> [--backend auto|self|gcc|aot|bytecode] [--verbose] [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]";
             string? backend = null;
             bool verbose = false;
             string? source = null;
@@ -313,8 +313,8 @@ namespace ArcticC
 
                     case "--backend":
                         if (backend is not null || !TryReadCompileArgument(args, ref i, out backend)
-                            || backend is not ("auto" or "self" or "gcc"))
-                            return UsageError(error, "Specify --backend once with auto, self or gcc.");
+                            || backend is not ("auto" or "self" or "gcc" or "aot" or "bytecode"))
+                            return UsageError(error, "Specify --backend once with auto, self, gcc, aot or bytecode.");
                         break;
 
                     case "--verbose":
@@ -406,6 +406,8 @@ namespace ArcticC
                     backend: backend switch
                     {
                         "self" => CompilerBackend.Self,
+                        "aot" => CompilerBackend.Aot,
+                        "bytecode" => CompilerBackend.Bytecode,
                         "gcc" => CompilerBackend.Gcc,
                         _ => CompilerBackend.Auto,
                     }, reportBackend: verbose ? output.WriteLine : null);
@@ -1292,7 +1294,7 @@ namespace ArcticC
             output.WriteLine("    [--memory-mb 256] [--cpu-seconds 10] [--timeout 30]   Project read access only by default");
             output.WriteLine("  arcticc selfhost --help   Show the self-hosted Windows/Linux x64 compiler options");
             output.WriteLine("  arcticc compile --backend self <file> -o <new-file>   Require the self-hosted x64 compiler");
-            output.WriteLine("  --backend auto|self|gcc   Full x64 builds support --incremental. Use --backend self --debug for line debugging without GCC.");
+            output.WriteLine("  --backend auto|self|gcc|aot|bytecode   x64 builds support --incremental and --debug without GCC. Use gcc for GDB symbols.");
             output.WriteLine("  --verbose   Report the compiler backend and the reason for using GCC");
             output.WriteLine("  arcticc compile <file> [--debug] [--incremental] [--target native|freestanding] [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us|sl] [--arch anycpu|x86|x64|arm64|riscv64] [-o <output>] [--gcc <path>]");
             output.WriteLine("  arcticc new <template> <directory> [--github]  Create a project (see arcticc new --list)");

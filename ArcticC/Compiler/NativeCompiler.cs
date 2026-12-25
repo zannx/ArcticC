@@ -181,14 +181,14 @@ internal static partial class NativeCompiler
         if (!Directory.Exists(outputDirectory))
             throw new NativeCompilationException($"The output directory does not exist: '{outputDirectory}'.");
 
+        bool requireBundled = backend is CompilerBackend.Self or CompilerBackend.Aot or CompilerBackend.Bytecode;
         string? gccReason = backend == CompilerBackend.Gcc ? "explicit selection"
             : gccPath is not null ? "explicit GCC executable"
             : freestanding ? "freestanding target"
-            : debug && backend != CompilerBackend.Self ? "native debug information"
             : architecture is not (NativeArchitecture.AnyCpu or NativeArchitecture.X64) ? "requested architecture"
             : SelfHostCommand.UnavailableReason();
-        if (backend == CompilerBackend.Self && gccReason is not null)
-            throw new NativeCompilationException($"Cannot use --backend self: {gccReason}.");
+        if (requireBundled && gccReason is not null)
+            throw new NativeCompilationException($"Cannot use --backend {backend.ToString().ToLowerInvariant()}: {gccReason}.");
 
         IReadOnlyList<Statement> program = debugBuild?.ReadSource(source) ??
             Parser.Parse(Lexer.Tokenize(File.ReadAllText(source), source));
@@ -198,12 +198,13 @@ internal static partial class NativeCompiler
             : ModuleLoader.Expand(program, source, cancellationToken: cancellationToken);
         if (!freestanding)
             SemanticCheck.ValidateTypes(program, freestanding: false, cancellationToken);
-        if (backend == CompilerBackend.Self)
+        if (requireBundled)
             SemanticCheck.CheckLiteralOperators(program, cancellationToken);
         StandardFeatures features = freestanding ? StandardFeatures.None : GetStandardFeatures(program);
         if (gccReason is null)
         {
-            string? reason = debug ? "source debugger" : incremental ? "incremental build"
+            string? reason = backend is CompilerBackend.Aot or CompilerBackend.Bytecode ? "requested runtime"
+                : debug ? "source debugger" : incremental ? "incremental build"
                 : CompatibilityReason(program, cancellationToken);
             if (reason is null)
             {
@@ -219,12 +220,14 @@ internal static partial class NativeCompiler
             // the full numeric model and libraries even under --backend self.
             if (SelfHostCommand.HasHostedCompiler)
             {
-                CompileHosted(program, source, output, outputDirectory, overwriteExistingFile, features, cancellationToken,
-                    incremental, debug, reportBuild);
+                bool native = CompileHosted(program, source, output, outputDirectory, overwriteExistingFile, features, cancellationToken,
+                    incremental, debug, reportBuild, backend);
                 reportBackend?.Invoke(debug ? "Backend: self (hosted debug)" : "Backend: self (hosted)");
+                reportBackend?.Invoke(native ? "Code: x64 AOT" : backend == CompilerBackend.Bytecode
+                    ? "Code: bytecode (requested)" : "Code: bytecode (AOT section unavailable or too small)");
                 return output;
             }
-            if (backend == CompilerBackend.Self)
+            if (requireBundled)
             {
                 int separator = reason.IndexOf(" - ", StringComparison.Ordinal);
                 if (separator > 5 && int.TryParse(reason.AsSpan(5, separator - 5), out int line) && line > 0)

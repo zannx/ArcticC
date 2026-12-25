@@ -7,6 +7,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--editor-debug-worker"])
+            return ArcticC.Tooling.DebugAdapter.Run(Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error);
         if (args.Length > 0 && args[0] == "--kernel-gdb-bridge")
             return args.Length == 3 ? FreestandingKernelDebugTransport.RunGdbWorkerAsync(args[1], args[2]).GetAwaiter().GetResult() : 2;
         if (args.Length > 0 && args[0] == "--safe-editor-worker")

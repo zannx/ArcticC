@@ -1039,6 +1039,11 @@ public sealed partial class Interpreter
             if (SafeExecutionPolicy.ProjectRoot is not null)
                 SafeExecutionPolicy.ReserveWrite(StrictUtf8.GetByteCount(text), span);
             byte[] bytes = StrictUtf8.GetBytes(text);
+            if (SafeExecutionPolicy.Linux is { } project)
+            {
+                project.Write(path, bytes);
+                return null;
+            }
             string destinationPath = Path.GetFullPath(path);
             string? directory = Path.GetDirectoryName(destinationPath);
             if (string.IsNullOrEmpty(directory))

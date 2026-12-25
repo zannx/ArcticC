@@ -8,6 +8,19 @@ namespace ArcticC.Runtime;
 // Only fields used by the policy are projected from the native structures.
 internal static class SafeFileMetadata
 {
+    internal static FileAttributes LinuxAttributes(SafeFileHandle handle)
+    {
+        const int atEmptyPath = 0x1000, typeMask = 0xf000, regularFile = 0x8000, directory = 0x4000;
+        const uint typeAndLinks = 0x1 | 0x4;
+        int result = StatX((int)handle.DangerousGetHandle(), "", atEmptyPath, typeAndLinks, out var info);
+        GC.KeepAlive(handle);
+        if (result != 0 || (info.Mask & typeAndLinks) != typeAndLinks)
+            throw new IOException("Safe mode cannot determine the file type.");
+        if ((info.Mode & typeMask) == directory) return FileAttributes.Directory;
+        if ((info.Mode & typeMask) == regularFile && info.LinkCount == 1) return FileAttributes.Normal;
+        throw new IOException("Safe mode blocks links and special files.");
+    }
+
     internal static bool IsRegularFile(string path)
     {
         try

@@ -113,7 +113,7 @@ jobs:
         env:
           ARCTICC_GCC: ${{ steps.gcc.outputs.compiler }}
         shell: pwsh
-        run: python -B compiler/hosted/build.py --gcc "$env:ARCTICC_GCC" --out artifacts/bootstrap
+        run: python -B compiler/hosted/build.py --static-sqlite --gcc "$env:ARCTICC_GCC" --out artifacts/bootstrap
 
       - name: Save this platform's native tools for the portable package
         uses: actions/upload-artifact@v7
@@ -148,10 +148,18 @@ jobs:
       - name: Exercise restricted runs and bundled compiler features
         shell: pwsh
         run: |
-          foreach ($case in 'safe_run','direct_arithmetic','hosted_tools','hosted_sqlite','hosted_web') {
+          foreach ($case in 'safe_run','direct_arithmetic','hosted_tools','hosted_web') {
             python -B "compiler/tests/$case.py" --cli ArcticC/bin/Release/net10.0/ArcticC.dll
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          python -B compiler/tests/hosted_sqlite.py --static-sqlite --cli ArcticC/bin/Release/net10.0/ArcticC.dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($IsWindows) {
+            python -B compiler/tests/windows_restrictions.py
+          } else {
+            python -B compiler/tests/linux_restrictions.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Rebuild the compiler in a diskless QEMU guest
         if: runner.os == 'Linux'
@@ -165,6 +173,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\scripts\Test-IdeWorkflow.ps1 -IdePath .\ArcticC.Ide\bin\Release\net10.0-windows\ArcticC.Ide.exe
+
+      - name: Check Windows IDE source debugging and restricted execution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ide = '.\ArcticC.Ide\bin\Release\net10.0-windows\ArcticC.Ide.exe'
+          .\scripts\Test-IdeSourceDebug.ps1 -IdePath $ide
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B compiler/tests/safe_run.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll --ide $ide
 
   pack:
     name: Verify .NET tool package
@@ -195,7 +212,7 @@ jobs:
         run: |
           chmod +x artifacts/bootstrap/{arcticc,arcticc-windows-x64,lower,host,host-basic}
           for target in windows linux; do
-            python3 -B compiler/hosted/build.py --verify "$target" --out artifacts/bootstrap
+            python3 -B compiler/hosted/build.py --static-sqlite --verify "$target" --out artifacts/bootstrap
           done
           artifacts/bootstrap/arcticc-windows-x64 --sources compiler/windows-x64.txt -o artifacts/rebuilt.exe
           cmp artifacts/rebuilt.exe artifacts/bootstrap/arcticc.exe
@@ -218,13 +235,15 @@ jobs:
           test "$("$RUNNER_TEMP/hello")" = "Hello, world!"
           "$tool_dir/arcticc" compile --backend self compiler/examples/report.arcticc -o "$RUNNER_TEMP/native-report"
           test "$("$RUNNER_TEMP/native-report")" = "Sensor: 21.75 C"
-          PATH="" "$tool_dir/arcticc" compile Examples/workers.arcticc -o "$RUNNER_TEMP/workers" --verbose | grep -F 'Backend: self (hosted)'
+          PATH="" "$tool_dir/arcticc" compile Examples/workers.arcticc -o "$RUNNER_TEMP/workers" --verbose | grep -F 'Code: x64 AOT'
           test "$(PATH="" "$RUNNER_TEMP/workers")" = "338350,2686700"
-          cmp -n "$(stat -c %s artifacts/bootstrap/host-basic)" artifacts/bootstrap/host-basic "$RUNNER_TEMP/workers"
+          PATH="" "$tool_dir/arcticc" compile Examples/workers.arcticc --backend bytecode -o "$RUNNER_TEMP/workers-bc"
+          cmp -n "$(stat -c %s artifacts/bootstrap/host-basic)" artifacts/bootstrap/host-basic "$RUNNER_TEMP/workers-bc"
           echo 'import "std:crypto" as crypto; print(crypto.sha256("abc"));' > "$RUNNER_TEMP/hash.arcticc"
-          PATH="" "$tool_dir/arcticc" compile "$RUNNER_TEMP/hash.arcticc" -o "$RUNNER_TEMP/hash"
+          PATH="" "$tool_dir/arcticc" compile "$RUNNER_TEMP/hash.arcticc" --backend aot -o "$RUNNER_TEMP/hash"
           test "$(PATH="" "$RUNNER_TEMP/hash")" = "$(printf abc | sha256sum | cut -d' ' -f1)"
-          cmp -n "$(stat -c %s artifacts/bootstrap/host)" artifacts/bootstrap/host "$RUNNER_TEMP/hash"
+          PATH="" "$tool_dir/arcticc" compile "$RUNNER_TEMP/hash.arcticc" --backend bytecode -o "$RUNNER_TEMP/hash-bc"
+          cmp -n "$(stat -c %s artifacts/bootstrap/host)" artifacts/bootstrap/host "$RUNNER_TEMP/hash-bc"
           test "$("$tool_dir/arcticc" run Examples/hello.arcticc)" = "Hello, world!"
           test "$("$tool_dir/arcticc" run Examples/slovenski-keywordi.arcticc)" = "Vsota od 1 do 6 je 21."
           test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"

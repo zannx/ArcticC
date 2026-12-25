@@ -17,6 +17,7 @@ internal static class SafeExecutionPolicy
         internal readonly string Root = root;
         internal readonly bool AllowWrite = allowWrite;
         internal readonly bool AllowNetwork = allowNetwork;
+        internal LinuxProject? Linux;
         internal long ReadBytesLeft = 32 * MiB;
         internal long WriteBytesLeft = 32 * MiB;
         internal int WritesLeft = 1024;
@@ -24,11 +25,27 @@ internal static class SafeExecutionPolicy
         public void Dispose()
         {
             if (Current.Value == this)
+            {
                 Current.Value = previous;
+                Linux?.Dispose();
+            }
         }
     }
 
     internal static string? ProjectRoot => Current.Value?.Root;
+    internal static LinuxProject? Linux => Current.Value?.Linux;
+
+    internal static LinuxProject? PinLinuxProject()
+    {
+        Run run = Current.Value ?? throw new InvalidOperationException("Missing project boundary.");
+        return run.Linux ??= LinuxProject.Pin(run.Root);
+    }
+
+    internal static bool IsFile(string path) => Linux?.Exists(path, FileAttributes.Normal) ?? File.Exists(path);
+    internal static bool IsDirectory(string path) => Linux?.Exists(path, FileAttributes.Directory) ?? Directory.Exists(path);
+    internal static FileAttributes Attributes(string path) => Linux?.Attributes(path) ?? File.GetAttributes(path);
+    internal static IEnumerable<string> Entries(string path) =>
+        Linux?.Entries(path) ?? Directory.EnumerateFileSystemEntries(path);
 
     internal static IDisposable Enter(string projectRoot, bool allowWrite, bool allowNetwork)
     {
@@ -114,6 +131,15 @@ internal static class SafeExecutionPolicy
             if (write && relative == ".")
                 throw new LanguageException(span, "Safe mode blocks replacing the project directory.");
 
+            if (run.Linux is { } project)
+            {
+                // openat2 checks all components at once. Actual operations
+                // repeat their own lookup and keep the result pinned.
+                try { project.Attributes(full); }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+                return full;
+            }
+
             // Rebuild using the trusted spelling of the root, including on volumes
             // with case-sensitive directories on an otherwise case-insensitive OS.
             CheckDirectory(run.Root, span);
@@ -192,7 +218,8 @@ internal static class SafeExecutionPolicy
         if (Current.Value is not Run run)
             return File.ReadAllBytes(path);
 
-        using var file = File.OpenRead(ResolvePath(path, span));
+        path = ResolvePath(path, span);
+        using var file = run.Linux?.OpenRead(path) ?? File.OpenRead(path);
         long length = file.Length;
         int maximumMiB = source ? 4 : 16;
         if (length > maximumMiB * MiB)

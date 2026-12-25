@@ -4,7 +4,7 @@ using ArcticC.Tooling;
 
 namespace ArcticC.Compiler;
 
-internal enum CompilerBackend { Auto, Self, Gcc }
+internal enum CompilerBackend { Auto, Self, Gcc, Aot, Bytecode }
 
 internal static partial class NativeCompiler
 {
@@ -179,47 +179,58 @@ internal static partial class NativeCompiler
         return true;
     }
 
-    private static void CompileHosted(IReadOnlyList<Statement> program, string source, string destination,
+    private static bool CompileHosted(IReadOnlyList<Statement> program, string source, string destination,
         string directory, bool overwrite, StandardFeatures features, CancellationToken token,
-        bool incremental, bool debug, Action<string>? report)
+        bool incremental, bool debug, Action<string>? report, CompilerBackend backend)
     {
         List<int>? starts = incremental ? [] : null;
-        var (metadata, tree) = CEmitter.HostedTree(program, source, token, starts);
+        var (metadata, tree, layout) = CEmitter.HostedTree(program, source, token, starts);
         string work = Directory.CreateTempSubdirectory("arcticc-hosted-").FullName;
         string staged = Path.Combine(work, OperatingSystem.IsWindows() ? "program.exe" : "program");
+        bool native;
         try
         {
             using (var file = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 using var runtime = SelfHostCommand.OpenRuntime(
                     (features & (StandardFeatures.Http | StandardFeatures.Crypto)) != 0);
-                runtime.CopyTo(file);
-                long payload = file.Position;
-                file.Write(metadata);
-                long blocks = file.Position;
+                using var lowered = new MemoryStream();
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(CompilerTimeout);
                 try
                 {
-                    if (starts is null) LowerTree(tree, file, timeout.Token);
-                    else LowerIncrementally(source, tree, starts, file, timeout.Token, report);
+                    if (starts is null) LowerTree(tree, lowered, timeout.Token);
+                    else LowerIncrementally(source, tree, starts, lowered, timeout.Token, report);
                 }
                 catch (OperationCanceledException) when (!token.IsCancellationRequested)
                 {
                     throw new NativeCompilationException("The hosted compiler timed out.");
                 }
-                long length = file.Position - payload;
-                if (length > uint.MaxValue || file.Position - blocks < 24 || (file.Position - blocks) % 4 != 0)
+                if (lowered.Length < 24 || lowered.Length % 4 != 0)
                     throw new NativeCompilationException("Invalid hosted compiler output size.");
+                var image = new byte[checked((int)runtime.Length)];
+                runtime.ReadExactly(image);
+                byte[]? descriptors = null;
+                native = backend != CompilerBackend.Bytecode && X64.Emit(image,
+                    lowered.GetBuffer().AsSpan(0, (int)lowered.Length), layout, debug, token, out descriptors);
+                if (!native && backend == CompilerBackend.Aot)
+                    throw new NativeCompilationException("The x64 runtime lacks an AOT section or the program exceeds its capacity.");
+                file.Write(image);
+                file.Write(metadata);
+                if (native) file.Write(descriptors!);
+                else lowered.WriteTo(file);
+                long length = file.Position - image.Length;
                 Span<byte> size = stackalloc byte[4];
                 BinaryPrimitives.WriteUInt32LittleEndian(size, (uint)length);
                 file.Write(size);
-                file.Write(debug ? "ACBC000D"u8 : "ACBC0001"u8);
+                if (native) file.Write(debug ? "AC64A00D"u8 : "AC64A001"u8);
+                else file.Write(debug ? "ACBC000D"u8 : "ACBC0001"u8);
             }
             if (OperatingSystem.IsLinux())
                 File.SetUnixFileMode(staged, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
             VerifyExecutable(staged, NativeArchitecture.X64);
             Publish(staged, destination, directory, executable: true, overwrite, token);
+            return native;
         }
         finally
         {

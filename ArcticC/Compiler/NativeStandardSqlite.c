@@ -2,20 +2,27 @@
  * Copyright (c) 2020 Žan Luka Artič
  * See LICENSES/MIT.txt for the license text. */
 
-/* Hosted std:sqlite. Keep the system library optional, including at link time.
+/* Hosted std:sqlite. Release hosts link SQLite into the executable.
  * Connections and statements are private to a single standard-library call. */
+#ifndef _WIN32
+#include <strings.h>
+#endif
+
+#ifdef ARCTICC_STATIC_SQLITE
+#include "sqlite3.h"
+#else
+typedef struct sqlite3 sqlite3;
+typedef struct sqlite3_stmt sqlite3_stmt;
 #ifdef _WIN32
 typedef FARPROC AcSqliteSymbol;
 #define AC_SQLITE_LOOKUP(name) GetProcAddress(library, name)
 #else
 #include <dlfcn.h>
-#include <strings.h>
 typedef void *AcSqliteSymbol;
 #define AC_SQLITE_LOOKUP(name) dlsym(library, name)
 #endif
+#endif
 
-typedef struct sqlite3 sqlite3;
-typedef struct sqlite3_stmt sqlite3_stmt;
 typedef int (*AcSqliteAuthorizer)(void *, int, const char *, const char *, const char *, const char *);
 
 #define AC_SQLITE_FUNCTIONS(X) \
@@ -46,10 +53,19 @@ typedef int (*AcSqliteAuthorizer)(void *, int, const char *, const char *, const
     X(int, column_bytes, (sqlite3_stmt *, int))
 
 #define AC_SQLITE_FIELD(result, name, args) result (*name) args;
-static struct {
+typedef struct {
     AC_SQLITE_FUNCTIONS(AC_SQLITE_FIELD)
-} ac_sqlite;
+} AcSqliteApi;
 #undef AC_SQLITE_FIELD
+
+#ifdef ARCTICC_STATIC_SQLITE
+#define AC_SQLITE_LINK(result, name, args) .name = sqlite3_##name,
+static const AcSqliteApi ac_sqlite = {
+    AC_SQLITE_FUNCTIONS(AC_SQLITE_LINK)
+};
+#undef AC_SQLITE_LINK
+#else
+static AcSqliteApi ac_sqlite;
 
 static int ac_sqlite_load(void)
 {
@@ -71,7 +87,6 @@ static int ac_sqlite_load(void)
     AC_SQLITE_FUNCTIONS(AC_SQLITE_RESOLVE)
 #undef AC_SQLITE_RESOLVE
 #undef AC_SQLITE_LOOKUP
-#undef AC_SQLITE_FUNCTIONS
     return 1;
 }
 
@@ -89,6 +104,8 @@ static int ac_sqlite_available(void)
 #endif
     return loaded;
 }
+#endif
+#undef AC_SQLITE_FUNCTIONS
 
 enum {
     AC_SQLITE_READONLY = 1, AC_SQLITE_READWRITE = 2, AC_SQLITE_CREATE = 4,
@@ -369,8 +386,10 @@ static const char *ac_sqlite_run(AcSqliteSession *session, AcArray *args, int qu
 {
     if (!ac_sqlite_path_valid(args->values[0]))
         return "Expected a database file path.";
+#ifndef ARCTICC_STATIC_SQLITE
     if (!ac_sqlite_available())
         return "The system SQLite library is missing or incompatible.";
+#endif
 
     AcText path = args->values[0].as.text;
     AcValue terminated = ac_copy_input_text(path.bytes, path.length, session->span);

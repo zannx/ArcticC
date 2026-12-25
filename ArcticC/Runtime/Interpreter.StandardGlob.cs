@@ -33,7 +33,7 @@ public sealed partial class Interpreter
         {
             fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
             if (fullRoot.Length == 0 ||
-                (File.GetAttributes(fullRoot) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                (SafeExecutionPolicy.Attributes(fullRoot) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
             {
                 throw GlobRootError(span);
             }
@@ -54,9 +54,9 @@ public sealed partial class Interpreter
         {
             try
             {
-                if (depth > 0 && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                if (depth > 0 && (SafeExecutionPolicy.Attributes(directory) & FileAttributes.ReparsePoint) != 0)
                     return;
-                foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
+                foreach (string entry in SafeExecutionPolicy.Entries(directory))
                 {
                     executionCancellation.ThrowIfCancellationRequested();
                     if (++entries > GlobMaximumEntries)
@@ -65,7 +65,7 @@ public sealed partial class Interpreter
                     FileAttributes attributes;
                     try
                     {
-                        attributes = File.GetAttributes(entry);
+                        attributes = SafeExecutionPolicy.Attributes(entry);
                     }
                     catch (Exception exception) when (IsGlobFileError(exception))
                     {

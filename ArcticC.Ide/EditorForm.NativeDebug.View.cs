@@ -6,6 +6,7 @@ namespace ArcticC.Ide;
 internal sealed partial class EditorForm
 {
     private enum DebugView { Variables, Memory, Registers, Stack, Disassembly }
+    private bool sourceDebugView;
 
     private readonly IdeIconButton debugButton = MakeCommandButton(IdeIcon.Debug);
     private readonly IdeIconButton debugStepButton = MakeCommandButton(IdeIcon.Step);
@@ -103,8 +104,6 @@ internal sealed partial class EditorForm
         panel.Controls.Add(header, 0, 0);
         debugStatus.AccessibleName = "Stanje razhroščevanja";
         panel.Controls.Add(debugStatus, 0, 1);
-        debugViews.Items.AddRange(["Spremenljivke", "Pomnilnik", "Registri", "Sklad klicev", "Strojna navodila"]);
-        debugViews.SelectedIndex = (int)DebugView.Variables;
         panel.Controls.Add(debugViews, 0, 2);
 
         var views = new Panel { Dock = DockStyle.Fill };
@@ -116,7 +115,7 @@ internal sealed partial class EditorForm
         panel.Controls.Add(views, 0, 3);
 
         debugViews.SelectedIndexChanged += (_, _) => ShowSelectedDebugView();
-        ShowSelectedDebugView();
+        ResetDebugView();
         return panel;
     }
 
@@ -186,13 +185,19 @@ internal sealed partial class EditorForm
         if (debugging)
             SetCommandHint(debugButton, "Nadaljuj izvajanje", "Nadaljuj izvajanje (F6)");
         else
-            SetCommandHint(debugButton, "Razhrošči program", "Razhrošči samostojni .exe (F6)");
-        debugButton.Enabled = debugging ? paused : CanStartProgram && !workspaceIsFreestanding && CanRunProject;
+            SetCommandHint(debugButton, "Razhrošči program", runProfiles.Active?.Target switch
+            {
+                ProjectRunTarget.NativeDebug => "Razhrošči z GDB (F6)",
+                ProjectRunTarget.KernelDebug => "Razhrošči jedro z GDB (F6)",
+                _ => "Razhrošči izvorno kodo (F6)"
+            });
+        debugButton.Enabled = debugging ? paused : CanStartProgram && CanRunProject &&
+            (!workspaceIsFreestanding || runProfiles.Active?.Target == ProjectRunTarget.KernelDebug);
         debugStepButton.Enabled = paused;
         debugCloseButton.Enabled = !debugging;
         debugViews.Enabled = paused;
-        readMemoryButton.Enabled = paused;
-        variableMemoryButton.Enabled = paused && debugVariables.SelectedItems.Count > 0;
+        readMemoryButton.Enabled = paused && !sourceDebugView;
+        variableMemoryButton.Enabled = paused && !sourceDebugView && debugVariables.SelectedItems.Count > 0;
         editor.ReadOnly = debugging;
         newButton.Enabled = openButton.Enabled = saveButton.Enabled = !IsDocumentLocked;
     }
@@ -215,8 +220,14 @@ internal sealed partial class EditorForm
         debugColumn.Width = 0;
     }
 
-    private void ResetDebugView()
+    private void ResetDebugView(bool sourceDebug = false)
     {
+        sourceDebugView = sourceDebug;
+        debugViews.Items.Clear();
+        debugViews.Items.AddRange(sourceDebug ? ["Spremenljivke", "Sklad klicev"] :
+            ["Spremenljivke", "Pomnilnik", "Registri", "Sklad klicev", "Strojna navodila"]);
+        debugVariables.Columns[2].Text = sourceDebug ? "Tip" : "Naslov";
+        variableMemoryButton.Parent!.Visible = !sourceDebug;
         debugVariables.Items.Clear();
         debugDetails.Clear();
         debugMemory.Clear();
@@ -232,6 +243,13 @@ internal sealed partial class EditorForm
 
     private void ShowSelectedDebugView()
     {
+        if (sourceDebugView)
+        {
+            variablesPane.Visible = debugViews.SelectedIndex == 0;
+            debugDetails.Visible = debugViews.SelectedIndex == 1;
+            memoryPane.Visible = false;
+            return;
+        }
         DebugView view = (DebugView)debugViews.SelectedIndex;
         variablesPane.Visible = view == DebugView.Variables;
         memoryPane.Visible = view == DebugView.Memory;

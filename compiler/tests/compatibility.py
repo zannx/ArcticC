@@ -54,7 +54,7 @@ class Compatibility(unittest.TestCase):
         self.assertEqual(default.read_bytes(), forced.read_bytes())
         if backend == "hosted":
             self.assertIn(b"Backend: self (hosted)", log)
-            self.assertEqual(default.read_bytes()[-8:], b"ACBC0001")
+            self.assertEqual(default.read_bytes()[-8:], b"AC64A001")
         elif backend == "self":
             native = self.work / ("native" + SUFFIX)
             self.invoke(*self.cli, "selfhost", source, "-o", native)

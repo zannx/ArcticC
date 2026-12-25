@@ -32,8 +32,14 @@ class Hosted(unittest.TestCase):
 
         log, errors = self.invoke(*self.cli, "compile", "--backend", "self", "--verbose", entry, "-o", output)
         self.assertIn(b"Backend: self (hosted)", log)
+        self.assertIn(b"Code: x64 AOT", log)
+        self.assertEqual(output.read_bytes()[-8:], b"AC64A001")
         self.assertEqual(errors, b"")
         actual, actual_error = self.invoke(output, exit_code=status)
+        fallback = self.root / ("bytecode.exe" if sys.platform == "win32" else "bytecode")
+        self.invoke(*self.cli, "compile", "--backend", "bytecode", entry, "-o", fallback)
+        self.assertEqual(fallback.read_bytes()[-8:], b"ACBC0001")
+        self.assertEqual(self.invoke(fallback, exit_code=status), (actual, actual_error))
         self.assertEqual(actual, reference)
         if error:
             # The two runtimes may use different columns for the target

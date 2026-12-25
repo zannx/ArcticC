@@ -85,7 +85,7 @@ internal sealed partial class EditorForm
         return document is not null;
     }
 
-    private async Task RunWorkspaceAsync(bool browserPreview = false)
+    private async Task RunWorkspaceAsync(bool browserPreview = false, bool debugInterpreter = false)
     {
         if (!CanStartProgram)
             return;
@@ -117,11 +117,14 @@ internal sealed partial class EditorForm
 
             switch (profile.Target)
             {
+                case ProjectRunTarget.Interpreter when debugInterpreter:
+                    await RunDebugAsync(sourceDebug: true, preferredEntry, directory, profile.Arguments);
+                    return;
                 case ProjectRunTarget.Interpreter:
                     await RunInterpreterEntryAsync(root, title, preferredEntry, directory, profile.Arguments);
                     return;
                 case ProjectRunTarget.NativeDebug:
-                    await RunNativeDebugAsync(preferredEntry, directory, profile.Arguments, profile.Architecture);
+                    await RunDebugAsync(sourceDebug: false, preferredEntry, directory, profile.Arguments, profile.Architecture);
                     return;
                 case ProjectRunTarget.KernelDebug:
                     await RunKernelDebugAsync(root);

@@ -10,6 +10,7 @@ import unittest
 
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "Examples/sdk/sqlite/main.arcticc"
+BUILDER = Path(__file__).resolve().parents[1] / "hosted/build.py"
 
 
 class HostedSqlite(unittest.TestCase):
@@ -56,6 +57,40 @@ class HostedSqlite(unittest.TestCase):
         self.assertEqual(self.invoke(self.output, path, "Bled", "27"), "Bled | samples=3 | average=23.33 °C\n")
         self.assertEqual(self.invoke(self.output, path, "Škofja Loka", "-5.25"),
                          "Škofja Loka | samples=1 | average=-5.25 °C\n")
+
+    def test_bad_sqlite_archive_is_rejected_before_compilation(self):
+        archive = self.root / "sqlite.zip"
+        archive.write_bytes(b"corrupt")
+        # A compiler need not be installed to exercise the archive check.
+        error = self.invoke(sys.executable, "-B", BUILDER, "--host-only", "--static-sqlite",
+                            "--sqlite-archive", archive, "--gcc", sys.executable, "--out", self.root, status=1)
+        self.assertIn(b"SQLite SHA3-256 mismatch", error)
+        self.assertEqual(list(self.root.iterdir()), [archive])
+
+    def test_linked_sqlite_in_each_host(self):
+        if not self.static_sqlite:
+            self.skipTest("requires a CLI built with --static-sqlite")
+        variants = ("basic", "full") if sys.platform == "linux" else ("full",)
+        for variant in variants:
+            with self.subTest(host=variant):
+                entry = self.root / "main.arcticc"
+                crypto = ('import "std:crypto" as crypto;\nassert(crypto.sha256("x") != "");\n'
+                          if variant == "full" else "")
+                entry.write_text('import "std:sqlite" as db;\n' + crypto + textwrap.dedent("""
+                    db.execute("test.db", "CREATE TABLE IF NOT EXISTS t(x)");
+                    sql = "SELECT sqlite_source_id() AS id, sqlite_compileoption_used('OMIT_LOAD_EXTENSION') AS ext, ";
+                    sql = sql + "sqlite_compileoption_used('THREADSAFE=1') AS safe";
+                    row = db.query("test.db", sql)[0];
+                    assert(row["ext"] == 1 and row["safe"] == 1);
+                    print(row["id"]);
+                """), encoding="utf-8")
+                self.compile(entry, "--backend", "self")
+                image = self.output.read_bytes().lower()
+                for name in (b"libsqlite3.so", b"sqlite3.dll", "sqlite3.dll".encode("utf-16le")):
+                    self.assertFalse(name in image, f"Executable still references {name!r}")
+                self.assertEqual(self.invoke(self.output), "2026-12-07 14:18:39 "
+                                 "c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985")
+                self.output.unlink()
 
     def test_binding_and_results(self):
         self.compare("""
@@ -172,6 +207,9 @@ class HostedSqlite(unittest.TestCase):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", type=Path, required=True, help="full ArcticC executable or ArcticC.dll")
-    cli = parser.parse_args().cli.resolve(strict=True)
+    parser.add_argument("--static-sqlite", action="store_true", help="require the pinned SQLite in each host")
+    args = parser.parse_args()
+    HostedSqlite.static_sqlite = args.static_sqlite
+    cli = args.cli.resolve(strict=True)
     HostedSqlite.cli = ["dotnet", cli] if cli.suffix.lower() == ".dll" else [cli]
     unittest.main(argv=[sys.argv[0]], verbosity=2)

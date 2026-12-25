@@ -20,6 +20,8 @@ arcticc compile Examples/hello.arcticc -o hello --verbose
 | --- | --- |
 | `--backend auto` (default) | Use the bundled direct or hosted x64 compiler, including hosted incremental builds. GNU Binutils can handle freestanding targets. GCC handles native debug symbols, other architectures and fallback builds. |
 | `--backend self` | Require the bundled x64 compiler. Supports hosted SQLite, routed HTTP, incremental builds and [interactive debugging](../docs/release-2.1.md#debug-a-compiled-program). |
+| `--backend aot` | Require the full runtime with native x64 code. Report an error if code and operands exceed the 512 KiB section. |
+| `--backend bytecode` | Package register bytecode and the full runtime for comparison or large programs. |
 | `--backend gcc` | Use the GCC toolchain. Supplying `--gcc PATH` also selects GCC. |
 
 Use `arcticc selfhost --help` for direct compiler options such as
@@ -35,10 +37,14 @@ end. The layout pass in [CEmitter.HostedTree.cs](../ArcticC/Compiler/CEmitter.Ho
 assigns slots, captures literal values and source positions and passes a binary
 syntax tree to [lower.arcticc](hosted/lower.arcticc). This compiler allocates
 registers, orders argument evaluation, resolves jumps and emits
-[register bytecode](hosted/format.md). The CLI appends the tables and code
-to the platform runtime. [NativeHosted.c](../ArcticC/Compiler/NativeHosted.c)
-validates instructions and executes them with the same C runtime and garbage
-collector as the GCC backend. The program opens its own executable at startup
+[register instructions](hosted/format.md). The [x64 emitter](../ArcticC/Compiler/NativeCompiler.X64.cs)
+validates the instructions, emits native branches and calls to runtime
+operations, and puts source spans and operands in per-block constant pools.
+It writes machine code into the staged executable before publication.
+Automatic selection and `self` retain a bytecode fallback for oversized
+programs or older local runtimes. Both modes use the same operations in
+[NativeHosted.c](../ArcticC/Compiler/NativeHosted.c) and share the C runtime
+and garbage collector with the GCC backend. The program reads its own tables at startup
 using the Windows module path or Linux `/proc/self/exe`.
 
 The default and forced self modes use the full runtime for division,
@@ -55,7 +61,7 @@ directory for each build.
 ```sh
 python -B compiler/bootstrap/build.py --out artifacts/bootstrap
 python -B compiler/tests/run.py artifacts/bootstrap
-python -B compiler/hosted/build.py --out artifacts/bootstrap
+python -B compiler/hosted/build.py --static-sqlite --out artifacts/bootstrap
 ```
 
 To start with the checked-out compatibility toolchain instead of an installed CLI,
@@ -78,7 +84,7 @@ python -B compiler/tests/hosted.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll
 
 For the portable CLI, combine `arcticc.exe`, `lower.exe`, `host.exe` from Windows
 and `arcticc`, `lower`, `host`, `host-basic` from Linux in the same directory.
-The [release script](../docs/release-2.0.md#build-and-verify-a-release)
+The [release script](../docs/release-2.1.md#build-and-verify-a-release)
 verifies both sets against a clean source archive.
 
 Source builds without the embedded compilers also accept a standalone

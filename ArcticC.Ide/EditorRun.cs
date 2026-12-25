@@ -166,9 +166,12 @@ internal sealed class EditorRun : IDisposable
 
             if (safeRoot is not null)
             {
-                using var policy = SafeExecutionPolicy.Enter(safeRoot, false, false);
-                SafeRun.Execute(new string(source), sourcePath!, input, output, error, arguments);
-                return 0;
+                return WindowsRestrictions.Run(false, () =>
+                {
+                    using var policy = SafeExecutionPolicy.Enter(safeRoot, false, false);
+                    SafeRun.Execute(new string(source), sourcePath!, input, output, error, arguments);
+                    return 0;
+                });
             }
             IReadOnlyList<Statement> program = Parser.Parse(Lexer.Tokenize(new string(source), sourcePath));
             new Interpreter(output, input, error, arguments).Execute(program, sourcePath);

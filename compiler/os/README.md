@@ -82,9 +82,11 @@ The output of this diskless target runs on Linux or Windows x86-64.
 
 ### Run
 
-From the repository root, use Python 3, ArcticC 1.6, GCC with the
-freestanding toolchain and QEMU with its i386 system emulator. If needed,
-add `--arcticc PATH`, `--gcc PATH` and `--qemu PATH` to the guest commands.
+From the repository root, use Python 3, ArcticC 2.1, x86 GNU Binutils
+(`as`, `objcopy` and `ld`) and QEMU with its i386 system emulator.
+The guest builder lets the CLI select the toolchain. Pass `--gcc PATH`
+to request a specific GCC driver. Use `--arcticc PATH` or `--qemu PATH`
+to select the compiler or emulator explicitly.
 The CLI path can also point to `ArcticC.dll` with `dotnet` available.
 
 ```sh

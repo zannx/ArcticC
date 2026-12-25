@@ -45,7 +45,7 @@ def stage_native(src, out, win, linux):
             raise ValueError(f"Rebuilding {target} with the Windows package failed")
         # Reproduce the ArcticC worker and check the prebuilt C runtime
         # against the sources from the clean archive.
-        run(src, sys.executable, "-B", "compiler/hosted/build.py", "--verify", target, "--out", reference.parent)
+        run(src, sys.executable, "-B", "compiler/hosted/build.py", "--static-sqlite", "--verify", target, "--out", reference.parent)
         lower, *hosts = HOSTED[target]
         run(src, cc, "compiler/hosted/lower.arcticc", "-o", native / lower)
         original = reference.parent / lower
@@ -142,7 +142,7 @@ def main():
             workers = out / "workers.exe"
             log = subprocess.check_output([cli, "compile", "Examples/workers.arcticc", "-o", workers, "--verbose"],
                                           cwd=dest)
-            if b"Backend: self (hosted)" not in log or subprocess.check_output([workers]).strip() != b"338350,2686700":
+            if b"Code: x64 AOT" not in log or subprocess.check_output([workers]).strip() != b"338350,2686700":
                 raise ValueError("The packaged CLI failed the hosted build test")
             run(dest, cli, "selfhost", "--check", "compiler/examples/report.arcticc")
         archive(dest, assets, rid == "win-x64")

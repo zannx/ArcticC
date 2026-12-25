@@ -26,7 +26,7 @@ class DirectArithmetic(unittest.TestCase):
             self.assertEqual(reference, expected.encode())
             log = self.invoke(*self.cli, "compile", "--verbose", entry, "-o", output)
             self.assertIn(b"Backend: self" if direct else b"Backend: self (hosted)", log.splitlines())
-            self.assertEqual(output.read_bytes()[-8:] == b"ACBC0001", not direct)
+            self.assertEqual(output.read_bytes()[-8:] == b"AC64A001", not direct)
             self.assertEqual(self.invoke(output), reference)
             if direct:
                 native = self.root / ("native.exe" if sys.platform == "win32" else "native")

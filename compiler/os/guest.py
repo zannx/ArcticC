@@ -2,7 +2,6 @@
 import argparse
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -104,8 +103,10 @@ guestEnter(64);
 """
     src.write_bytes(lower(wrapped).encode())
     command = ["dotnet", str(Path(arcticc).resolve())] if arcticc.lower().endswith(".dll") else [arcticc]
-    subprocess.run(command + ["compile", "--target", "freestanding", str(src), "--gcc",
-                              gcc, "-o", str(kernel)], check=True)
+    command.extend(["compile", "--target", "freestanding", str(src)])
+    if gcc:
+        command.extend(["--gcc", gcc])
+    subprocess.run(command + ["-o", str(kernel)], check=True)
     return kernel
 
 
@@ -178,7 +179,7 @@ def run(qemu, kernel, payload, timeout):
 def options(description):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--arcticc", default="arcticc")
-    parser.add_argument("--gcc", default=shutil.which("gcc") or "gcc")
+    parser.add_argument("--gcc", help="explicit GCC driver, otherwise let ArcticC select the toolchain")
     parser.add_argument("--qemu", default="qemu-system-i386")
     parser.add_argument("--timeout", type=int, default=120)
     return parser

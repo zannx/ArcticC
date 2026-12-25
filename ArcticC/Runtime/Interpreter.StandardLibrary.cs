@@ -79,20 +79,22 @@ public sealed partial class Interpreter
             switch (operation)
             {
                 case "fs.isFile":
-                    return File.Exists(path);
+                    return SafeExecutionPolicy.IsFile(path);
                 case "fs.isDirectory":
-                    return Directory.Exists(path);
+                    return SafeExecutionPolicy.IsDirectory(path);
                 case "fs.makeDirectory":
                     string fullPath = Path.GetFullPath(path);
-                    if (Directory.Exists(fullPath))
+                    if (SafeExecutionPolicy.IsDirectory(fullPath))
                         return true;
-                    if (!Directory.Exists(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(fullPath))))
+                    if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(fullPath)) is not string parent ||
+                        !SafeExecutionPolicy.IsDirectory(parent))
                         return false;
                     SafeExecutionPolicy.ReserveWrite(0, span);
+                    if (SafeExecutionPolicy.Linux is { } project) return project.MakeDirectory(fullPath);
                     Directory.CreateDirectory(fullPath);
                     return true;
                 case "fs.entries":
-                    var entries = Directory.EnumerateFileSystemEntries(path);
+                    var entries = SafeExecutionPolicy.Entries(path);
                     if (SafeExecutionPolicy.ProjectRoot is not null)
                         entries = entries.Take(GlobMaximumMatches + 1);
                     object?[] names = entries.Select(entry => (object?)Path.GetFileName(entry)).ToArray();

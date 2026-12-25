@@ -93,6 +93,7 @@ internal sealed partial class EditorForm
         }
         runProfiles = settings;
         UpdateRunProfileControls();
+        UpdateDebugControls();
         status.Text = $"Profil zagona · {runProfiles.Active?.Name ?? "Privzeti zagon"}";
     }
 }

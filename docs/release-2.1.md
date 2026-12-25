@@ -57,12 +57,17 @@ time limits cumulative work, so a busy program may still occupy a core.
 The CLI returns 124 if the supervisor stops the worker or it terminates
 abnormally, 1 for language or policy errors and 2 for invalid usage or setup.
 
-These are interpreter restrictions. They depend on the host filesystem
-remaining stable during checks and access. They do not isolate mounts, guard
-against concurrent path replacement by another program, or contain a runtime
-exploit. Network permission allows a program to transmit anything it can
-read. Write permission allows it to replace project files. Use a disposable
-virtual machine without private files or credentials for hostile code.
+The [Windows worker](windows-restrictions.md) also uses a restricted token,
+low integrity for read-only access and tighter executable loading rules.
+Network restrictions on Windows are enforced by ArcticC. Keep the project
+tree stable during the run. The [Linux worker](linux-restrictions.md)
+pins the project directory and uses `openat2`, Landlock and seccomp where
+available. Watch for warnings about reduced protection on older kernels.
+These measures reduce the effects of accidents. They do not guarantee
+containment of a runtime exploit. Network permission allows a program to
+transmit anything it can read. Write permission allows it to replace project
+files. Use a disposable virtual machine without private files or credentials
+for hostile code.
 Ordinary `run`, compiled executables, IDE builds, previews, debugging and
 opening a project are outside this mode.
 
@@ -72,18 +77,27 @@ opening a project are outside this mode.
 | --- | --- |
 | Direct x64 output when supported | `arcticc compile Examples/hello.arcticc --verbose` |
 | Reuse unchanged functions and modules | `arcticc compile Examples/typed.arcticc --incremental -o first.exe` |
-| Source-level interactive debugging without GCC | `arcticc compile Examples/typed.arcticc --backend self --debug -o inspect.exe` |
-| GDB debug symbols for an application | `arcticc compile Examples/typed.arcticc --debug -o symbols.exe` uses GCC |
+| Require native x64 code with the full runtime | `arcticc compile Examples/workers.arcticc --backend aot --verbose` |
+| Source-level interactive debugging without GCC | `arcticc compile Examples/typed.arcticc --debug -o inspect.exe` |
+| GDB debug symbols for an application | `arcticc compile Examples/typed.arcticc --backend gcc --debug -o symbols.exe` |
 | Compiled data and local APIs | Use the bundled backend for [SQLite](sqlite.md) and [routed requests](sdk.md#routed-applications-and-json-apis) |
 | Freestanding x86 kernels and apps | Automatic builds can use GNU Binutils directly. Install matching `as`, `objcopy` and `ld` on PATH. Explicit `--gcc` still uses GCC. |
 
-The full CLI now selects direct x64 machine code for more integer expressions
-and simple counted loops when it can bound the intermediate results. Use
-`--verbose` to check the choice. Complex programs, fractional division,
-libraries, incremental builds and the bundled debugger still use register
-bytecode with a runtime in one executable. The resulting program runs without
-the ArcticC CLI or .NET. SQLite loads the system library. Linux applications
-using HTTP or crypto need their corresponding system libraries.
+The full x64 CLI uses the compact compiler for simple programs when it can
+bound intermediate results. For other programs the bundled compiler now
+generates machine code ahead of time (AOT). This includes fractional
+division, workers, libraries, incremental builds and source debugging.
+Generated code branches directly and calls runtime functions for operations
+such as arithmetic and indexing. Use `--verbose` to see the selected path.
+
+The x64 runtime reserves 512 KiB for generated code and operands. If a
+program exceeds that space or a development runtime lacks the section,
+`auto` and `self` can still package register bytecode. `--backend aot`
+requires native output and reports an error on overflow. `--backend bytecode`
+selects the bytecode runtime explicitly. Both produce a single executable
+that runs without the ArcticC CLI or .NET. Compiled release builds include
+SQLite. Ordinary interpreted runs still load the system library. Linux
+applications using HTTP or crypto need their corresponding system libraries.
 
 The [standalone compiler](../compiler/README.md) under `native/` still implements
 a smaller language. Building the C runtime from source, GCC machine-code
@@ -96,10 +110,29 @@ run `.\inspect.exe` and then use `Remove-Item Env:ARCTICC_DEBUG`. In a POSIX
 shell use `ARCTICC_DEBUG=1 ./inspect.exe`. Without that setting the debug image
 runs normally. Release images ignore the switch.
 
-The prompt on standard error accepts `s` to step to a different source line,
-`b 12` to set a single breakpoint on line 12, `b 0` to clear it, `c` to
-continue, `l` to list current locals and `q` to quit. The breakpoint uses a
-line number across files. The debugger follows the main thread and shares
+The prompt on standard error accepts `s` to step into a function, `n` to
+step over a call, `f` to finish the current function, `c` to continue,
+`l` to list current locals and `q` to quit. Use `b 12` to stop at line 12
+in any file or `b math.arcticc:12` to select one source file. If filenames
+repeat, give a longer unique path as printed by the debugger. You can set
+up to 64 breakpoints. Use `b` to list them and `b 0` to clear all.
+The debugger follows the main thread and shares
 standard input with the program. For editor integration use `arcticc dap`.
-See [incremental builds](incremental.md) for reuse rules and [2.0 packaging
-instructions](release-2.0.md) for bootstrap details.
+In the Windows IDE, **F6** starts [source debugging](ide-source-debug.md)
+for an ordinary program and **Ctrl+F6** selects native GDB debugging.
+See [incremental builds](incremental.md) for reuse rules.
+
+## Build and verify a release
+
+Follow the [bootstrap and packaging procedure](release-2.0.md#build-and-verify-a-release)
+with one change for 2.1. On each host build the runtime with static SQLite.
+For example, after bootstrapping into `artifacts/bootstrap` on Windows use
+
+~~~sh
+python -B compiler/hosted/build.py --static-sqlite --out artifacts/bootstrap
+python -B compiler/hosted/build.py --static-sqlite --verify windows --out artifacts/bootstrap
+~~~
+
+On Linux use `python3` and `--verify linux`. An offline build can use a
+[verified SQLite archive](sqlite.md) with `--sqlite-archive` in the build
+step. The release script checks both static manifests before packaging.

@@ -1,10 +1,30 @@
 # Hosted compiler ABI 1
 
 All scalars are little-endian u32, table IDs and registers zero-based, no padding. Repetition in [].
-The .NET driver builds metadata once and appends the output of lower directly after it.
+The .NET driver builds metadata once. In bytecode mode it appends the output of lower directly after it.
 Runtime file layout: [unmodified host bytes] [metadata] [lower output] u32 payloadByteCount ASCII "ACBC0001" (8 bytes). Count covers metadata + lower output only.
 Interactive debug images use "ACBC000D" with the same payload. The runtime
 enters its line debugger only when the environment also sets ARCTICC_DEBUG=1.
+
+## Native x64 output
+
+The x64 emitter uses the same metadata and register instructions at build
+time. It fills the runtime's 524288-byte read/execute section following
+`ArcticC-aot-x641` in the staged file. The section has a shared prologue,
+epilogue and unwind information. The frame pointer is kept in RBX. Calls
+pass the frame and a RIP-relative pointer to the operands in RCX/RDX on
+Windows and RDI/RSI on Linux. Native relative branches jump to instruction
+boundaries within the same block or to the shared exit. The constant pool
+following each block is four-byte aligned and stores span IDs and operands.
+Opcodes and jump targets are omitted. Debug builds also emit a stop site
+for unconditional jumps.
+
+File layout after the patched host is `metadata blockCount [variableSlotCount
+registerCount callCount startOffset endOffset] payloadByteCount magic`.
+Offsets are relative to the first code byte following the marker, and
+endOffset is exclusive. The payload count covers metadata and descriptors.
+The eight-byte magic is `AC64A001` or `AC64A00D` for source debugging.
+At startup the runtime reads the tables and calls the selected native block.
 
 ## Metadata (not passed to lower)
 - numStrings [byteLength UTF-8 bytes] (no terminator, may contain embedded NUL for literals, id 0 is empty)

@@ -11,8 +11,6 @@ namespace ArcticC.Ide;
 
 internal sealed partial class EditorForm
 {
-    private bool selectingKernelDebugSource;
-
     private async Task RunKernelDebugAsync(string root)
     {
         const string title = "Razhroščevanje jedra x86";
@@ -260,9 +258,7 @@ internal sealed partial class EditorForm
             }
             if (!MatchesBuiltSource(document.Editor.Text, source.Text))
                 throw new IOException("Vsebina zavihka se razlikuje od kode v zagnanem jedru.");
-            selectingKernelDebugSource = true;
-            try { SelectDocumentTab(document); }
-            finally { selectingKernelDebugSource = false; }
+            SelectDebugSource(document);
             return source.Path;
         }
         catch (Exception exception) when (IsFileError(exception))

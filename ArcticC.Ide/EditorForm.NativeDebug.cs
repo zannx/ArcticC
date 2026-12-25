@@ -35,6 +35,9 @@ internal sealed partial class EditorForm
             case Keys.F6:
                 StartOrResumeDebug();
                 return true;
+            case Keys.Control | Keys.F6:
+                StartGdbDebug();
+                return true;
             case Keys.F9:
                 ToggleBreakpoint(editor.GetLineFromCharIndex(editor.SelectionStart) + 1);
                 return true;
@@ -50,8 +53,17 @@ internal sealed partial class EditorForm
     {
         if (IsDebugging)
             debugCommand?.TrySetResult(new(DebugAction.Continue));
-        else if (CanStartProgram)
-            _ = RunNativeDebugAsync();
+        else if (CanStartProgram && workspaceProjectRoot is not null &&
+            runProfiles.Active?.Target is ProjectRunTarget.Interpreter or ProjectRunTarget.NativeDebug or ProjectRunTarget.KernelDebug)
+            _ = RunWorkspaceAsync(debugInterpreter: true);
+        else if (CanStartProgram && !workspaceIsFreestanding && CanRunProject)
+            _ = RunDebugAsync(sourceDebug: true);
+    }
+
+    private void StartGdbDebug()
+    {
+        if (CanStartProgram && !workspaceIsFreestanding && CanRunProject)
+            _ = RunDebugAsync(sourceDebug: false);
     }
 
     private void ToggleBreakpoint(int line)
@@ -107,7 +119,7 @@ internal sealed partial class EditorForm
 
     private void UpdateDebugGutter() => activeDocument.Gutter.SetDebugLines(breakpoints, executionLine);
 
-    private async Task RunNativeDebugAsync(string? preferredEntry = null, string? preferredWorkingDirectory = null,
+    private async Task RunDebugAsync(bool sourceDebug, string? preferredEntry = null, string? preferredWorkingDirectory = null,
         IReadOnlyList<string>? arguments = null, NativeArchitecture? architecture = null)
     {
         if (!PrepareNativeSource("Razhroščevanje", out EditorDocument document, out string source, preferredEntry))
@@ -123,19 +135,25 @@ internal sealed partial class EditorForm
         ClearProgramOutput(OutputChannel.Debug);
         ClearOperationProblems(DebugProblemSource);
         HideModuleHints();
-        ResetDebugView();
+        ResetDebugView(sourceDebug);
         nativeDebugCancellation = cancellation;
         ShowDebugView();
         SetRunControls();
-        SetDebugStatus($"Prevajanje za razhroščevanje · {platform.Label} …");
+        SetDebugStatus(sourceDebug ? "Zaganjam razhroščevalnik ArcticC …" : $"Prevajanje za razhroščevanje · {platform.Label} …");
         outputTimer.Start();
 
         try
         {
+            if (sourceDebug)
+            {
+                await RunSourceDebugAsync(source, workingDirectory, arguments ?? [], token);
+                return;
+            }
             workspace = Directory.CreateTempSubdirectory("arcticc-debug-");
             executable = Path.Combine(workspace.FullName, "program.exe");
             await Task.Run(() => NativeCompiler.Compile(source, executable, gccPath: null,
-                CompilationTarget.Native, debug: true, cancellationToken: token, architecture: platform.Architecture), token);
+                CompilationTarget.Native, debug: true, cancellationToken: token, architecture: platform.Architecture,
+                backend: CompilerBackend.Gcc), token);
             token.ThrowIfCancellationRequested();
 
             await using GdbSession session = await GdbSession.StartAsync(executable, workingDirectory, token, arguments);
@@ -183,7 +201,7 @@ internal sealed partial class EditorForm
                 ? "Program je končan"
                 : $"Program je končan · {stop.ExitCode ?? stop.Reason}");
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (Exception ex) when (token.IsCancellationRequested && ex is OperationCanceledException or IOException or InvalidDataException)
         {
             SetDebugStatus("Razhroščevanje ustavljeno");
         }
@@ -194,7 +212,7 @@ internal sealed partial class EditorForm
         }
         catch (Exception exception) when (IsFileError(exception) || exception is NativeCompilationException
             or InvalidOperationException or System.ComponentModel.Win32Exception
-            or TimeoutException)
+            or TimeoutException or System.Text.Json.JsonException or InvalidDataException)
         {
             ReportToolProblem(DebugProblemSource, OutputChannel.Debug, exception);
             SetDebugStatus("Razhroščevanje ni uspelo");
@@ -202,6 +220,7 @@ internal sealed partial class EditorForm
         finally
         {
             nativeSession = null;
+            sourceDebugInput = null;
             debugCommand = null;
             nativeDebugCancellation = null;
             debugInferiorRunning = false;
@@ -248,19 +267,23 @@ internal sealed partial class EditorForm
         return stop;
     }
 
-    private async Task ShowDebugStopAsync(GdbSession session, string? source, GdbStop stop, CancellationToken token,
-        bool kernel = false)
+    private void ShowExecutionLine(int? currentLine)
     {
-        executionLine = source is not null && stop.SourcePath is { } path &&
-            string.Equals(path.Replace('\\', '/'), source.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)
-            ? stop.Line : null;
+        executionLine = currentLine;
         UpdateDebugGutter();
         if (executionLine is { } line && editor.GetFirstCharIndexFromLine(line - 1) is var index && index >= 0)
         {
             editor.Select(index, 0);
             editor.ScrollToCaret();
         }
+    }
 
+    private async Task ShowDebugStopAsync(GdbSession session, string? source, GdbStop stop, CancellationToken token,
+        bool kernel = false)
+    {
+        ShowExecutionLine(source is not null && stop.SourcePath is { } path &&
+            string.Equals(path.Replace('\\', '/'), source.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)
+            ? stop.Line : null);
         SetDebugStatus(stop.SourcePath is { } file && stop.Line is { } row
             ? $"Ustavljeno · {Path.GetFileName(file)}:{row}"
             : $"Ustavljeno · {stop.Reason}");
@@ -283,16 +306,22 @@ internal sealed partial class EditorForm
         }
     }
 
+    private async Task<DebugRequest> NextDebugRequestAsync(CancellationToken token)
+    {
+        debugCommand = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        SetRunControls();
+        DebugRequest request = await debugCommand.Task.WaitAsync(token);
+        debugCommand = null;
+        SetRunControls();
+        return request;
+    }
+
     private async Task<DebugAction> WaitForDebugActionAsync(GdbSession session, string source,
         Dictionary<DebugBreakpoint, int> installed, CancellationToken token, bool kernel = false)
     {
         while (true)
         {
-            debugCommand = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            SetRunControls();
-            DebugRequest request = await debugCommand.Task.WaitAsync(token);
-            debugCommand = null;
-            SetRunControls();
+            DebugRequest request = await NextDebugRequestAsync(token);
             if (request.Action is DebugAction.Continue or DebugAction.Step)
                 return request.Action;
 
@@ -339,6 +368,12 @@ internal sealed partial class EditorForm
 
     private async Task SendDebugInputAsync()
     {
+        if (sourceDebugInput is { } input)
+        {
+            if (input.TrySetResult(consoleInput.Text))
+                consoleInput.Clear();
+            return;
+        }
         if (!debugInferiorRunning || nativeSession is not { } session ||
             nativeDebugCancellation is not { IsCancellationRequested: false } cancellation)
             return;

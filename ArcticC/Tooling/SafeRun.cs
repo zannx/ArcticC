@@ -146,14 +146,18 @@ internal static class SafeRun
             int split = Array.IndexOf(args, "--");
             if (split < 0) return 2;
             Options options = Parse(args[..split]);
-            (string root, string path) = SafeExecutionPolicy.ResolveEntry(options.Entry,
-                new SourceSpan(1, 1) { FilePath = options.Entry });
-            using var scope = SafeExecutionPolicy.Enter(root, options.Write, options.Network);
-            string source = SafeExecutionPolicy.ReadSource(path, new SourceSpan(1, 1) { FilePath = path });
-            Execute(source, path, Console.In, Console.Out, Console.Error, args[(split + 1)..], options.Check);
-            if (options.Check)
-                Console.Out.WriteLine($"Safe preflight OK. Root: {root}. Write: {options.Write}. Network: {options.Network}. Dynamic accesses are checked at runtime.");
-            return 0;
+            return WindowsRestrictions.Run(options.Write && !options.Check, () =>
+            {
+                (string root, string path) = SafeExecutionPolicy.ResolveEntry(options.Entry,
+                    new SourceSpan(1, 1) { FilePath = options.Entry });
+                using var scope = SafeExecutionPolicy.Enter(root, options.Write, options.Network);
+                LinuxRestrictions.Apply(root, options.Write && !options.Check, options.Network && !options.Check);
+                string source = SafeExecutionPolicy.ReadSource(path, new SourceSpan(1, 1) { FilePath = path });
+                Execute(source, path, Console.In, Console.Out, Console.Error, args[(split + 1)..], options.Check);
+                if (options.Check)
+                    Console.Out.WriteLine($"Safe preflight OK. Root: {root}. Write: {options.Write}. Network: {options.Network}. Dynamic accesses are checked at runtime.");
+                return 0;
+            });
         }
         catch (LanguageException ex)
         {

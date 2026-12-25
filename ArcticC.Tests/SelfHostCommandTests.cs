@@ -112,7 +112,7 @@ public sealed class SelfHostCommandTests
                 Assert.Contains("Backend: self (hosted)", Encoding.UTF8.GetString(hosted.Output));
                 string path = Path.Combine(directory.FullName, "dynamic.exe");
                 byte[] executable = File.ReadAllBytes(path);
-                Assert.True(executable.AsSpan().EndsWith("ACBC0001"u8));
+                Assert.True(executable.AsSpan().EndsWith("AC64A001"u8));
                 var second = await Invoke(directory, "", "compile", "dynamic.arcticc", "-o", "dynamic.exe");
                 Assert.Equal(2, second.Code);
                 Assert.Equal(executable, File.ReadAllBytes(path));

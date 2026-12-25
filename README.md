@@ -30,7 +30,7 @@ or help with [GitHub Linguist support](linguist/README.md).
 
 [Work across files](docs/release-1.6.md) with the modular starter, dotted
 imports, an interactive dependency graph, [IDE refactoring](docs/refactoring.md)
-and [incremental GCC builds](docs/incremental.md). Try `arcticc new modular Trip`
+and [incremental builds](docs/incremental.md). Try `arcticc new modular Trip`
 then `arcticc run Trip` with the [1.6.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.6.0).
 [Open a multi-file project in the Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?project=1).
 Single-file programs still work as before.
@@ -374,15 +374,17 @@ to both normal builds and the native debugger. Debug and x86 builds require
 a matching GCC toolchain. The IDE remembers **Konfiguracija**
 and **Platforma** for each project in the current Windows user's settings.
 
-To debug a native Windows executable, save the source and click in the left
-margin or press **F9** to set a breakpoint. Click **Razhrošči** or press
-**F6** to build and start the project entry or standalone file under GDB.
-**F6** also continues a paused session,
-**F10** steps over the current statement, and **Shift+F5** stops it.
-If you start without breakpoints, the IDE tries to stop at the first
-executable line.
+To [debug source in the IDE](docs/ide-source-debug.md), save the source and
+click in the left margin or press **F9** to set a breakpoint. **F6** starts
+the program in a separate interpreter process without GCC or GDB, unless
+you selected a GDB or kernel profile. **F6** continues a paused session,
+**F10** steps over the current statement and **Shift+F5** stops it.
+Without breakpoints the debugger tries to stop at the first executable line.
+The right pane shows local variables and the call stack. Debugging runs
+with normal permissions. Use **Ctrl+Shift+F5** for restricted execution.
 
-The right pane shows variables and their addresses when paused. Double-click a
+To debug a native Windows executable, use **Ctrl+F6** or **Razhrošči z GDB**.
+In this mode the right pane also shows memory addresses. Double-click a
 variable to read 64 bytes at its address, or enter a hexadecimal address in
 **Pomnilnik**. The pane also shows CPU registers, the call stack, and machine
 instructions. The working directory is the project root or the source file's
@@ -723,10 +725,14 @@ if ($LASTEXITCODE -eq 0) { & $gameExe $scores }
 
 On Windows and Linux x86-64, the full CLI builds ordinary programs using its
 bundled compiler. `--verbose` reports `Backend: self` for direct machine code or
-`Backend: self (hosted)` for bytecode packaged with the full native runtime.
+`Backend: self (hosted)` for programs using the full runtime. The latter
+normally reports `Code: x64 AOT`, including for workers and database programs.
+If the generated code and operands exceed 512 KiB, it can use bytecode instead.
 Both produce a single executable that runs without the ArcticC CLI or .NET.
-`--backend self` requires a bundled compiler. Use `--backend gcc` to select
-GCC explicitly. Use `--backend self --debug` for line debugging or
+`--backend self` requires a bundled compiler. Use `--backend aot` to require
+native x64 code with the full runtime, `--backend bytecode` to request
+bytecode, or `--backend gcc` to select GCC. Use `--debug` for
+[interactive line debugging](docs/release-2.1.md#debug-a-compiled-program) or
 `--incremental` for reuse on x64. Native GDB symbols and other architecture
 builds still use GCC. Freestanding builds can use GNU Binutils directly.
 Plain .NET source builds use GCC until you [bootstrap the compiler](compiler/README.md#build-from-a-checkout).
@@ -749,7 +755,7 @@ native loop: 0 1 2
 
 Compilation does not run the executable automatically.
 
-Add `--debug` to a hosted build to include debug symbols and map generated
+Add `--backend gcc --debug` to a hosted build to include debug symbols and map generated
 code to the original `.arcticc` lines. This uses GCC `-g -O0` so GDB can see
 variables and parameters while paused.
 
@@ -872,7 +878,7 @@ During development, prefix each command with `dotnet run --project ArcticC --`:
 | `dap` | Start the source debugger on standard input and output. |
 | `new <template> <directory>` | Create a game, desktop or microcontroller project. |
 | `install [name[@version]]` | Install a library or restore dependencies. Use `--bundled` offline. |
-| `compile <file> [--debug] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build a hosted native executable with optional debug symbols and a target architecture. |
+| `compile <file> [--backend auto\|self\|aot\|bytecode\|gcc] [--debug] [--incremental] [--arch anycpu\|x86\|x64\|arm64\|riscv64] [-o <output>] [--gcc <path>]` | Build an executable with optional debugging and a target architecture. |
 | `compile --target freestanding <file> [--layout <file.arcticui>] [--boot-layout <file.arcticui>] [--desktop-layout <file.arcticui>] [--keyboard us\|sl] [-o <image>] [--gcc <path>]` | Build a raw Multiboot image with optional visual layouts and keyboard mapping. |
 | `new-system <destination>` | Create a freestanding operating-system project from the IDE's template. |
 | `disk init <image>` | Create a blank, 1 MiB ArcticC storage image. |

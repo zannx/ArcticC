@@ -9,6 +9,9 @@ Functions, modules and the entry point are separate blocks. Each build
 still resolves imports and generates fresh declaration, literal and source
 tables. A change to a literal can reuse instructions that reference the
 same table index. A change to slot numbering can invalidate several bodies.
+The cache holds intermediate register instructions. Native x64 generation
+and branch relocation run again for the assembled program. This allows
+debug and release builds to share the same lowered blocks.
 
 The most recent blocks for an entry are cached under `ArcticC/lower-v1`
 in local application data. The compiler fingerprints the lowering worker

@@ -301,7 +301,7 @@ internal static class ModuleLoader
             while (true)
             {
                 string candidate = SafeExecutionPolicy.ResolvePath(Path.Combine(directory, ProjectManifest.ManifestFileName), span);
-                if (_manifestExists?.Invoke(candidate) ?? File.Exists(candidate))
+                if (_manifestExists?.Invoke(candidate) ?? SafeExecutionPolicy.IsFile(candidate))
                     return candidate;
                 if (directory == root)
                     return null;

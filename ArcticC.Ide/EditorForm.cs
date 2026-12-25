@@ -194,7 +194,7 @@ internal sealed partial class EditorForm : Form
         AddToolbarButton(toolbar, stopButton, "Ustavi program", "Ustavi program (Shift+F5)", StopProgram);
         AddToolbarButton(toolbar, browserPreviewButton, "Predogled v brskalniku", "Odpri lokalni predogled v brskalniku (Ctrl+F5)",
             () => _ = RunWorkspaceAsync(browserPreview: true));
-        AddToolbarButton(toolbar, debugButton, "Razhrošči program", "Razhrošči samostojni .exe (F6)", StartOrResumeDebug);
+        AddToolbarButton(toolbar, debugButton, "Razhrošči program", "Razhrošči izvorno kodo (F6)", StartOrResumeDebug);
         AddToolbarButton(toolbar, projectSearchButton, "Iskanje po projektu", "Poišči besedilo po projektu (Ctrl+Shift+F)", ShowProjectSearch);
         AddToolbarButton(toolbar, definitionButton, "Pojdi na definicijo", "Pojdi na definicijo ali dogodek (F12)", () => _ = NavigateToDefinitionAsync());
         AddToolbarButton(toolbar, problemsButton, "Težave", "Pokaži seznam težav (Ctrl+Shift+M)", ShowProblemsPane);
@@ -238,6 +238,8 @@ internal sealed partial class EditorForm : Form
                 SaveAllDocuments, "Ctrl+Shift+S", !IsDocumentLocked),
             new("Zmogljivost", "Pokaži trajanje, CPU in izmerjeni pomnilnik", IdeIcon.Memory,
                 () => activityTabs.SelectedTab = performancePage),
+            new("Razhrošči z GDB", "Prevedi program z GCC in odpri sejo GDB", IdeIcon.Debug,
+                StartGdbDebug, "Ctrl+F6", CanStartProgram && !workspaceIsFreestanding && CanRunProject),
         };
         if (!bootImageInspectorButton.Visible)
             commands.Add(new(BootImageInspectorName, BootImageInspectorHint, IdeIcon.Search, ShowBootImageInspector, Enabled: !IsDocumentLocked));
@@ -686,7 +688,8 @@ internal sealed partial class EditorForm : Form
             || pixelPreviewCancellation is { IsCancellationRequested: false }
             || appPackageCancellation is { IsCancellationRequested: false }
             || testCancellation is { IsCancellationRequested: false };
-        consoleInput.Enabled = activeRun is { IsVisualPreview: false } || debugInferiorRunning && nativeSession?.HasLocalTerminal == true;
+        consoleInput.Enabled = activeRun is { IsVisualPreview: false } ||
+            debugInferiorRunning && (nativeSession?.HasLocalTerminal == true || sourceDebugInput is not null);
         UpdateDebugControls();
         UpdateBuildControls();
         UpdateActivityControls();
