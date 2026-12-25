@@ -3,8 +3,9 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
 import unittest
+
+from worker_fixture import worker_directory
 
 
 PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
@@ -81,8 +82,7 @@ if (File.ReadAllText("input") != "allowed") throw new Exception("Explicit write 
 class WindowsRestrictions(unittest.TestCase):
     def test_worker(self):
         source = Path(__file__).resolve().parents[2] / "ArcticC/Tooling/WindowsRestrictions.cs"
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp)
+        with worker_directory() as path:
             shutil.copyfile(source, path / source.name)
             (path / "Probe.csproj").write_text(PROJECT, encoding="utf-8")
             (path / "Program.cs").write_text(PROBE, encoding="utf-8")

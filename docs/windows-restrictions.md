@@ -32,6 +32,11 @@ If Windows cannot apply the restrictions, the worker reports an error and
 stops before executing the program. No installation, administrative rights,
 ACL changes or firewall rules are required.
 
+Use a project folder your individual Windows account can read without
+administrator access. If Windows grants access only through the
+Administrators group, the worker will reject the folder. Copy a trusted
+project into your own readable directory before running it there.
+
 ## Limits
 
 The interpreter enforces the project boundary and checks every supported

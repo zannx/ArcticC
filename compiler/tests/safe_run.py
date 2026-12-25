@@ -4,9 +4,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import os
 from pathlib import Path
 import subprocess
-import tempfile
 import threading
 import unittest
+
+from worker_fixture import worker_directory
 
 
 def launch(binary, args, data=b''):
@@ -16,9 +17,7 @@ def launch(binary, args, data=b''):
 
 class SafeRun(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name) / 'project space'
+        self.root = self.enterContext(worker_directory()) / 'project space'
         self.root.mkdir()
         self.source = self.root / 'main.arcticc'
         self.marker = self.root / 'marker'
