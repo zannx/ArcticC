@@ -2,7 +2,7 @@
 
 ## Desktop terminal and ArcticFS
 
-Build an opt-in ArcticC OS 0.1.5 desktop image with the ArcticC 2 compiler
+Build an opt-in ArcticC OS 0.1.5 desktop image with the ArcticC compiler
 in the terminal. Use a fresh checkout of the OS with its own pinned
 toolchain, .NET 10, Python 3, the OS GCC toolchain and QEMU. Run these
 commands from the ArcticC language repository. Choose a new output path.
@@ -43,8 +43,8 @@ print("\n");
 In Terminal, from the same directory, run
 
 ~~~text
-arcticc2 check good
-arcticc2 build good app.acapp
+arcticc check good
+arcticc build good app.acapp
 proc run app.acapp
 ~~~
 
@@ -72,7 +72,7 @@ compiler in the guest uses the separate diskless target below.
 
 ## Diskless compiler kernel
 
-This experiment runs the ArcticC 2 compiler as the sole program in a
+This experiment runs the ArcticC compiler as the sole program in a
 32-bit Multiboot kernel built with ArcticC 1.6. QEMU boots without guest
 disks, networking or a shared host directory. The host sends source over
 COM1 **after** boot. The guest runs the lexer, parser, type checker, IR
@@ -104,12 +104,12 @@ builds. For example, on Linux x86-64 with all tools on PATH run
 
 ```sh
 python -B compiler/bootstrap/build.py --out artifacts/guest-reference
-python -B compiler/os/guest.py --self --compare artifacts/guest-reference/arcticc2
-python -B compiler/os/test_guest.py --reference artifacts/guest-reference/arcticc2
+python -B compiler/os/guest.py --self --compare artifacts/guest-reference/arcticc
+python -B compiler/os/test_guest.py --reference artifacts/guest-reference/arcticc
 ```
 
 On Windows x86-64 add `--target windows-x64` to the second command and use
-`arcticc2.exe` for both reference paths. The test script invokes the trusted
+`arcticc.exe` for both reference paths. The test script invokes the trusted
 native reference to compile the Slovenian example and the prime sieve. It
 compares both programs and the compiler itself byte for byte with the guest
 outputs and checks a deliberately invalid program's diagnostic line.

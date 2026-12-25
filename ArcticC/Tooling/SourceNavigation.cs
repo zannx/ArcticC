@@ -226,6 +226,9 @@ internal static partial class SourceNavigation
     internal static IEnumerable<Statement> WalkScope(IEnumerable<Statement> statements, CancellationToken cancellationToken) =>
         WalkStatements(statements, cancellationToken, includeFunctionBodies: false).Select(item => item.Statement);
 
+    internal static IEnumerable<Statement> WalkAll(IEnumerable<Statement> statements, CancellationToken cancellationToken) =>
+        WalkStatements(statements, cancellationToken).Select(item => item.Statement);
+
     internal static IEnumerable<TypeAnnotation> Annotations(Statement statement) => statement switch
     {
         AssignmentStatement { DeclaredType: { } type } => [type],

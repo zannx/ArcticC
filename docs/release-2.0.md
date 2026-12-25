@@ -11,35 +11,38 @@ extracting them into an empty directory.
 From the extracted package directory in Windows PowerShell, run
 
 ~~~powershell
-.\arcticc2.exe compiler\examples\report.arcticc -o report.exe
-.\report.exe
-.\arcticc2.exe --sources compiler\windows-x64.txt -o rebuilt.exe
-(Get-FileHash .\arcticc2.exe).Hash -eq (Get-FileHash .\rebuilt.exe).Hash
+.\arcticc.exe compile Examples\typed.arcticc -o sample.exe --verbose
+.\sample.exe
+.\arcticc.exe selfhost --sources compiler\windows-x64.txt -o rebuilt.exe
+(Get-FileHash .\native\arcticc.exe).Hash -eq (Get-FileHash .\rebuilt.exe).Hash
 ~~~
 
 On Linux x86-64 run
 
 ~~~sh
-./arcticc2 compiler/examples/report.arcticc -o report
-./report
-./arcticc2 --sources compiler/linux-x64.txt -o rebuilt
-cmp ./arcticc2 ./rebuilt
+./arcticc compile Examples/typed.arcticc -o sample --verbose
+./sample
+./arcticc selfhost --sources compiler/linux-x64.txt -o rebuilt
+cmp ./native/arcticc ./rebuilt
 ~~~
 
-Both examples print `Sensor: 21.75 C`. The rebuilt compiler should match
-byte for byte. Choose a new output name for another build. These steps
-require only the standalone compiler and the included source files.
+Both programs print `22 C`. The rebuilt compiler should match byte for byte.
+Choose a new output name for another build. The full CLI uses .NET 10.
+The [standalone compiler](../compiler/README.md) in `native/` can rebuild
+itself without .NET or GCC.
 
 ## Choose a compiler
 
 | Task | Command in a shell with the tools on PATH |
 | --- | --- |
 | Run a program with the full standard library | `arcticc run Examples/typed.arcticc` |
+| Compile with automatic selection and show the backend | `arcticc compile Examples/typed.arcticc --verbose` |
+| Require the compatibility backend | `arcticc compile --backend gcc Examples/typed.arcticc` |
 | Check a file with the compiler written in ArcticC | `arcticc selfhost --check Examples/typed.arcticc` |
 | Generate machine code directly | `arcticc compile --backend self Examples/typed.arcticc -o sample.exe` |
-| Inspect the verified intermediate program | `arcticc2 --emit-ir Examples/typed.arcticc` |
+| Inspect the verified intermediate program | `arcticc selfhost --emit-ir Examples/typed.arcticc` |
 
-The managed CLI uses .NET 10. Run `.\ArcticC.exe` on Windows or
+Run `.\arcticc.exe` on Windows or
 `./arcticc` on Linux from an extracted package. The Windows IDE
 `ArcticC.Ide.exe` needs the .NET 10 Windows Desktop Runtime. The local
 NuGet tool includes both native compilers. With the .NET 10 SDK, install
@@ -49,14 +52,21 @@ it into an empty directory from the directory containing the release files.
 dotnet tool install ArcticC --tool-path ./tools --source . --version 2.0.0
 ~~~
 
-The C# interpreter, project tools, IDE, language server, browser runtime and
-GCC backend continue to support the existing language. Native compilation
-is explicit. The [native subset](../compiler/README.md#language-subset)
-includes modules, typed records, named and default arguments, interpolation,
-decimal arithmetic, numeric lists and switch statements. Five standard
-modules have selected native functions. Two integer operands give integer
-division. Use the managed tools for the rest of the library, generic
-collections, package imports, debugging and full 1.x numerical behavior.
+`arcticc compile` defaults to `--backend auto`. Release builds in the IDE
+use the same selection. The full package prefers the self-hosted compiler
+for supported Windows and Linux x86-64 programs. It uses GCC for debug,
+incremental and other architecture builds, an explicit `--gcc`, division,
+fractional literals, potentially wide products, and language or library
+features outside the [native subset](../compiler/README.md#language-subset).
+Keep a compatible GCC installation for these projects. Use `--verbose` to
+see the reason. I/O errors and compiler crashes stop the build.
+
+`--backend self` requires the standalone semantics. For example, `7 / 2`
+evaluates to `3` there and `3.5` in automatic mode. The standalone compiler
+has fixed-point decimal arithmetic, numeric lists, file-local enums,
+records, named and default arguments, interpolation, switches and selected
+functions from five standard modules. The CLI's `run` command uses the
+interpreter. The language server and browser runtime remain managed.
 
 ## Build and verify a release
 

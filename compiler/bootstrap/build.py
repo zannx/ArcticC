@@ -54,7 +54,7 @@ def build(args):
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         raise RuntimeError(f"choose an empty output directory, {out} is in use")
-    with tempfile.TemporaryDirectory(prefix="arcticc2-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="arcticc-") as tmp:
         work = Path(tmp)
         if args.from_compiler:
             # The previous compiler can use a different backend or optimizer.
@@ -69,7 +69,7 @@ def build(args):
             raise RuntimeError("expected an executable for this host")
         files = []
         checksums = []
-        for name in ("stage1", "stage2", "arcticc2"):
+        for name in ("stage1", "stage2", "arcticc"):
             compiler = work / (name + SUFFIX)
             compiler.write_bytes(image)
             compiler.chmod(0o755)
@@ -83,7 +83,7 @@ def build(args):
         # A compiler built here runs on this host. Its source determines
         # which platform it will in turn emit programs for.
         target = "linux-x64" if WINDOWS else "windows-x64"
-        cross = work / ("arcticc2-" + target + SUFFIX)
+        cross = work / ("arcticc-" + target + SUFFIX)
         cross.write_bytes(run([compiler], source_bytes(not WINDOWS)))
         cross.chmod(0o755)
         files.append(cross)
@@ -99,7 +99,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     start = parser.add_mutually_exclusive_group()
     start.add_argument("--arcticc", default="arcticc", help="1.6 CLI or ArcticC.dll")
-    start.add_argument("--from-compiler", type=Path, help="existing native ArcticC 2 compiler")
+    start.add_argument("--from-compiler", type=Path, help="existing native ArcticC compiler")
     parser.add_argument("--gcc", default=shutil.which("gcc") or "gcc", help="GCC for the 1.6 seed")
     parser.add_argument("--out", type=Path, required=True, help="empty output directory")
     args = parser.parse_args()

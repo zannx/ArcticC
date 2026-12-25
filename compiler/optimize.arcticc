@@ -39,7 +39,7 @@ func optimize(): number {
         } else if (k == 1) {
             before = previous;
             previous = i;
-        } else if ((k == 23 or k == 24) and previous >= 0) {
+        } else if ((k == 23 or k == 24) and previous >= 0 and irA[previous] >= -2147483647) {
             if (k == 23) {
                 irA[previous] = -irA[previous];
             } else {

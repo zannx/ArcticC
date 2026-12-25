@@ -125,7 +125,9 @@ internal static partial class NativeCompiler
         bool hardwarePreview = false,
         FreestandingDebugBuild? debugBuild = null,
         bool incremental = false,
-        Action<string>? reportBuild = null)
+        Action<string>? reportBuild = null,
+        CompilerBackend backend = CompilerBackend.Auto,
+        Action<string>? reportBackend = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
@@ -163,7 +165,10 @@ internal static partial class NativeCompiler
 
         bool windowsTarget = OperatingSystem.IsWindows() && !IsLinuxTarget(architecture);
         string? extension = freestanding ? (elfBootImage ? ".elf" : ".bin") : (windowsTarget ? ".exe" : null);
-        string output = ResolveOutput(source, outputPath, extension);
+        // The direct self compiler historically accepts any explicit output
+        // filename, including extensionless images built for another host.
+        string output = ResolveOutput(source, outputPath,
+            backend == CompilerBackend.Self && outputPath != null ? null : extension);
         if (OutputBlocksPublication(output, overwriteExistingFile))
             throw ExistingOutput(output);
         if (debugBuild is not null && OutputBlocksPublication(debugBuild.SymbolPath, overwriteExistingFile: false))
@@ -176,6 +181,29 @@ internal static partial class NativeCompiler
         if (!Directory.Exists(outputDirectory))
             throw new NativeCompilationException($"The output directory does not exist: '{outputDirectory}'.");
 
+        string? gccReason = backend == CompilerBackend.Gcc ? "explicit selection"
+            : gccPath is not null ? "explicit GCC executable"
+            : freestanding ? "freestanding target"
+            : debug ? "debug information"
+            : incremental ? "incremental build"
+            : architecture is not (NativeArchitecture.AnyCpu or NativeArchitecture.X64) ? "requested architecture"
+            : SelfHostCommand.UnavailableReason();
+        if (backend == CompilerBackend.Self)
+        {
+            if (gccReason is not null)
+                throw new NativeCompilationException($"Cannot use --backend self: {gccReason}.");
+            string? rejection = CompileSelfHosted(source, output, outputDirectory, overwriteExistingFile, cancellationToken);
+            if (rejection is not null)
+            {
+                int separator = rejection.IndexOf(" - ", StringComparison.Ordinal);
+                if (separator > 5 && int.TryParse(rejection.AsSpan(5, separator - 5), out int line) && line > 0)
+                    throw new LanguageException(new SourceSpan(line, 1), rejection[(separator + 3)..]);
+                throw new LanguageException(new SourceSpan(1, 1), rejection);
+            }
+            reportBackend?.Invoke("Backend: self");
+            return output;
+        }
+
         IReadOnlyList<Statement> program = debugBuild?.ReadSource(source) ??
             Parser.Parse(Lexer.Tokenize(File.ReadAllText(source), source));
         program = freestanding
@@ -184,6 +212,17 @@ internal static partial class NativeCompiler
             : ModuleLoader.Expand(program, source, cancellationToken: cancellationToken);
         if (!freestanding)
             SemanticCheck.ValidateTypes(program, freestanding: false, cancellationToken);
+        gccReason ??= CompatibilityReason(program, cancellationToken);
+        if (gccReason is null)
+        {
+            gccReason = CompileSelfHosted(source, output, outputDirectory, overwriteExistingFile, cancellationToken);
+            if (gccReason is null)
+            {
+                reportBackend?.Invoke("Backend: self");
+                return output;
+            }
+        }
+        reportBackend?.Invoke($"Backend: gcc ({gccReason})");
         StandardFeatures features = freestanding ? StandardFeatures.None : GetStandardFeatures(program);
         FreestandingVisualLayout? layout = layoutPath is null ? null : FreestandingVisualLayout.Load(Path.GetFullPath(layoutPath));
         FreestandingVisualLayout? bootLayout = bootLayoutPath is null ? null : FreestandingVisualLayout.LoadBootScreen(bootLayoutPath);
@@ -932,10 +971,10 @@ internal static partial class NativeCompiler
         Span<byte> actual = stackalloc byte[expected.Length];
         if (file.ReadAtLeast(actual, actual.Length, throwOnEndOfStream: false) != expected.Length ||
             !actual.SequenceEqual(expected))
-            throw new NativeCompilationException("GCC did not produce the expected native executable.");
+            throw new NativeCompilationException("The compiler did not produce the expected native executable.");
 
         if (architecture != NativeArchitecture.AnyCpu && !MatchesArchitecture(file, architecture))
-            throw new NativeCompilationException($"GCC did not produce the requested {architecture.ToString().ToLowerInvariant()} executable.");
+            throw new NativeCompilationException($"The compiler did not produce the requested {architecture.ToString().ToLowerInvariant()} executable.");
     }
 
     private static bool MatchesArchitecture(Stream file, NativeArchitecture architecture)

@@ -169,6 +169,8 @@ func psPrimary(): number {
         } else {
             node = psNode(kind, value, 0, 0, line);
         }
+    } else if (kind == 39) {
+        return psFail("integer literal out of range");
     } else if (psTake(33)) {
         node = psNode(9, lxDecimals[value], lxDecimals[value + 1], 0, line);
     } else if (psTake(91)) {
@@ -182,7 +184,12 @@ func psPrimary(): number {
     while (lxKind[psPos] == 91 or lxKind[psPos] == 46) {
         if (psTake(46)) {
             local dotLine = lxLine[psPos - 1];
-            node = psNode(51, node, psExpect(4, "expected field after '.'"), 0, dotLine);
+            local member = psExpect(4, "expected field after '.'");
+            if (ndKind[node] == 4 and enFirst[ndA[node]] >= 0) {
+                node = enMember(ndA[node], member, dotLine);
+            } else {
+                node = psNode(51, node, member, 0, dotLine);
+            }
         } else {
             psTake(91);
             local bracketLine = lxLine[psPos - 1];
@@ -257,10 +264,10 @@ func psConditional(kind: number, line: number): number {
     return psNode(kind, condition, body, other, line);
 }
 
-° The local declaration keyword is contextual, so that a call or
-  assignment to a variable spelled local stays a normal expression. °
-func psLocal(): bool {
-    if (lxKind[psPos] != 4 or lxWord[lxValue[psPos]] != 6 or lxKind[psPos + 1] != 4) {
+° The local and enum declaration keywords are contextual, so calls
+  and assignments to variables with these names remain expressions. °
+func psDeclaration(word: number): bool {
+    if (lxKind[psPos] != 4 or lxWord[lxValue[psPos]] != word or lxKind[psPos + 1] != 4) {
         return false;
     }
     psPos = psPos + 1;
@@ -272,7 +279,7 @@ func psLocal(): bool {
 func psSimple(allowLocal: bool): number {
     local line = lxLine[psPos];
     local node = 0;
-    if (psLocal()) {
+    if (psDeclaration(6)) {
         if (not allowLocal) { return panic("local declaration in for step", line); }
         local name = psExpect(4, "expected local name");
         local annotation = psAnnotation(false);
@@ -367,7 +374,9 @@ func psSequence(top: bool, arm: bool): number {
     local tail = 0;
     while (lxKind[psPos] != 0 and lxKind[psPos] != 125) {
         if (arm and (lxKind[psPos] == 35 or lxKind[psPos] == 36)) { return head; }
-        if (not psTake(59)) {
+        if (top and psDeclaration(38)) {
+            enParse();
+        } else if (not psTake(59)) {
             local stmt = psStatement(top);
             if (head == 0) { head = stmt; } else { ndNext[tail] = stmt; }
             tail = stmt;
@@ -385,6 +394,7 @@ func psBlock(): number {
 
 func parse(): number {
     recCollect();
+    while (len(enFirst) < len(lxNameLen)) { push(enFirst, -1); push(enEnd, 0); }
     psNode(0, 0, 0, 0, 0);
     ndRoot = psSequence(true, false);
     if (lxKind[psPos] != 0) { return psFail("unexpected closing brace"); }

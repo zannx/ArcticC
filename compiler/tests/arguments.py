@@ -115,6 +115,6 @@ class Arguments(NativeProgram):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help="directory produced by bootstrap/build.py")
-    name = "arcticc2.exe" if sys.platform == "win32" else "arcticc2"
+    name = "arcticc.exe" if sys.platform == "win32" else "arcticc"
     Arguments.compiler = parser.parse_args().out.resolve() / name
     unittest.main(argv=[sys.argv[0]], verbosity=2)

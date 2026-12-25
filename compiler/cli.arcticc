@@ -14,8 +14,8 @@ func cliIs(arg: list, spelling: string): bool {
 func cliInfo(): number {
     print("ArcticC 2.0.0\n");
     if (cliMode == 3) {
-        print("arcticc2 [--no-opt] [--check | --emit-ir] [[--sources] source] [-o new-file]\n");
-        print("       arcticc2 --help | --version\n");
+        print("arcticc [--no-opt] [--check | --emit-ir] [[--sources] source] [-o new-file]\n");
+        print("      arcticc --help | --version\n");
         print("Read stdin when source is omitted. A binary built from a named source needs -o.\n");
         print("  --check     Check the program and print OK without generating an executable.\n");
         print("  --sources   Read an ordered list of source paths relative to the list file.\n");

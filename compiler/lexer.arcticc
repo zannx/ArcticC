@@ -111,6 +111,7 @@ func lxAccent(id: number, before: string, lead: number, trail: number, after: st
 func lxAlias(id: number): number {
     if (nameIs(id, "tip")) { return 32; }
     if (nameIs(id, "lokalno")) { return 6; }
+    if (lxAccent(id, "na", 197, 161, "tevanje")) { return 38; }
     if (lxAccent(id, "", 196, 141, "e")) { return 7; }
     if (nameIs(id, "sicer")) { return 8; }
     if (nameIs(id, "dokler")) { return 9; }
@@ -138,6 +139,7 @@ func lxKeyword(id: number): number {
     if (lxNameLen[id] > 11) { return 4; }
     if (nameIs(id, "func")) { return 5; }
     if (nameIs(id, "local")) { return 6; }
+    if (nameIs(id, "enum")) { return 38; }
     if (nameIs(id, "if")) { return 7; }
     if (nameIs(id, "else")) { return 8; }
     if (nameIs(id, "while")) { return 9; }
@@ -177,7 +179,7 @@ func lxIdentifier(): number {
     local id = lxIntern(start, lxPos - start, false);
     if (id == len(lxWord)) { push(lxWord, lxKeyword(id)); }
     local kind = lxWord[id];
-    if (kind == 6) { return lxEmit(4, id); }
+    if (kind == 6 or kind == 38) { return lxEmit(4, id); }
     if (kind == 26) { return lxEmit(2, 1); }
     if (kind == 27) { return lxEmit(2, 0); }
     return lxEmit(kind, id);
@@ -188,6 +190,13 @@ func lxNumber(): number {
     while (lxPos < len(lxSource) and lxDigit(lxSource[lxPos])) {
         local digit = lxSource[lxPos] - 48;
         if (n > 214748364 or (n == 214748364 and digit > 7)) {
+            ° Keep the one extra magnitude for a signed enum initializer
+              as a token, without overflowing the 32-bit guest. °
+            if (n == 214748364 and digit == 8 and len(lxKind) > 0 and lxKind[len(lxKind) - 1] == 11
+                and (lxPos + 1 == len(lxSource) or (not lxDigit(lxSource[lxPos + 1]) and lxSource[lxPos + 1] != 46))) {
+                lxPos = lxPos + 1;
+                return lxEmit(39, 0);
+            }
             return panic("integer literal out of range", lxRow);
         }
         n = n * 10 + digit;

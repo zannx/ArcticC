@@ -8,11 +8,11 @@ ArcticC is a general-purpose programming language with English and Slovenian
 keywords. Source files use the `.arcticc` extension.
 
 [ArcticC 2.0.0](docs/release-2.0.md) includes a [compiler written in ArcticC](compiler/README.md).
-It builds itself for Windows and Linux x86-64. Try
-`arcticc selfhost --check compiler/examples/report.arcticc` in the full package.
-The C# toolchain remains the default for existing applications, the IDE,
-packages and the complete library. See the [native language subset](compiler/README.md#language-subset)
-before switching a project to `arcticc compile --backend self`.
+It builds itself for Windows and Linux x86-64. Use
+`arcticc compile Examples/typed.arcticc --verbose` in the full package.
+The CLI and IDE prefer the self-hosted compiler for supported programs and
+select GCC for compatibility. See [compiler selection](docs/release-2.0.md#choose-a-compiler)
+and the [native language subset](compiler/README.md#language-subset).
 
 Try the [ArcticC Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with six editable programs,
 including a Slovenian example, or [run it locally](playground/README.md).
@@ -359,14 +359,14 @@ selection are saved per project in the current Windows user's settings.
 
 Select **Release** or **Debug** under **Konfiguracija**, then click
 **Prevedi .exe** or press **Ctrl+Shift+B** to save a standalone Windows
-executable. Release is the default and enables GCC optimizations. Debug
+executable. Release uses automatic compiler selection. Debug uses GCC and
 includes symbols and source-line mappings for GDB. The editor asks before
 replacing an existing executable. Project builds target the entry file.
 
-Under **Platforma**, **Any CPU** uses GCC's default architecture. Select **x86**
+Under **Platforma**, **Any CPU** uses the default host architecture. Select **x86**
 for a 32-bit executable or **x64** for a 64-bit executable. Each selection applies
-to both normal builds and the native debugger. An explicit architecture requires
-a GCC toolchain capable of building it. The IDE remembers **Konfiguracija**
+to both normal builds and the native debugger. Debug and x86 builds require
+a matching GCC toolchain. The IDE remembers **Konfiguracija**
 and **Platforma** for each project in the current Windows user's settings.
 
 To debug a native Windows executable, save the source and click in the left
@@ -716,9 +716,12 @@ if ($LASTEXITCODE -eq 0) { & $gameExe $scores }
 
 ## Native compilation
 
-By default, the `compile` command translates a local `.arcticc` file and its
-imports into a hosted native executable using GCC. Run `arcticc compile`
-from an installed tool or use `dotnet run --project ArcticC` from a checkout.
+By default, `arcticc compile` uses the bundled self-hosted compiler when
+possible on Windows and Linux x86-64. Add `--verbose` to see the choice.
+The CLI uses GCC for other targets, debugging, incremental builds, programs
+requiring wider arithmetic and unsupported language or library features.
+Select `--backend gcc` or `--backend self` to require a specific compiler.
+Plain .NET source builds use GCC until you [bootstrap the compiler](compiler/README.md#build-from-a-checkout).
 
 This PowerShell example keeps the generated program in a new isolated temporary
 directory and runs the known output path explicitly after compilation:

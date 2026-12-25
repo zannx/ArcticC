@@ -100,22 +100,38 @@ jobs:
           ARCTICC_TEST_GCC: ${{ steps.gcc.outputs.compiler }}
         run: dotnet test ArcticC.sln --configuration Release --no-build --verbosity normal
 
-      - name: Bootstrap ArcticC 2 and compare three native generations
+      - name: Bootstrap ArcticC and compare three native generations
         env:
           ARCTICC_GCC: ${{ steps.gcc.outputs.compiler }}
         shell: pwsh
         run: python -B compiler/bootstrap/build.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll --gcc "$env:ARCTICC_GCC" --out artifacts/bootstrap
 
-      - name: Run programs built with ArcticC 2
+      - name: Run programs built with the self-hosted compiler
         run: python -B compiler/tests/run.py artifacts/bootstrap
+
+      - name: Embed both compilers and compare the default CLI build with GCC
+        env:
+          ARCTICC_GCC: ${{ steps.gcc.outputs.compiler }}
+        shell: pwsh
+        run: |
+          $native = Join-Path $PWD 'artifacts/bootstrap'
+          if ($IsWindows) {
+            & "$native/arcticc-linux-x64.exe" --sources compiler/linux-x64.txt -o "$native/arcticc"
+          } else {
+            & "$native/arcticc-windows-x64" --sources compiler/windows-x64.txt -o "$native/arcticc.exe"
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ArcticC --configuration Release --no-restore "-p:ArcticCNativeDirectory=$native"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B compiler/tests/compatibility.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll --gcc "$env:ARCTICC_GCC"
 
       - name: Rebuild the compiler in a diskless QEMU guest
         if: runner.os == 'Linux'
-        run: python -B compiler/os/test_guest.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll --reference artifacts/bootstrap/arcticc2
+        run: python -B compiler/os/test_guest.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll --reference artifacts/bootstrap/arcticc
 
       - name: Build Windows IDE
         if: runner.os == 'Windows'
-        run: dotnet build ArcticC.Ide/ArcticC.Ide.csproj --configuration Release
+        run: dotnet build ArcticC.Ide/ArcticC.Ide.csproj --configuration Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
 
       - name: Smoke-test Windows IDE workers
         if: runner.os == 'Windows'
@@ -144,7 +160,7 @@ jobs:
         run: |
           dotnet build ArcticC --configuration Release --no-restore
           python3 -B compiler/bootstrap/build.py --arcticc ArcticC/bin/Release/net10.0/ArcticC.dll --out artifacts/bootstrap
-          artifacts/bootstrap/arcticc2-windows-x64 --sources compiler/windows-x64.txt -o artifacts/bootstrap/arcticc2.exe
+          artifacts/bootstrap/arcticc-windows-x64 --sources compiler/windows-x64.txt -o artifacts/bootstrap/arcticc.exe
           dotnet pack ArcticC --configuration Release --no-restore --output artifacts "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
 
       - name: Install and verify the packed version
@@ -155,9 +171,13 @@ jobs:
           tool_dir="$RUNNER_TEMP/arcticc-tools"
           dotnet tool install --tool-path "$tool_dir" ArcticC --source artifacts --version "$version"
           test "$("$tool_dir/arcticc" --version)" = "ArcticC $version"
-            test "$("$tool_dir/arcticc" selfhost --version)" = "ArcticC $version"
-            "$tool_dir/arcticc" compile --backend self compiler/examples/report.arcticc -o "$RUNNER_TEMP/native-report"
-            test "$("$RUNNER_TEMP/native-report")" = "Sensor: 21.75 C"
+          test "$("$tool_dir/arcticc" selfhost --version)" = "ArcticC $version"
+          "$tool_dir/arcticc" compile Examples/hello.arcticc -o "$RUNNER_TEMP/hello"
+          artifacts/bootstrap/arcticc Examples/hello.arcticc -o "$RUNNER_TEMP/hello-native"
+          cmp "$RUNNER_TEMP/hello" "$RUNNER_TEMP/hello-native"
+          test "$("$RUNNER_TEMP/hello")" = "Hello, world!"
+          "$tool_dir/arcticc" compile --backend self compiler/examples/report.arcticc -o "$RUNNER_TEMP/native-report"
+          test "$("$RUNNER_TEMP/native-report")" = "Sensor: 21.75 C"
           test "$("$tool_dir/arcticc" run Examples/hello.arcticc)" = "Hello, world!"
           test "$("$tool_dir/arcticc" run Examples/slovenski-keywordi.arcticc)" = "Vsota od 1 do 6 je 21."
           test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"

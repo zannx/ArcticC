@@ -9,7 +9,7 @@ import guest
 
 def main():
     parser = guest.options(__doc__)
-    parser.add_argument("--reference", type=Path, required=True, help="trusted host arcticc2 executable")
+    parser.add_argument("--reference", type=Path, required=True, help="trusted host arcticc executable")
     args = parser.parse_args()
     windows = sys.platform == "win32"
     core = guest.source_bytes(windows=windows)

@@ -207,18 +207,18 @@ cc2Abort:
     popl %ebp
     jmp .Lcc_fail
 
-.Lcc_cmd:       .asciz "arcticc2"
+.Lcc_cmd:       .asciz "arcticc"
 .Lcc_check:     .asciz "check"
 .Lcc_build:     .asciz "build"
 .Lcc_ext:       .asciz ".acapp"
-.Lcc_ok:        .asciz "ArcticC 2 check OK\n"
-.Lcc_built:     .asciz "ArcticC 2 saved .acapp\n"
-.Lcc_error:     .asciz "ArcticC 2 line "
+.Lcc_ok:        .asciz "ArcticC check OK\n"
+.Lcc_built:     .asciz "ArcticC saved .acapp\n"
+.Lcc_error:     .asciz "ArcticC line "
 .Lcc_separator: .asciz " - "
-.Lcc_usage_message: .asciz "arcticc2 check source | arcticc2 build source new.acapp\n"
-.Lcc_missing:   .asciz "ArcticC 2 needs a readable ArcticFS text file.\n"
-.Lcc_failed:    .asciz "ArcticC 2 cannot save this package. Check ArcticFS v2 and free space.\n"
-.Lcc_exists_message: .asciz "ArcticC 2 output already exists.\n"
+.Lcc_usage_message: .asciz "arcticc check source | arcticc build source new.acapp\n"
+.Lcc_missing:   .asciz "ArcticC needs a readable ArcticFS text file.\n"
+.Lcc_failed:    .asciz "ArcticC cannot save this package. Check ArcticFS v2 and free space.\n"
+.Lcc_exists_message: .asciz "ArcticC output already exists.\n"
 .balign 4
 .Lccsaved:  .long 0
 .Lccmode:   .long 0

@@ -6,15 +6,30 @@ generator and runtime emitters are written in ArcticC. The native executable
 reads source files and produces an executable directly. It runs without a
 C compiler, assembler, linker, Python or .NET.
 
-The [full distribution](../docs/release-2.0.md) includes the managed CLI and
-the standalone native compiler. Use `arcticc selfhost` to forward options
-to the bundled compiler, or `arcticc compile --backend self FILE -o OUTPUT`
-to choose it for a build. These commands honor the [subset](#language-subset)
-and surface its diagnostics. Existing CLI operations keep their usual backend.
+## Build a program with the full CLI
+
+The [full distribution](../docs/release-2.0.md) has one command at the
+package root, `arcticc` (`ArcticC.exe` on Windows). Use `arcticc compile`
+with a file or project. Add `--verbose` to see which compiler handled the build.
+
+```sh
+arcticc compile Examples/hello.arcticc -o hello --verbose
+```
+
+| Backend | Behavior |
+| --- | --- |
+| `--backend auto` (default) | Use the self-hosted compiler for supported x64 programs and GCC for features requiring compatibility. |
+| `--backend self` | Require the self-hosted compiler and its [language subset](#language-subset). |
+| `--backend gcc` | Use the GCC toolchain. Supplying `--gcc PATH` also selects GCC. |
+
+Use `arcticc selfhost --help` for direct compiler options such as
+`--sources` and `--emit-ir`. The full CLI embeds both Windows and Linux
+compilers. Downloadable desktop archives also include the standalone host
+compiler and cross-compiler in `native/`.
 
 ## Build from a checkout
 
-Run from the repository root with Python 3, GCC and the ArcticC 1.6 CLI on
+Run from the repository root with Python 3, GCC and the ArcticC CLI on
 `PATH`. On Linux use `python3` if `python` is unavailable. Use a fresh output
 directory for each build.
 
@@ -27,18 +42,37 @@ To start with the checked-out compatibility toolchain instead of an installed CL
 run `dotnet build ArcticC/ArcticC.csproj -c Release` and pass
 `--arcticc ArcticC/bin/Release/net10.0/ArcticC.dll` to `build.py`. The
 `--gcc` option accepts a full path, including a MinGW-w64 GCC on Windows.
-A previous native build can replace both seed dependencies with
-`--from-compiler PATH` if it understands the current compiler source.
+To start from an earlier standalone compiler that understands the current
+source, pass its path to `--from-compiler`. This route needs neither GCC nor .NET.
+
+To embed both compilers in a CLI built from source, create the other
+target in that same bootstrap directory and rebuild. On Windows run
+
+~~~powershell
+.\artifacts\bootstrap\arcticc-linux-x64.exe --sources compiler\linux-x64.txt -o artifacts\bootstrap\arcticc
+dotnet build ArcticC -c Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
+~~~
+
+On Linux run
+
+~~~sh
+artifacts/bootstrap/arcticc-windows-x64 --sources compiler/windows-x64.txt -o artifacts/bootstrap/arcticc.exe
+dotnet build ArcticC -c Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
+~~~
+
+Source builds without the embedded compilers also accept a standalone
+compiler in the `native/` subdirectory of the CLI installation. If neither
+is present, automatic selection uses GCC.
 
 ## Compile a program and rebuild the compiler
 
-Use a new name for each output. The native CLI refuses to replace a file.
+Use a new name for each output. The standalone compiler refuses to replace a file.
 These commands reproduce the compiler straight from the checked-out sources.
 
 ### Windows PowerShell
 
 ```powershell
-$cc = ".\artifacts\bootstrap\arcticc2.exe"
+$cc = ".\artifacts\bootstrap\arcticc.exe"
 & $cc --version
 & $cc --check compiler\examples\pozdrav.arcticc
 & $cc compiler\examples\pozdrav.arcticc -o pozdrav.exe
@@ -54,7 +88,7 @@ Use `-o` for binaries to avoid text conversion by older PowerShell versions.
 ### Linux x86-64
 
 ```sh
-cc=./artifacts/bootstrap/arcticc2
+cc=./artifacts/bootstrap/arcticc
 "$cc" --check compiler/examples/primes.arcticc
 "$cc" compiler/examples/primes.arcticc -o primes
 ./primes
@@ -67,21 +101,34 @@ one per line. A successful `cmp` exits silently.
 
 ### Cross-compilation
 
-The build also creates `arcticc2-linux-x64.exe` on Windows and
-`arcticc2-windows-x64` on Linux. A compiler runs on the system that built it.
-Its platform module determines which executable format it emits. For example
-the following Windows command produces a Linux compiler. Transfer it as
-binary data and use `chmod +x` on Linux.
+The build also creates `arcticc-linux-x64.exe` on Windows and
+`arcticc-windows-x64` on Linux. A compiler runs on the system that built it.
+Its platform module determines which executable format it emits. To build
+the full CLI with both compilers embedded, generate the other host's
+compiler in the same bootstrap directory and pass that directory to MSBuild.
+
+On Windows, run these commands in PowerShell.
 
 ```powershell
-.\artifacts\bootstrap\arcticc2-linux-x64.exe --sources compiler\linux-x64.txt -o linux-compiler
+.\artifacts\bootstrap\arcticc-linux-x64.exe --sources compiler\linux-x64.txt -o artifacts\bootstrap\arcticc
+dotnet build ArcticC -c Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
 ```
 
-## CLI
+On Linux, use the Windows cross-compiler.
+
+```sh
+./artifacts/bootstrap/arcticc-windows-x64 --sources compiler/windows-x64.txt -o artifacts/bootstrap/arcticc.exe
+dotnet build ArcticC -c Release "-p:ArcticCNativeDirectory=$PWD/artifacts/bootstrap"
+```
+
+## Standalone compiler options
+
+These options apply to the standalone binary in the bootstrap or `native/`
+directory. The full CLI forwards them through `arcticc selfhost`.
 
 | Invocation or option | Effect |
 | --- | --- |
-| `arcticc2 file.arcticc -o new-file` | Check, optimize, verify IR and generate a new executable |
+| `arcticc file.arcticc -o new-file` | Check, optimize, verify IR and generate a new executable |
 | `--check` | Stop after IR verification and print `OK` |
 | `--emit-ir` | Print instructions, operands, source lines, optimization counts and peak evaluation stack depth |
 | `--no-opt` | Skip optimization and keep IR verification enabled |
@@ -121,7 +168,7 @@ applies to the whole compilation unit and precedes all code.
    to build a temporary seed. Only this step needs the [1.6 adapter](bootstrap/host.arcticc).
    The seed emits hex over 1.6's text channel. Python decodes the bytes.
 2. The seed compiles the original source without the adapter to produce stage 1.
-   Stage 1 compiles the same source to stage 2. Stage 2 builds `arcticc2`.
+   Stage 1 compiles the same source to stage 2. Stage 2 builds `arcticc`.
    The final binary repeats the compilation. The script compares the actual
    bytes after every generation and writes `SHA256SUMS` for later checks.
 3. The native test suite also removes the call to `optimize()` in a temporary
@@ -136,8 +183,11 @@ applies to the whole compilation unit and precedes all code.
   annotations, forward calls, recursion, local scopes and global assignments.
   `if`, `else`, `while`, classic `for`, list iteration, `break`, `continue`,
   `return`, short-circuit `and` and `or`, eager Boolean `xor` and `not`.
-- `switch` with typed cases, `default`, `fallthrough` and `break`.
-  Records with nominal types, mutable fields, nested records, named
+- File-local `enum` declarations (`naštevanje` in Slovenian) with signed
+  32-bit values. Omitted values start at zero or increment the previous
+  value. `switch` checks enum coverage and supports typed cases, `default`,
+  `fallthrough` and `break`.
+- Records with nominal types, mutable fields, nested records, named
   arguments and trailing literal defaults. A record assignment shares the
   original object. Calls evaluate supplied arguments in source order.
 - Integers use signed 64-bit arithmetic. Integer literals and the whole
@@ -171,11 +221,12 @@ applies to the whole compilation unit and precedes all code.
 
 ## Compatibility and limits
 
-Use the managed toolchain for package dependencies (`dep:`), other
-standard library functions, enums, nulls, heterogeneous collections,
-floating point, debugger integration and other CPU architectures. Native
-programs can have different division and precision behavior. There is no
-automatic retry with another backend on an error.
+The full CLI uses GCC in automatic mode for precision-sensitive arithmetic,
+package dependencies (`dep:`), unsupported library calls, nulls, heterogeneous
+collections, debugging, incremental builds and targets outside the native
+compiler's host support. Forced `--backend self` and direct standalone
+invocations use the integer division and decimal precision described above
+and report compiler errors without switching to GCC.
 
 The native runtime uses a fixed image address, a 256 MiB arena without
 reclamation and a 4 MiB stack guard. Windows requires the requested

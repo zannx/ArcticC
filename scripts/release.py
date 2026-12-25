@@ -24,7 +24,7 @@ def check_images(folder, source, windows):
     manifest = source / f"compiler/{name}-x64.txt"
     combined = b"".join((manifest.parent / f).read_text(encoding="utf-8-sig").encode() + b"\n"
                         for f in manifest.read_text(encoding="ascii").splitlines() if f)
-    path = folder / ("arcticc2" + ext)
+    path = folder / ("arcticc" + ext)
     data = path.read_bytes()
     if not data or any((folder / (stage + ext)).read_bytes() != data for stage in ("stage1", "stage2")):
         raise ValueError(f"{name} bootstrap mismatch")
@@ -38,7 +38,10 @@ def archive(folder, assets, windows):
     if windows:
         with zipfile.ZipFile(assets / (folder.name + ".zip"), "x", zipfile.ZIP_DEFLATED) as z:
             for path in paths:
-                z.write(path, path.relative_to(folder.parent))
+                name = path.relative_to(folder)
+                if name.as_posix() == "ArcticC.exe":
+                    name = Path("arcticc.exe")
+                z.write(path, folder.name + "/" + name.as_posix())
         return
     with tarfile.open(assets / (folder.name + ".tar.gz"), "x:gz") as tar:
         for path in paths:
@@ -46,7 +49,8 @@ def archive(folder, assets, windows):
             if name.as_posix() == "ArcticC":
                 name = Path("arcticc")
             info = tar.gettarinfo(str(path), arcname=f"{folder.name}/{name.as_posix()}")
-            info.mode = 0o755 if name.as_posix() in ("arcticc", "arcticc2", "arcticc2-windows-x64") else 0o644
+            executable = name.as_posix() in ("arcticc", "native/arcticc", "native/arcticc-windows-x64")
+            info.mode = 0o755 if executable else 0o644
             with path.open("rb") as f:
                 tar.addfile(info, f)
 
@@ -81,7 +85,7 @@ def main():
         shutil.copyfile(path, native / path.name)
     if subprocess.check_output([win, "--version"]).decode().strip() != "ArcticC " + version:
         raise ValueError("Compiler and CLI versions must agree")
-    cross = win.parent / "arcticc2-linux-x64.exe"
+    cross = win.parent / "arcticc-linux-x64.exe"
     for cc, target, reference in ((win, "windows", win), (cross, "linux", linux)):
         test = out / ("rebuilt-" + target)
         run(src, cc, "--sources", f"compiler/{target}-x64.txt", "-o", test)
@@ -101,17 +105,27 @@ def main():
     shutil.copyfile(src / "artifacts" / ("ArcticC-" + meta["version"]) / vsix.name, vsix)
     for rid, project, compiler, other in (
             ("win-x64", "ArcticC.Ide", win, cross),
-            ("linux-x64", "ArcticC", linux, linux.parent / "arcticc2-windows-x64")):
+            ("linux-x64", "ArcticC", linux, linux.parent / "arcticc-windows-x64")):
         dest = out / f"{release}-{rid}"
         run(src, "dotnet", "publish", f"{project}/{project}.csproj", *props, "-r", rid,
             "--self-contained", "false", "--artifacts-path", out / ("build-" + rid), "-o", dest)
         for directory in ("compiler", "Lib", "Examples", "docs", "community"):
             shutil.copytree(src / directory, dest / directory,
                             ignore=shutil.ignore_patterns("bin", "obj", "__pycache__", "node_modules", "artifacts"))
-        for file in (src / "README.md", sources, compiler, other, vsix, kit):
+        (dest / "native").mkdir(exist_ok=True)
+        for file in (compiler, other):
+            shutil.copyfile(file, dest / "native" / file.name)
+        for file in (src / "README.md", sources, vsix, kit):
             shutil.copyfile(file, dest / file.name)
         if rid == "win-x64":
-            run(dest, dest / "ArcticC.exe", "selfhost", "--check", "compiler/examples/report.arcticc")
+            cli = dest / "ArcticC.exe"
+            hello = out / "hello.exe"
+            direct = out / "hello-native.exe"
+            run(dest, cli, "compile", "Examples/hello.arcticc", "-o", hello)
+            run(dest, dest / "native/arcticc.exe", "Examples/hello.arcticc", "-o", direct)
+            if hello.read_bytes() != direct.read_bytes() or subprocess.check_output([hello]).strip() != b"Hello, world!":
+                raise ValueError("The packaged CLI failed the default self-hosted build test")
+            run(dest, cli, "selfhost", "--check", "compiler/examples/report.arcticc")
         archive(dest, assets, rid == "win-x64")
     hashes = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in sorted(assets.iterdir())]
     (assets / "SHA256SUMS").write_bytes(("\n".join(hashes) + "\n").encode())

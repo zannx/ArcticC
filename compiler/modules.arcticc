@@ -91,6 +91,12 @@ func mdTranslate(t: number, annotation: bool): string {
     if (mdIs(t, "kot")) { return "as"; }
     if (mdIs(t, "vrni")) { return "return"; }
     if (mdIs(t, "lokalno")) { return "local"; }
+    if (mdLen[t] == 11 and mdAt(mdBytes, p, textBytes("na")) and mdBytes[p + 2] == 197
+        and mdBytes[p + 3] == 161 and mdAt(mdBytes, p + 4, textBytes("tevanje"))) { return "enum"; }
+    if (mdIs(t, "izberi")) { return "switch"; }
+    if (mdIs(t, "primer")) { return "case"; }
+    if (mdIs(t, "privzeto")) { return "default"; }
+    if (mdIs(t, "preidi")) { return "fallthrough"; }
     if (mdIs(t, "dokler")) { return "while"; }
     if (mdIs(t, "za")) { return "for"; }
     if (mdIs(t, "prekini")) { return "break"; }
@@ -390,6 +396,8 @@ func mdAssignment(t: number): bool {
 func mdExpand(source: list, file: number, scope: number, depth: number, named: bool): number {
     mdActive[file] = 1;
     local t = len(mdKind);
+    local first = t;
+    local enums = list();
     local end = mdScan(source, scope);
     local braces = 0;
     local parens = 0;
@@ -415,13 +423,30 @@ func mdExpand(source: list, file: number, scope: number, depth: number, named: b
                 if (mdIs(t, "func") or mdIs(t, "type")) {
                     mdBind(scope, t + 1, -1, publicName);
                     structure = mdIs(t, "type");
+                } else if (mdIs(t, "enum") and mdKind[t + 1] == 1) {
+                    ° A file-local enum has no module binding, even for
+                      inline imports sharing the importer's scope. °
+                    push(enums, t + 1);
+                    mdField[t] = 1;
+                    mdField[t + 1] = first + 2;
+                    structure = true;
                 } else if (mdIs(t, "local") and mdKind[t + 1] == 1) {
                     mdBind(scope, t + 1, -1, false);
                 } else if (mdAssignment(t)) {
                     mdBind(scope, t, -1, false);
                 }
             }
-            if (structure and braces == 1 and statement) { mdField[t] = 1; }
+            if (structure and braces == 1 and (statement or mdKind[t - 1] == 44)) { mdField[t] = 1; }
+            if (kind == 1 and mdKind[t + 1] == 46 and (t == first or mdKind[t - 1] != 46)) {
+                local j = 0;
+                while (j < len(enums)) {
+                    local key = enums[j];
+                    if (mdLen[key] == mdLen[t] and lxSame(mdBytes, mdStart[key], mdBytes, mdStart[t], mdLen[t])) {
+                        mdField[t] = first + 2;
+                    }
+                    j = j + 1;
+                }
+            }
             push(mdOrder, t);
             if (kind == 123) { braces = braces + 1; }
             if (kind == 125) {
@@ -492,6 +517,14 @@ func mdRender(): list {
         if (mdKind[t] == 1 and mdField[t] == 0 and (t == 0 or mdKind[t - 1] != 46)) {
             previous = mdEmitName(result, t);
         } else {
+            ° 1 preserves an ordinary field. Larger markers distinguish
+              enum names by the first token of the containing file. °
+            if (mdField[t] > 1) {
+                local prefix = textBytes("__acm_e");
+                mdCopy(result, prefix, 0, len(prefix));
+                mdDigits(result, mdField[t] - 2);
+                push(result, 95);
+            }
             mdCopy(result, mdBytes, mdStart[t], mdLen[t]);
         }
         i = i + 1 + previous - t;

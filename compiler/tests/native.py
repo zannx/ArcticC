@@ -50,7 +50,7 @@ class Native(unittest.TestCase):
         self.assertEqual(source, (self.out / "compiler.arcticc").read_bytes(),
                          "Rebuild after editing the compiler")
         expected = self.compiler.read_bytes()
-        for name in ("stage1", "stage2", "arcticc2"):
+        for name in ("stage1", "stage2", "arcticc"):
             stage = self.out / (name + SUFFIX)
             self.assertEqual(stage.read_bytes(), expected)
             self.assertEqual(self.compile(source, stage), expected)
@@ -79,7 +79,7 @@ class Native(unittest.TestCase):
         sys.path.insert(0, str(COMPILER / "bootstrap"))
         from build import source_bytes
         target = "linux-x64" if SUFFIX else "windows-x64"
-        cross = self.out / ("arcticc2-" + target + SUFFIX)
+        cross = self.out / ("arcticc-" + target + SUFFIX)
         self.assertEqual(self.compile(source_bytes(not SUFFIX)), cross.read_bytes())
         result = pipe(cross, b"print(6 * 7);")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -127,6 +127,44 @@ class Native(unittest.TestCase):
             s.point.y=7;
             print(p.y,s.visible,s.name);
         """, "27,true,square")
+
+    def test_enum_constants(self):
+        source = b"""
+            enum Mode { Idle, Fail = -2; Retry; Ready = +7, }
+            enum Limits { Low = -2147483648, Next, High = 2147483647, Back = Mode.Ready }
+            type Status { code:number = Mode.Idle; }
+            func choose(n:number = Mode.Retry) {
+                switch(n) {
+                    case Mode.Fail: print("fail");
+                    case Mode.Retry: print("retry");
+                    case 0: print("idle");
+                    case Mode.Ready: print("ready");
+                }
+            }
+            enum = Status();
+            choose(); choose(enum.code);
+            print(Mode.Ready + 1, Limits.Low, Limits.Next, Limits.High, -Limits.Low, Limits.Back);
+        """
+        for flags in ([], ["--no-opt"]):
+            result = pipe(self.compiler, source, *flags)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            program = pipe(self.put("enum", result.stdout), b"")
+            self.assertEqual(program.returncode, 0, program.stderr)
+            self.assertEqual(program.stdout, b"retryidle8,-2147483648,-2147483647,2147483647,2147483648,7")
+        self.assertEqual(self.compile("enum X{A=42} print(X.A);"), self.compile("print(42);"))
+        self.execute("#jezik sl\nnaštevanje Črka { A; Š; } izberi(Črka.Š){primer Črka.A: privzeto: izpiši(Črka.Š);}", "1")
+
+    def test_file_local_enums(self):
+        (self.work / "inline.arcticc").write_text("enum E{A=7} print(E.A);", encoding="utf-8")
+        (self.work / "library.arcticc").write_text(
+            "#jezik sl\nnaštevanje E{A=2} export func read(){vrni E.A;}", encoding="utf-8")
+        source = self.work / "main.arcticc"
+        source.write_text('enum E{A=5} import "inline.arcticc"; import library; print(E.A,library.read());',
+                          encoding="utf-8")
+        program = self.work / ("enums" + SUFFIX)
+        result = pipe(self.compiler, b"", source, "-o", program)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(pipe(program, b"").stdout, b"75,2")
 
     def test_strings_and_interpolation(self):
         self.execute('func g(){return "abc";}print(g()+g());', "abcabc")
@@ -184,7 +222,9 @@ class Native(unittest.TestCase):
     def test_command_line(self):
         version = (COMPILER / "VERSION").read_text(encoding="ascii").strip().encode()
         self.assertIn(b"ArcticC " + version, pipe(self.compiler, b"", "--version").stdout)
-        self.assertIn(b"--check", pipe(self.compiler, b"", "--help").stdout)
+        usage = pipe(self.compiler, b"", "--help").stdout
+        self.assertIn(b"\narcticc [--no-opt]", usage)
+        self.assertIn(b"--check", usage)
         for args in [("--unknown",), ("--check", "--emit-ir"), ("-o",), ("--no-opt", "--no-opt"),
                      ("--help", "--check"), ("--check", "-o", "ignored"), ("",)]:
             with self.subTest(args=args):
@@ -338,6 +378,18 @@ class Native(unittest.TestCase):
             ("type A{x;}a=A(1);a.x=true;", 1, "type mismatch"),
             ('print($"abc}");', 1, "escape a literal closing brace"),
             ('print(' + '$"{' * 26 + '3' + '}"' * 26 + ');', 1, "interpolation nesting limit"),
+            ("enum E {}", 1, "expected enum member"),
+            ("enum E {A} enum E {B}", 1, "duplicate enum"),
+            ("enum E {A,\n A}", 2, "duplicate enum member"),
+            ("enum E {A, B=0}", 1, "duplicate enum value"),
+            ("enum E {A=1.5}", 1, "integer enum value"),
+            ("enum E {A=2147483647, B}", 1, "enum value out of range"),
+            ("enum E {A=-2147483649}", 1, "out of range"),
+            ("enum E {A} print(E.B);", 1, "unknown enum member"),
+            ("enum E {A} E.A=1;", 1, "invalid assignment target"),
+            ("enum E {A,B} switch(1){case E.A:}", 1, "missing enum cases"),
+            ("enum E {A} switch(E.A){case E.A: case 0: default:}", 1, "duplicate case"),
+            ("enum E {A} enum F {B} switch(E.A){case F.B: default:}", 1, "cannot mix enums"),
         ]
         for source, line, message in cases:
             with self.subTest(source=source):
@@ -352,5 +404,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help="directory produced by bootstrap/build.py")
     Native.out = parser.parse_args().out.resolve()
-    Native.compiler = Native.out / ("arcticc2" + SUFFIX)
+    Native.compiler = Native.out / ("arcticc" + SUFFIX)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

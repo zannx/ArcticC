@@ -1,3 +1,114 @@
+° Members occupy a contiguous range in declaration order. A reference
+  lowers to an ordinary integer node. Its otherwise unused ndB stores
+  the owner only for the parser's switch coverage check. °
+enFirst = list();
+enEnd = list();
+enNames = list();
+enValues = list();
+
+func enMember(owner: number, member: number, line: number): number {
+    local i = enFirst[owner];
+    while (i < enEnd[owner]) {
+        if (enNames[i] == member) { return psNode(1, enValues[i], owner, 0, line); }
+        i = i + 1;
+    }
+    return panic("unknown enum member", line);
+}
+
+func enValue(line: number): number {
+    if (lxKind[psPos] == 11 and lxKind[psPos + 1] == 39) {
+        psPos = psPos + 2;
+        return -2147483647 - 1;
+    }
+    local node = psExpr(1);
+    local negative = false;
+    if (ndKind[node] == 7 and (ndA[node] == 23 or ndA[node] == 10)) {
+        negative = ndA[node] == 23;
+        node = ndB[node];
+    }
+    if (ndKind[node] != 1 and (ndKind[node] != 9 or ndB[node] != 0)) {
+        return panic("expected integer enum value", line);
+    }
+    local value = ndA[node];
+    if (not negative) { return value; }
+    if (value < -2147483647) { return panic("enum value out of range", line); }
+    return -value;
+}
+
+func enParse(): number {
+    local name = psExpect(4, "expected enum name");
+    if (enFirst[name] >= 0) { return panic("duplicate enum", lxLine[psPos - 1]); }
+    psExpect(123, "expected '{' after enum name");
+    local first = len(enNames);
+    local value = -1;
+    local more = true;
+    while (more) {
+        local row = lxLine[psPos];
+        local member = psExpect(4, "expected enum member");
+        if (psTake(61)) {
+            value = enValue(row);
+        } else {
+            if (value == 2147483647) { return panic("enum value out of range", row); }
+            value = value + 1;
+        }
+        local i = first;
+        while (i < len(enNames)) {
+            if (enNames[i] == member) { return panic("duplicate enum member", row); }
+            if (enValues[i] == value) { return panic("duplicate enum value", row); }
+            i = i + 1;
+        }
+        push(enNames, member);
+        push(enValues, value);
+        more = (psTake(44) or psTake(59)) and lxKind[psPos] != 125;
+    }
+    psExpect(125, "expected '}' after enum members");
+    enFirst[name] = first;
+    enEnd[name] = len(enNames);
+    return 0;
+}
+
+func enOwner(node: number): number {
+    if (ndKind[node] == 1) { return ndB[node]; }
+    return 0;
+}
+
+func enCases(subject: number, head: number, otherwise: bool, line: number): number {
+    local owner = enOwner(subject);
+    local arm = head;
+    while (arm != 0) {
+        local name = enOwner(ndA[arm]);
+        if (name != 0) {
+            if (owner != 0 and owner != name) { return panic("cannot mix enums in switch", ndLine[arm]); }
+            owner = name;
+        }
+        arm = ndNext[arm];
+    }
+    if (owner == 0) { return 0; }
+    local covered = list();
+    arm = head;
+    while (arm != 0) {
+        local test = ndA[arm];
+        if (ndKind[test] == 1 or (ndKind[test] == 9 and ndB[test] == 0)) {
+            local i = 0;
+            while (i < len(covered)) {
+                if (covered[i] == ndA[test]) { return panic("duplicate case for enum", ndLine[arm]); }
+                i = i + 1;
+            }
+            push(covered, ndA[test]);
+        }
+        arm = ndNext[arm];
+    }
+    if (otherwise) { return 0; }
+    local member = enFirst[owner];
+    while (member < enEnd[owner]) {
+        local j = 0;
+        while (j < len(covered) and covered[j] != enValues[member]) { j = j + 1; }
+        if (j == len(covered)) { return panic("missing enum cases or default", line); }
+        member = member + 1;
+    }
+    return 0;
+}
+
 ° Switch nodes carry a subject and an ordered chain of arms. An arm
   has a test (zero for default), statements and a later IR label. °
 func psSwitch(line: number): number {
@@ -26,6 +137,7 @@ func psSwitch(line: number): number {
         tail = arm;
     }
     if (head == 0) { return panic("empty switch", line); }
+    enCases(subject, head, otherwise, line);
     psDepth = psDepth - 1;
     return psNode(42, subject, head, 0, line);
 }

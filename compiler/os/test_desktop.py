@@ -61,12 +61,12 @@ def check(args):
         seed_disk(disk, [(b"/bad", b'\nprint(7 + false);'), (b"/lists", b'a=list(); print(len(a));')])
         launch = ("proc run app.acapp", "answer 42", "-42", "true", "Process 1 exited with status 0.")
         with boot(args, folder, disk) as guest:
-            expect(guest, "arcticc2 check good", "ArcticC 2 check OK")
-            expect(guest, "arcticc2 build bad app.acapp", "ArcticC 2 line 2 - type mismatch")
-            expect(guest, "arcticc2 check lists",
-                   "ArcticC 2 line 1 - operation unavailable for ArcticC OS applications")
-            expect(guest, "arcticc2 build good app.acapp", "ArcticC 2 saved .acapp")
-            expect(guest, "arcticc2 build good app.acapp", "ArcticC 2 output already exists.")
+            expect(guest, "arcticc check good", "ArcticC check OK")
+            expect(guest, "arcticc build bad app.acapp", "ArcticC line 2 - type mismatch")
+            expect(guest, "arcticc check lists",
+                   "ArcticC line 1 - operation unavailable for ArcticC OS applications")
+            expect(guest, "arcticc build good app.acapp", "ArcticC saved .acapp")
+            expect(guest, "arcticc build good app.acapp", "ArcticC output already exists.")
             expect(guest, *launch)
         reboot = folder / "reboot"
         reboot.mkdir()

@@ -23,8 +23,8 @@
   <!-- The initial managed bootstrap builds without these native binaries.
        Release packages can embed both targets in the portable CLI assembly. -->
   <ItemGroup Condition="'$(ArcticCNativeDirectory)' != ''">
-    <EmbeddedResource Include="$(ArcticCNativeDirectory)/arcticc2.exe" LogicalName="ArcticC.SelfHost.windows-x64" />
-    <EmbeddedResource Include="$(ArcticCNativeDirectory)/arcticc2" LogicalName="ArcticC.SelfHost.linux-x64" />
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/arcticc.exe" LogicalName="ArcticC.SelfHost.windows-x64" />
+    <EmbeddedResource Include="$(ArcticCNativeDirectory)/arcticc" LogicalName="ArcticC.SelfHost.linux-x64" />
   </ItemGroup>
 
   <ItemGroup>

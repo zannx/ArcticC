@@ -129,6 +129,6 @@ class Modules(unittest.TestCase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("compiler", type=Path, help="path to the native ArcticC 2 compiler")
+    parser.add_argument("compiler", type=Path, help="path to the native ArcticC compiler")
     Modules.cc = parser.parse_args().compiler.resolve(strict=True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)
