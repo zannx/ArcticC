@@ -24,8 +24,8 @@ izpiši(popoldne - jutro);
 
 ## Learn with a weather station
 
-[Start in English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or
-[začni v slovenščini](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
+[Start in English](https://zannx.github.io/ArcticC/?lesson=signal&lang=en) or
+[začni v slovenščini](https://zannx.github.io/ArcticC/?lesson=signal&lang=sl).
 Use **Run** to experiment with your own input. **Check** tests your
 program against the lesson's examples. If the result differs, compare the
 first failed case with the expected output. Open **Hint** for a clue.

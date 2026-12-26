@@ -1,7 +1,7 @@
 # ArcticC 1.2.0
 
 [Download ArcticC 1.2.0](https://github.com/zannx/ArcticC/releases/tag/v1.2.0)
-or start with [ArcticC Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html).
+or start with [ArcticC Academy](https://zannx.github.io/ArcticC/academy.html).
 The interpreter, compiler and Windows IDE now include four new standard modules.
 Existing 1.1 projects keep their package and command formats.
 

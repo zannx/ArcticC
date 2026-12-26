@@ -48,7 +48,7 @@ restoring an existing lock file without changing it.
 
 The [community registry guide](registry.md) covers the additional
 `sensor-units` package and the review process for independent maintainers.
-Use `--community` for the [public catalog](https://arcticc-playground.clean-gecko-7746.chatgpt.site/registry/catalog.json).
+Use `--community` for the [public catalog](https://zannx.github.io/ArcticC/registry/catalog.json).
 Combine it with `--registry <path-or-url>` to choose a community mirror.
 Community mode ignores `ARCTICC_REGISTRY` and requires both the catalog
 and index, including matching hashes, on the selected source.

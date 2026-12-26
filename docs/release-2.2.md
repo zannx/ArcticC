@@ -1,6 +1,6 @@
 # ArcticC 2.2.0
 
-[Download ArcticC 2.2.0](https://github.com/zannx/ArcticC/releases/tag/v2.2.0) to build desktop applications, publish projects from the Windows IDE or teach ArcticC offline. Explore the [developer handbook](https://arcticc-playground.clean-gecko-7746.chatgpt.site/handbook/index.html).
+[Download ArcticC 2.2.0](https://github.com/zannx/ArcticC/releases/tag/v2.2.0) to build desktop applications, publish projects from the Windows IDE or teach ArcticC offline. Explore the [developer handbook](https://zannx.github.io/ArcticC/handbook/index.html).
 
 ## Create a desktop application
 
@@ -16,7 +16,7 @@ arcticc desktop Examples/desktop-tasks
 
 Use the IDE command palette or the project menu to preview a [GitHub publication](github.md). Review every selected file, the account and the visibility. The default is private. Add the [arcticc topic](https://github.com/topics/arcticc) to a public project if you want others to find it.
 
-The [independent directory](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?independent=1) separates reviewed contributions from examples. Contributors can prepare links to the source file, license and instructions at a single revision. The editor opens a draft for the contributor to review. A maintainer checks the project before listing it.
+The [independent directory](https://zannx.github.io/ArcticC/projects.html?independent=1) separates reviewed contributions from examples. Contributors can prepare links to the source file, license and instructions at a single revision. The editor opens a draft for the contributor to review. A maintainer checks the project before listing it.
 
 ## Learn offline
 

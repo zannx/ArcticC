@@ -1,7 +1,7 @@
 # ArcticC 1.3.0
 
 [Download ArcticC 1.3.0](https://github.com/zannx/ArcticC/releases/tag/v1.3.0)
-or try the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/).
+or try the [Playground](https://zannx.github.io/ArcticC/).
 The CLI and Windows IDE are now at 1.3.0. The teaching projects and starter
 tests still run with CLI 1.2.0. The GitHub commands require the 1.3 CLI.
 

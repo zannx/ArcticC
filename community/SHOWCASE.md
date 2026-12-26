@@ -1,13 +1,13 @@
 # ArcticC apps and games
 
-Browse [apps](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?category=app)
-or [games](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?category=game).
+Browse [apps](https://zannx.github.io/ArcticC/projects.html?category=app)
+or [games](https://zannx.github.io/ArcticC/projects.html?category=game).
 Search titles and descriptions in English or Slovenian, or enter an owner's
 GitHub username. The [directory](projects.json) distinguishes examples
 maintained by ArcticC from independently submitted work. Every source,
 guide and license link points at a reviewed commit.
 
-The 2.2 site includes an [independent directory](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?independent=1).
+The 2.2 site includes an [independent directory](https://zannx.github.io/ArcticC/projects.html?independent=1).
 Its `independent.json` contains only reviewed community entries. An empty list means no
 independent submission has been accepted yet. Prepare your three links in the directory,
 review the draft on GitHub and submit it yourself. A local preview only checks the format.
@@ -27,7 +27,7 @@ account that owns the reviewed repository.
   archive and follow the linked project guide. See [SDK](../docs/sdk.md)
   for the maze, battery dashboard, weather station and button simulator.
 
-V [slovenskem katalogu](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?lang=sl)
+V [slovenskem katalogu](https://zannx.github.io/ArcticC/projects.html?lang=sl)
 izberi aplikacije ali igre. Za poskus brez namestitve odpri simulator tipke ali
 zvezdni labirint in klikni **Run**. V labirintu na zavihku **Input** vnesi
 po en premik v vsako vrstico. Za namig vpiši `?`.

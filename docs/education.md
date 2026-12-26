@@ -3,14 +3,14 @@
 Za šest šolskih ur z razredom odpri [Pametni rastlinjak](sola.md).
 Vsak par dobi slovenske začetne programe in preizkuse. Rešitve so v paketu za učitelje.
 
-[Odpri Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html?lang=sl#schools)
-· [Prenesi dvojezični paket / Download the bilingual kit](https://arcticc-playground.clean-gecko-7746.chatgpt.site/school-kit.zip)
-· [Open Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html?lang=en#schools)
+[Odpri Academy](https://zannx.github.io/ArcticC/academy.html?lang=sl#schools)
+· [Prenesi dvojezični paket / Download the bilingual kit](https://zannx.github.io/ArcticC/school-kit.zip)
+· [Open Academy](https://zannx.github.io/ArcticC/academy.html?lang=en#schools)
 
-[Delovni list](https://arcticc-playground.clean-gecko-7746.chatgpt.site/worksheet-sl.html)
-· [Priprava za učitelje](https://arcticc-playground.clean-gecko-7746.chatgpt.site/teacher-sl.html)
-· [Worksheet](https://arcticc-playground.clean-gecko-7746.chatgpt.site/worksheet-en.html)
-· [Teacher notes](https://arcticc-playground.clean-gecko-7746.chatgpt.site/teacher-en.html)
+[Delovni list](https://zannx.github.io/ArcticC/worksheet-sl.html)
+· [Priprava za učitelje](https://zannx.github.io/ArcticC/teacher-sl.html)
+· [Worksheet](https://zannx.github.io/ArcticC/worksheet-en.html)
+· [Teacher notes](https://zannx.github.io/ArcticC/teacher-en.html)
 
 ## Poskusna izvedba za šole in fakultete
 
@@ -27,7 +27,7 @@ zanke. Pri vseh treh izvedbah delajo v parih in najprej napovejo rezultat na pap
 - **Projekt v paru, 60 minut.** Pri nalogi Sončni oddajnik par poveže zalogo
   energije s pošiljanjem paketov. Napove, kako vrstni red polnjenja in oddaje
   spremeni izid. Uporabite del C in `students/relay-sl`.
-  [Prenos za dijake ali študente](https://arcticc-playground.clean-gecko-7746.chatgpt.site/challenge-relay-sl.zip)
+  [Prenos za dijake ali študente](https://zannx.github.io/ArcticC/challenge-relay-sl.zip)
   vsebuje le začetni projekt in preizkuse.
 
 Za delo več parov z enakimi vhodnimi podatki je na voljo še
@@ -72,7 +72,7 @@ sessions start with a prediction on paper and use pair programming.
 - **Paired project, 60 minutes.** Connect battery state to packet delivery.
   Predict how changing the order of collection and transmission affects
   the result. Use worksheet C and `students/relay-en`. The
-  [student download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/challenge-relay-en.zip)
+  [student download](https://zannx.github.io/ArcticC/challenge-relay-en.zip)
   includes only the starter project and checks.
 
 To bring pairs together for a common set of inputs, try the

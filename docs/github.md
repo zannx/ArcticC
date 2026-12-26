@@ -48,7 +48,9 @@ arcticc github my-program --playground
 
 The listener runs on IPv4 loopback for up to three minutes and accepts one UTF-8 program of up to 32768 UTF-16 code units. The code is tied to the repository name and visibility. After changing either, run the new command. The source is never executed by the publishing command. Terminal control characters are displayed as escapes.
 
-Only the [official Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) and development pages served on the loopback host with an explicit HTTP port can pair. Some browsers or site policies block local connections. Download `main.arcticc` and run the following command from its directory instead.
+Enter the pairing code only at the [official Playground](https://zannx.github.io/ArcticC/) or in your own local build. The CLI accepts the exact origin `https://zannx.github.io` and loopback HTTP origins with an explicit port. All project pages on that account share the same origin, so check the `/ArcticC/` path before pasting the code.
+
+The published 2.2.0 CLI predates the move to GitHub Pages. With that version, or if your browser blocks local connections, download `main.arcticc` and run the following command from its directory.
 
 ```sh
 arcticc github my-program --file main.arcticc

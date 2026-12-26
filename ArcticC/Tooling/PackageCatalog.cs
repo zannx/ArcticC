@@ -14,7 +14,7 @@ internal sealed record PackageCatalogEntry(
     string Author, string Repository, string? Revision, string License, string Source, bool Bundled,
     string Sha256, Dictionary<string, string> Dependencies)
 {
-    internal const string RegistryUrl = "https://arcticc-playground.clean-gecko-7746.chatgpt.site/registry/";
+    internal const string RegistryUrl = "https://zannx.github.io/ArcticC/registry/";
     internal const string ProjectUrl = "https://github.com/zannx/ArcticC";
 
     internal static string Owner(string repository)

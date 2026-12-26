@@ -15,7 +15,7 @@ string output = Path.GetFullPath(args[0]);
 if (standalone && Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
     throw new IOException("Please choose an empty directory for the standalone handbook.");
 Directory.CreateDirectory(output);
-const string playground = "https://arcticc-playground.clean-gecko-7746.chatgpt.site/";
+const string playground = "https://zannx.github.io/ArcticC/";
 string template = File.ReadAllText("playground/manual/page.html");
 if (standalone)
 {
