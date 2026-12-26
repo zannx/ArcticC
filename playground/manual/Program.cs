@@ -8,13 +8,37 @@ using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
-string output = Path.GetFullPath(args.Single());
+if (args.Length != 1 && !(args.Length == 2 && args[1] == "--standalone"))
+    throw new ArgumentException("Expected an output directory and optionally --standalone");
+bool standalone = args.Length == 2;
+string output = Path.GetFullPath(args[0]);
+if (standalone && Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+    throw new IOException("Please choose an empty directory for the standalone handbook.");
+Directory.CreateDirectory(output);
+const string playground = "https://arcticc-playground.clean-gecko-7746.chatgpt.site/";
 string template = File.ReadAllText("playground/manual/page.html");
+if (standalone)
+{
+    foreach (var asset in new[] { "mark.svg", "night.svg", "style.css", "learn.css", "manual.css", "manual.js" })
+        File.Copy($"playground/site/{asset}", Path.Combine(output, asset));
+    File.Copy("LICENSE", Path.Combine(output, "LICENSE.txt"));
+    File.Copy("playground/manual/index.html", Path.Combine(output, "index.html"));
+}
+
+template = template.Replace("{{home}}", standalone ? "index.html" : "./")
+    .Replace("{{playground}}", standalone ? playground : "./")
+    .Replace("{{online}}", standalone ? playground : "")
+    .Replace("{{docs}}", standalone ? "index.html" : "handbook/index.html")
+    .Replace("{{downloads}}", standalone
+        ? """<a href="https://github.com/zannx/ArcticC/releases/latest">Downloads ↗</a>"""
+        : """<a href="handbook.zip" download>Offline ZIP ↓</a>""");
 var pipeline = new MarkdownPipelineBuilder().UsePipeTables()
     .UseAutoIdentifiers(AutoIdentifierOptions.GitHub).DisableHtml().Build();
 var topics = new Dictionary<string, string>
 {
     ["getting-started"] = "First steps", ["course"] = "Academy", ["education"] = "Classroom",
+    ["release-2.2"] = "ArcticC 2.2.0", ["distribution"] = "Install ArcticC", ["desktop"] = "Desktop controls",
+    ["benchmarks"] = "Performance lab", ["sola"] = "Program za šole",
     ["release-2.1"] = "ArcticC 2.1.0", ["ide-source-debug"] = "Source debugging",
     ["windows-restrictions"] = "Safe runs on Windows", ["linux-restrictions"] = "Safe runs on Linux",
     ["release-2.0"] = "ArcticC 2.0 compiler",
@@ -30,11 +54,10 @@ var topics = new Dictionary<string, string>
 string Page(string name) => name == "getting-started" ? "docs.html" : $"docs-{name}.html";
 string Link(string url)
 {
-    const string playground = "https://arcticc-playground.clean-gecko-7746.chatgpt.site/";
-    if (url.StartsWith(playground, StringComparison.Ordinal)) return "./" + url[playground.Length..];
-    if (url == "../playground/site/course.js") return "course.js";
+    if (url.StartsWith(playground, StringComparison.Ordinal)) return standalone ? url : "./" + url[playground.Length..];
+    if (url == "../playground/site/course.js") return standalone ? playground + "course.js" : "course.js";
     const string starters = "../Examples/starters/";
-    if (url.StartsWith(starters, StringComparison.Ordinal)) return "starters/" + url[starters.Length..] + ".txt";
+    if (!standalone && url.StartsWith(starters, StringComparison.Ordinal)) return "starters/" + url[starters.Length..] + ".txt";
     if (url.StartsWith('#') || url.StartsWith("https://") || url.StartsWith("http://")) return url;
     string file = url.Split('#')[0];
     if (file.EndsWith(".md") && topics.ContainsKey(file[..^3]))
@@ -45,12 +68,15 @@ string Link(string url)
 var sections = new List<object>();
 foreach (var (name, title) in topics)
 {
-    var document = Markdown.Parse(File.ReadAllText($"docs/{name}.md"), pipeline);
+    var markdown = File.ReadAllText($"docs/{name}.md");
+    var document = Markdown.Parse(markdown, pipeline);
     foreach (var link in document.Descendants<LinkInline>())
         if (link.Url is { } url) link.Url = Link(url);
     var contents = new StringBuilder();
-    foreach (var heading in document.Descendants<HeadingBlock>().Where(h => h.Level is 2 or 3))
+    var headings = document.Descendants<HeadingBlock>().Where(h => h.Level <= 3).ToArray();
+    for (int i = 0; i < headings.Length; ++i)
     {
+        var heading = headings[i];
         var label = string.Concat(heading.Inline!.Descendants().Select(x => x switch
         {
             LiteralInline literal => literal.Content.ToString(),
@@ -59,7 +85,9 @@ foreach (var (name, title) in topics)
         }));
         var id = heading.TryGetAttributes()?.Id;
         if (string.IsNullOrEmpty(id)) continue;
-        sections.Add(new { title, label, href = Page(name) + "#" + id });
+        var end = i + 1 == headings.Length ? markdown.Length : headings[i + 1].Span.Start;
+        var body = markdown[(heading.Span.End + 1)..end].Trim();
+        sections.Add(new { title, label, href = Page(name) + "#" + id, body });
         if (heading.Level == 2)
             contents.Append($"<a href=\"#{WebUtility.HtmlEncode(id)}\">{WebUtility.HtmlEncode(label)}</a>");
     }
@@ -69,18 +97,21 @@ foreach (var (name, title) in topics)
         string active = topic == name ? " aria-current=\"page\"" : "";
         sidebar.Append($"<a href=\"{Page(topic)}\"{active}>{WebUtility.HtmlEncode(text)}</a>");
     }
-    var html = template.Replace("{{title}}", title).Replace("{{topics}}", sidebar.ToString())
+    var html = template.Replace("{{language}}", name == "sola" ? "sl" : "en")
+        .Replace("{{title}}", title).Replace("{{topics}}", sidebar.ToString())
         .Replace("{{contents}}", contents.ToString()).Replace("{{article}}", document.ToHtml(pipeline));
     File.WriteAllText(Path.Combine(output, Page(name)), html);
 }
-File.WriteAllText(Path.Combine(output, "topics.json"), JsonSerializer.Serialize(sections));
+var index = JsonSerializer.Serialize(sections);
+File.WriteAllText(Path.Combine(output, "topics.js"), "window.arcticTopics = " + index + ";\n");
+if (standalone) return;
+File.WriteAllText(Path.Combine(output, "topics.json"), index);
 
 // Self-contained print copies work in a classroom without a local web server.
-foreach (var language in new[] { "en", "sl" })
-foreach (var role in new[] { "worksheet", "teacher" })
+foreach (var name in new[] { "worksheet-en", "teacher-en", "worksheet-sl", "teacher-sl", "program-sl" })
 {
-    string name = $"{role}-{language}";
-    string source = File.ReadAllText($"community/education/{name}.md");
+    string language = name[^2..];
+    string source = File.ReadAllText(name == "program-sl" ? "docs/sola.md" : $"community/education/{name}.md");
     string title = WebUtility.HtmlEncode(source.Split('\n')[0].TrimStart('#', ' ').TrimEnd());
     string html = $$"""
         <!doctype html>

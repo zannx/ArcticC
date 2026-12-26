@@ -2,6 +2,8 @@
 
 import argparse
 import json
+from html.parser import HTMLParser
+from urllib.parse import unquote, urlsplit
 from pathlib import Path
 import stat
 from zipfile import ZipFile
@@ -66,7 +68,7 @@ def check_sources(site):
             require(source[name] == (ROOT / name).read_bytes(), f"Stale source.zip file: {name}")
 
     kit = read(site / "browser-kit.zip")
-    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-2.1.0.txt", "LICENSE",
+    require({"index.html", "worker.js", "_framework/dotnet.js", "ArcticC-2.2.0.txt", "LICENSE",
              "LICENSES/dotnet/THIRD-PARTY-NOTICES.TXT", "source.zip"} <= kit.keys(), "Incomplete browser kit")
     require("main.arcticc" not in kit and len(kit["source.zip"]) > 0, "Invalid browser kit")
     for path in ("app.js", "app.css", "index.html", "static-page.js"):
@@ -122,8 +124,56 @@ def check_starters(site, source, workflow):
                     f"Missing portable SDK import: {script}")
 
 
+class GuideLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key == "id":
+                self.ids.add(value)
+            if key in ("href", "src") and value:
+                self.links.append(value)
+
+
+def check_offline_links(guide):
+    pages = {}
+    for name, data in guide.items():
+        if name.endswith(".html"):
+            pages[name] = GuideLinks()
+            pages[name].feed(data.decode("utf-8"))
+            pages[name].close()
+    for name, page in pages.items():
+        for link in page.links:
+            url = urlsplit(link)
+            if url.scheme in ("https", "http"):
+                continue
+            target = unquote(url.path) or name
+            require(target in guide, f"Missing file in handbook: {name} -> {link}")
+            if url.fragment:
+                require(target in pages and unquote(url.fragment) in pages[target].ids,
+                        f"Missing section in handbook: {name} -> {link}")
+
+
 def check_lessons(site, source, workflow):
     school = read(site / "school-kit.zip")
+    greenhouse = read(site / "rastlinjak.zip")
+    lessons = {f"ura{i}.arcticc" for i in range(1, 7)}
+    require(set(greenhouse) == lessons | {"cases.json", "check.py", "README.md", "LICENSE"},
+            "Unexpected files or missing lessons in the student kit")
+    require(school["program-sl.html"] == (site / "program-sl.html").read_bytes(), "Stale lesson plan")
+    for name in greenhouse:
+        require(greenhouse[name] == school["students/rastlinjak/" + name], f"Stale lesson {name}")
+        if name in lessons:
+            require(greenhouse[name] != school["solutions/rastlinjak/" + name], f"Leaked solution {name}")
+    guide = read(site / "handbook.zip")
+    check_offline_links(guide)
+    require({"index.html", "LICENSE.txt", "topics.js", "manual.js", "docs-release-2.2.html", "docs-sola.html",
+             "docs-desktop.html", "docs-benchmarks.html", "docs-distribution.html"} <= guide.keys(), "Missing guides")
+    for name, content in guide.items():
+        require(content == (site / "handbook" / name).read_bytes(), f"Stale offline guide {name}")
     contest = read(site / "contest-kit.zip")
     license_text = source["community/LICENSE"].replace(b"\r\n", b"\n")
     require(school["LICENSE"] == contest["LICENSE"] == license_text, "Wrong kit license")

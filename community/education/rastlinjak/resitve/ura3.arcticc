@@ -1,0 +1,14 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+lokalno razpon = 0;
+če (len(meritve) > 0) {
+    lokalno nizka = meritve[0];
+    lokalno visoka = meritve[0];
+    za (t : meritve) {
+        če (t < nizka) { nizka = t; }
+        če (t > visoka) { visoka = t; }
+    }
+    razpon = visoka - nizka;
+}
+izpiši(razpon);

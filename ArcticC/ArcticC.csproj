@@ -7,7 +7,9 @@
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>arcticc</ToolCommandName>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
+    <Authors>ArcticC contributors</Authors>
+    <PackageTags>arcticc;compiler;interpreter;language;cli</PackageTags>
     <Description>ArcticC interpreter, native compiler, language server, package manager and project tools.</Description>
     <PackageLicenseFile>LICENSING.md</PackageLicenseFile>
     <PackageProjectUrl>https://github.com/zannx/ArcticC</PackageProjectUrl>
@@ -143,7 +145,7 @@
           CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="/" />
     <None Include="../LICENSES/*.txt" Link="LICENSES/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="LICENSES/" />
-    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../distribution/nuget/README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>

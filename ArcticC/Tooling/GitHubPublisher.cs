@@ -9,6 +9,9 @@ internal static class GitHubPublisher
 {
     internal delegate string Request(string method, string endpoint, byte[]? body);
 
+    internal static bool IsValidName(string name) =>
+        Regex.IsMatch(name, @"\A[A-Za-z0-9][A-Za-z0-9_-]{0,79}\z");
+
     private const string Mutation = """
         mutation PublishArcticC($input: CreateCommitOnBranchInput!) {
           createCommitOnBranch(input: $input) { commit { oid } }
@@ -35,9 +38,13 @@ internal static class GitHubPublisher
         Publish(login, name, isPublic, asTemplate, files, Invoke);
 
     internal static string Publish(string login, string name, bool isPublic, bool asTemplate,
-        IReadOnlyDictionary<string, byte[]> files, Request request)
+        IReadOnlyDictionary<string, byte[]> files, Request request) =>
+        PublishProject(login, name, isPublic, asTemplate, files, request, addTopic: false).Url;
+
+    internal static (string Url, bool TopicAdded) PublishProject(string login, string name, bool isPublic,
+        bool asTemplate, IReadOnlyDictionary<string, byte[]> files, Request request, bool addTopic)
     {
-        if (!Regex.IsMatch(name, @"\A[A-Za-z0-9][A-Za-z0-9_-]{0,79}\z") || files.Count == 0 ||
+        if (!IsValidName(name) || files.Count == 0 ||
             files.Keys.Any(path => path.Contains('\\') || path.Any(char.IsControl) ||
                 path.Split('/').Any(part => part is "" or "." or ".." || part.Equals(".git", StringComparison.OrdinalIgnoreCase))))
             throw new IOException("Invalid GitHub repository name or project files.");
@@ -99,12 +106,44 @@ internal static class GitHubPublisher
                 .GetProperty("commit").GetProperty("oid").GetString() ?? "";
             if (!ValidOid(oid) || oid.Equals(sha, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException();
-            return url;
+            bool topicAdded = isPublic && addTopic && TryAddTopic(repo, target, request);
+            return (url, topicAdded);
         }
         catch (Exception ex) when (IsRequestError(ex))
         {
             // Neither gh's response nor exception details may be safe to print.
             throw new IOException($"{failure} Inspect {url} before retrying.");
+        }
+    }
+
+    // Topics are a separate optional write. Never make a successful commit
+    // look like a failed upload or suggest creating the same repository again.
+    private static bool TryAddTopic(JsonElement created, string target, Request request)
+    {
+        try
+        {
+            long id = created.GetProperty("id").GetInt64();
+            string path = $"repos/{target}";
+            var repo = JsonSerializer.Deserialize<JsonElement>(request("GET", path, null));
+            if (id <= 0 || repo.GetProperty("id").GetInt64() != id ||
+                repo.GetProperty("full_name").GetString() != target ||
+                repo.GetProperty("private").GetBoolean() ||
+                repo.GetProperty("visibility").GetString() != "public")
+                return false;
+            // GitHub's PUT replaces the full list. Preserve any topics already set.
+            var names = repo.GetProperty("topics").EnumerateArray().Select(topic => topic.GetString()).ToList();
+            if (names.Contains("arcticc"))
+                return true;
+            if (names.Any(string.IsNullOrWhiteSpace))
+                return false;
+            names.Add("arcticc");
+            var body = JsonSerializer.SerializeToUtf8Bytes(new { names });
+            var answer = JsonSerializer.Deserialize<JsonElement>(request("PUT", path + "/topics", body));
+            return answer.GetProperty("names").EnumerateArray().Any(topic => topic.ValueEquals("arcticc"));
+        }
+        catch (Exception ex) when (IsRequestError(ex) || ex is FormatException)
+        {
+            return false;
         }
     }
 
@@ -144,7 +183,7 @@ internal static class GitHubPublisher
         };
         foreach (string arg in new[] { "api", "--hostname", "github.com", "--method", method, endpoint })
             start.ArgumentList.Add(arg);
-        if (method == "POST")
+        if (method is "POST" or "PUT")
         {
             start.ArgumentList.Add("--input");
             start.ArgumentList.Add("-");
@@ -155,7 +194,7 @@ internal static class GitHubPublisher
         return start;
     }
 
-    private static string Invoke(string method, string endpoint, byte[]? body)
+    internal static string Invoke(string method, string endpoint, byte[]? body)
     {
         string gh = FindGh(Environment.GetEnvironmentVariable("PATH") ?? "", Environment.CurrentDirectory);
         using var process = Process.Start(StartInfo(gh, method, endpoint))

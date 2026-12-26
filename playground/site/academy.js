@@ -89,7 +89,8 @@ $('#schools p').textContent = tr('Choose a 45-minute lesson, a 90-minute univers
 $('#schools .actions').append(link(tr('Teacher kit ↓', 'Paket za učitelje ↓'), 'school-kit.zip', true),
     link(tr('Solar relay starter ↓', 'Sončni oddajnik ↓'), 'challenge-relay-' + lang + '.zip'),
     link(tr('Printable worksheet', 'Delovni list za tisk'), 'worksheet-' + lang + '.html'),
-    link(tr('Teaching guide →', 'Priročnik za pouk →'), 'docs-education.html'));
+    link(tr('Teaching guide →', 'Priročnik za pouk →'), 'docs-education.html'),
+    link(tr('Six greenhouse lessons in Slovenian →', 'Pametni rastlinjak · šest učnih ur →'), 'docs-sola.html'));
 $('#more').append(link(tr('Course guide', 'Vodnik po vajah'), 'docs-course.html'),
     link(tr('Publish a project', 'Objavi projekt'), 'docs-github.html'),
     link(tr('Explore the SDK', 'Razišči SDK'), 'community.html?lang=' + lang + '#sdk'));

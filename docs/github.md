@@ -1,10 +1,25 @@
 # Publish to GitHub
 
-ArcticC CLI 1.3 adds a guided way to create a **new** repository under your own GitHub account. Start with a single program or a tested project. No repository is created on page load. A private repository is the default.
+ArcticC can create a **new** repository under your GitHub account. The default visibility is private. Previewing a project in the IDE works offline.
+
+## Publish a saved project from the Windows IDE
+
+1. In ArcticC IDE 2.2, open the project containing `arcticc.json` and save changes with **Ctrl+Shift+S**. Right-click the project root in **Raziskovalec** and choose **Objavi projekt na GitHubu**. The command is also in the **Ctrl+Shift+P** palette.
+2. Check the folder shown at the top. Click a file to read its saved contents. Tick its checkbox or press Space to include it. Select `arcticc.json`, your `.arcticc` entry file, modules, tests and any layouts you need. Check the list for missing dependencies and sensitive data. **Zapri** ends the offline preview without sending anything.
+3. For a live upload, install [GitHub CLI](https://cli.github.com/) on PATH and sign in using `gh auth login --hostname github.com`. Choose a new name. Leave **Javni dostop za vse** unchecked for a private repository. For a public project, you may also select **Dodaj temo arcticc** to help others find your work. Both options are off by default.
+4. Choose **Preveri račun** to check your active GitHub account. Verify the destination and visibility. Type the exact `account/name` shown and choose **Ustvari in objavi**. Changing the name, audience, topic or selection resets confirmation. The IDE verifies the account again and uploads exactly the selected snapshot. Copy the resulting URL from the confirmation field.
+
+The optional [repository topic](https://docs.github.com/en/rest/repos/repos#replace-all-repository-topics) is added after the project commit. If the IDE cannot confirm the topic, use the displayed repository URL to check it. Your project is already published.
+
+Reopen the dialog to pick up changes made on disk. Neither preview nor upload runs your code. The IDE reads saved UTF-8 `.arcticc` and `.arcticui` files, plus root `arcticc.json`, `arcticc.lock.json`, `README.md`, `LICENSE` and `LICENSING.md`. It omits linked and hidden entries, nested Git repositories, build and package directories, and other file types such as images, disk files and workflows. Add any required assets separately using Git. The preview supports up to 256 files, 512 KiB per file and 4 MiB total.
+
+**Ignore rules.** Projects without a `.gitignore` need no Git installation for preview. If there are rules, install Git on PATH. The IDE runs [Git's ignore check](https://git-scm.com/docs/git-check-ignore) locally before reading project file contents. It applies `.gitignore` files from the project root and its subfolders, including negation patterns, even for files tracked by the original repository. Ignored files cannot be selected. The preview stops if the check fails. The original repository's configuration, history, hooks, index, parent folders and personal global exclusions are outside this check. The rules themselves are not uploaded.
+
+**Review each selection.** The IDE excludes files matching some common private key headers and GitHub token formats. Other secrets such as passwords and connection strings may still be present. No license or workflow is automatically added.
 
 ## Try it locally
 
-Install [ArcticC CLI 1.4.0](https://github.com/zannx/ArcticC/releases/tag/v1.4.0) or build this checkout with .NET 10 using `dotnet build ArcticC/ArcticC.csproj -c Release`. From the checkout, you can replace `arcticc` in the examples with `dotnet ArcticC/bin/Release/net10.0/ArcticC.dll`. Dry runs work without GitHub or a login.
+Install the [latest ArcticC CLI](https://github.com/zannx/ArcticC/releases/latest) or build this checkout with .NET 10 using `dotnet build ArcticC/ArcticC.csproj -c Release`. From the checkout, you can replace `arcticc` in the examples with `dotnet ArcticC/bin/Release/net10.0/ArcticC.dll`. Dry runs work without GitHub or a login.
 
 ```sh
 arcticc github my-puzzle --starter game --template --dry-run
@@ -39,7 +54,7 @@ Only the [official Playground](https://arcticc-playground.clean-gecko-7746.chatg
 arcticc github my-program --file main.arcticc
 ```
 
-Single-file publishing adds no license, dependencies or CI. If your program imports local modules, use a project with Git and include the modules yourself.
+Single-file publishing adds no license, dependencies or CI. For local imports, open a project in the IDE and include those modules or use Git.
 
 ## Share a starter
 
@@ -55,6 +70,6 @@ The first command creates local files only. The other two publish the built-in s
 
 ## If creation stops
 
-The CLI asks GitHub to create a repository with an initial README. It checks the new repository and the initial commit, then uploads all selected files in one commit tied to that revision. An existing repository is never selected for updates. If the second step fails, the new repository may contain just the initial README. Check the reported URL before retrying. Nothing is deleted automatically.
+The IDE and CLI ask GitHub to create a repository with an initial README. They check the new repository and the initial commit, then upload all selected files in one commit tied to that revision. An existing repository is never selected for updates. If the second step fails, the new repository may contain just the initial README. Check the reported URL before retrying. Nothing is deleted automatically.
 
 Publish projects you actually maintain. For a useful independent project, add documentation, real tests and a suitable license before submitting it for catalogue review. A generated template alone does not demonstrate adoption.

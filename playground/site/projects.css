@@ -26,3 +26,13 @@
     #categories { width: 100% }
     #categories button { flex: 1; justify-content: center; padding-inline: 8px }
 }
+
+.indie-switch { display: flex; align-items: center; gap: .55rem; font-size: 15px; cursor: pointer }
+.indie-switch input { width: 18px; height: 18px; accent-color: var(--accent) }
+.projects #community-count { color: var(--muted); font: 14px/1.6 var(--mono) }
+.review { margin-block: 1.5rem; border-block: 1px solid var(--line); padding-block: 1rem }
+.review summary { color: var(--accent); cursor: pointer; font-weight: 600 }
+#candidate { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 1rem; align-items: end }
+#candidate input, #preview textarea { display: block; margin-top: .35rem; padding: 10px 12px; width: 100%; background: var(--panel); border: 1px solid #47627b; border-radius: 8px; color: var(--text); font: 14px/1.5 var(--mono) }
+#candidate button { border-radius: 8px; background: var(--accent); color: #080f1c; min-height: 44px; justify-content: center; font-weight: 600 }
+#preview { display: flex; flex-wrap: wrap; gap: 1rem; overflow-wrap: anywhere }

@@ -1,0 +1,4 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+izpiši(len(meritve) * 5);

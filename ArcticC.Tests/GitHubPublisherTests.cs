@@ -147,6 +147,54 @@ public sealed class GitHubPublisherTests
     }
 
     [Fact]
+    public void OptionalPublicTopicPreservesExistingTopicsAndTheSuccessfulCommit()
+    {
+        string current = """
+            {"id":41,"full_name":"alice/my-game","private":false,"visibility":"public","topics":["demo"]}
+            """;
+        bool isPublic = true, fail = false;
+        var metadata = new List<string>();
+        string Request(string method, string endpoint, byte[]? body)
+        {
+            switch (endpoint)
+            {
+                case "user": return User;
+                case "user/repos": return JsonSerializer.Serialize(new
+                {
+                    id = 41, owner = new { login = "alice" }, name = "my-game", @private = !isPublic,
+                    is_template = false, default_branch = "main",
+                });
+                case "repos/alice/my-game/commits/main": return Head;
+                case "graphql": return Success;
+                case "repos/alice/my-game":
+                    metadata.Add(method);
+                    return current;
+                case "repos/alice/my-game/topics":
+                    metadata.Add(method);
+                    Assert.Equal("""{"names":["demo","arcticc"]}""", System.Text.Encoding.UTF8.GetString(body!));
+                    if (fail) throw new IOException("PRIVATE_RESPONSE");
+                    return """{"names":["arcticc","demo"]}""";
+                default: throw new Exception("Unexpected API call");
+            }
+        }
+        (string, bool) Upload(bool addTopic) =>
+            GitHubPublisher.PublishProject("alice", "my-game", isPublic, false, _files, Request, addTopic);
+        Assert.Equal((Url, false), Upload(false));
+        isPublic = false;
+        Assert.Equal((Url, false), Upload(true));
+        Assert.Empty(metadata);
+        isPublic = true;
+        Assert.Equal((Url, true), Upload(true));
+        Assert.Equal(["GET", "PUT"], metadata);
+        fail = true;
+        Assert.Equal((Url, false), Upload(true));
+        metadata.Clear();
+        current = current.Replace("41", "42");
+        Assert.Equal((Url, false), Upload(true));
+        Assert.Equal(["GET"], metadata);
+    }
+
+    [Fact]
     public void InvalidPathsAreRejectedBeforeGitHubAccess()
     {
         string NoRequest(string method, string endpoint, byte[]? body) => throw new Exception("Unexpected API call");
@@ -177,6 +225,7 @@ public sealed class GitHubPublisherTests
             Assert.Equal(["api", "--hostname", "github.com", "--method", "POST", "graphql", "--input", "-"], post.ArgumentList);
             Assert.Equal("1", post.Environment["GH_PROMPT_DISABLED"]);
             Assert.False(post.Environment.ContainsKey("GH_DEBUG"));
+            Assert.Contains("--input", GitHubPublisher.StartInfo(executable, "PUT", "repos/alice/my-game/topics").ArgumentList);
             Assert.DoesNotContain("--input", GitHubPublisher.StartInfo(executable, "GET", "user").ArgumentList);
         }
         finally { root.Delete(recursive: true); }

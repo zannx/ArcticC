@@ -71,9 +71,11 @@ class CompetitionTests(unittest.TestCase):
         for lang in challenges.LANGUAGES:
             for role in ("teacher", "worksheet"):
                 (self.root / f"{role}-{lang}.html").write_text(f"<h1>{role} {lang}</h1>")
+        (self.root / "program-sl.html").write_text("<h1>Rastlinjak</h1>")
         challenges.build_challenges(self.root)
         with (ZipFile(self.root / "contest-kit.zip") as contest,
               ZipFile(self.root / "school-kit.zip") as school):
+            self.assertEqual(school.read("program-sl.html"), b"<h1>Rastlinjak</h1>")
             self.assertFalse(any(".github/" in path or "solutions/" in path for path in contest.namelist()))
             for lang in challenges.LANGUAGES:
                 self.assertIn(f"teams/{lang}/play.py", contest.namelist())

@@ -4,54 +4,47 @@
 [![CodeQL](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml/badge.svg)](https://github.com/zannx/ArcticC/actions/workflows/codeql.yml)
 [![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 
-ArcticC is a general-purpose programming language with English and Slovenian
-keywords. Source files use the `.arcticc` extension.
+ArcticC is a programming language with English and Slovenian keywords.
+Write a script, split an application across modules or compile an x64 executable.
+The compiler is [written in ArcticC](compiler/README.md).
 
-[ArcticC 2.1.0](docs/release-2.1.md) adds restricted source execution.
+[Try it in your browser](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) · [Latest release](https://github.com/zannx/ArcticC/releases/latest) · [First steps](docs/getting-started.md) · [Browse #arcticc](https://github.com/topics/arcticc)
+
+~~~arcticc
+func minutes(readings: number): number {
+    return readings * 5;
+}
+print(minutes(3));
+~~~
+
+Save this as `sensor.arcticc` and run `arcticc run --safe sensor.arcticc`. The output is `15`.
+In Slovenian you can write `izpiši(minutes(3));` on the last line.
+
+## New in ArcticC 2.2.0
+
+- Build a [Windows desktop app](docs/desktop.md) and replay its events on Windows or Linux.
+- Preview a [GitHub upload in the IDE](docs/github.md) and [submit an independent project](community/SHOWCASE.md).
+- Read the [standalone handbook](playground/README.md#standalone-handbook) offline or teach [six lessons in Slovenian](docs/sola.md).
+- [Reproduce the measurements](docs/benchmarks.md) with ArcticC, C, Go and Python.
+
+[Download 2.2.0](https://github.com/zannx/ArcticC/releases/tag/v2.2.0), read the [release notes](docs/release-2.2.md) or follow the [installation guide](docs/distribution.md). WinGet, Homebrew and NuGet.org each require a separate publication.
+
+## Check, run and compile
+
 Use `arcticc check --safe Examples/typed.arcticc` to check a program, then
 `arcticc run --safe Examples/typed.arcticc` to run with file, network,
 time and memory limits. See the [limits and trust model](docs/release-2.1.md#what-these-controls-protect).
 
-ArcticC includes a [compiler written in ArcticC](compiler/README.md).
-It builds itself for Windows and Linux x86-64. Use
+The compiler builds itself for Windows and Linux x86-64. Use
 `arcticc compile Examples/typed.arcticc --verbose` in the full package.
 The full CLI and IDE compile ordinary x64 applications without a local GCC
 installation. See [compiler selection](docs/release-2.1.md#choose-a-compiler)
 and the [standalone compiler](compiler/README.md#language-subset).
 
-Try the [ArcticC Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with six editable programs,
-including a Slovenian example, or [run it locally](playground/README.md).
-For a first project, use the
-[community libraries](community/README.md) to compare benchmarks or analyze
-sensor measurements. See [Contributing](CONTRIBUTING.md) to share a project
-or help with [GitHub Linguist support](linguist/README.md).
-
-## Earlier changes in ArcticC 1.6.0
-
-[Work across files](docs/release-1.6.md) with the modular starter, dotted
-imports, an interactive dependency graph, [IDE refactoring](docs/refactoring.md)
-and [incremental builds](docs/incremental.md). Try `arcticc new modular Trip`
-then `arcticc run Trip` with the [1.6.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.6.0).
-[Open a multi-file project in the Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?project=1).
-Single-file programs still work as before.
-
-## New in ArcticC 1.5.0
-
-[Try the seven additions](docs/release-1.5.md). Build a [website or a
-WebAssembly module](docs/web-export.md), save measurements in [SQLite](docs/sqlite.md),
-design [multi-field forms](docs/designer.md), or add animation, collisions and sound
-to a [2D game](docs/sdk.md). Preview [library upgrades](docs/packages.md) and
-practice [Relay Cup](https://arcticc-playground.clean-gecko-7746.chatgpt.site/cup.html) in the public Playground.
-
-## New in ArcticC 1.4.0
-
-Follow the [1.4 walkthrough](docs/release-1.4.md) to
-[install a community library](docs/registry.md),
-[play Frost Relay in your browser](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html) or build a
-[local web API](docs/sdk.md#routed-applications-and-json-apis).
-The [Desktop Designer](docs/designer.md) can edit groups of controls.
-Explore [authors and open tasks](docs/community.md) in the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/people.html)
-and run the [GitHub Linguist integration checks](linguist/README.md).
+[Open a multi-file project](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?project=1) or [run the Playground locally](playground/README.md).
+Explore [refactoring](docs/refactoring.md), [incremental builds](docs/incremental.md),
+[SQLite](docs/sqlite.md), [web export](docs/web-export.md) and [Frost Relay](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html).
+See [Contributing](CONTRIBUTING.md) to share a project or help with [GitHub Linguist support](linguist/README.md).
 
 ## Publish a project
 
@@ -63,10 +56,8 @@ arcticc new game ice-run --github
 arcticc github ice-run --starter game --template --dry-run
 ~~~
 
-The [publishing guide](docs/github.md) covers sharing one program from the
-editor, reviewing the destination and confirming in the terminal. Explore
-[the 1.6.0 changes](docs/release-1.6.md) or [run the new site locally](playground/README.md#run-locally).
-[Open the new project wizard](https://arcticc-playground.clean-gecko-7746.chatgpt.site/publish.html).
+The [publishing guide](docs/github.md) covers file review, visibility and
+confirmation in the IDE and terminal. [Open the project wizard](https://arcticc-playground.clean-gecko-7746.chatgpt.site/publish.html).
 
 ## Learn and build
 
@@ -74,7 +65,7 @@ Start with [your first program](https://arcticc-playground.clean-gecko-7746.chat
 [English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or [Slovenščina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
 Browse [projects to download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) or [run the site locally](playground/README.md#run-locally).
 
-With [ArcticC CLI 2.1.0](docs/release-2.1.md), try these commands in a new directory.
+With the ArcticC CLI, try these commands in a new directory.
 
 ~~~sh
 arcticc new game ice
@@ -101,12 +92,12 @@ or [start an independent project with automated tests](community/SHOWCASE.md).
 
 Start in [Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html)
 or [browse libraries, SDK downloads and project statistics](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html).
-Use CLI 2.1.0 to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
+Use the CLI to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
 The portable SDK includes local modules for selected older examples.
 
 ## Downloads
 
-[Download ArcticC 2.1.0](https://github.com/zannx/ArcticC/releases/tag/v2.1.0)
+[Download the latest release](https://github.com/zannx/ArcticC/releases/latest)
 for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 uses the installed CLI for diagnostics and completion.
 
@@ -125,7 +116,7 @@ can keep using dynamic values.
 | Highlight ArcticC in a TextMate-compatible editor | [Standalone MIT grammar](https://github.com/zannx/ArcticC-Grammar) |
 | Run independent functions on worker threads and await results | [Asynchronous jobs](docs/concurrency.md) and [example](Examples/workers.arcticc) |
 
-See the [release notes](docs/release-2.1.md) for platform limits and verification steps.
+See the [2.2 changes](docs/release-2.2.md) and the [2.1 platform limits](docs/release-2.1.md).
 
 ## Features
 

@@ -1,7 +1,6 @@
 using ArcticC.Projects;
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace ArcticC.Tooling;
 
@@ -32,10 +31,10 @@ internal static class GitHubCommand
     }
 
     // Display the snapshot without interpreting pasted terminal escapes or direction controls.
-    private static void Preview(byte[] bytes, TextWriter output)
+    internal static string DisplaySource(byte[] bytes)
     {
         var preview = new StringBuilder();
-        foreach (Rune rune in Utf8.GetString(bytes).EnumerateRunes())
+        foreach (Rune rune in Utf8.GetString(bytes).Replace("\r\n", "\n").EnumerateRunes())
         {
             if (rune.Value == '\n')
                 preview.AppendLine();
@@ -45,8 +44,13 @@ internal static class GitHubCommand
             else
                 preview.Append(rune.ToString());
         }
+        return preview.ToString();
+    }
+
+    private static void Preview(byte[] bytes, TextWriter output)
+    {
         output.WriteLine("--- main.arcticc ---");
-        output.WriteLine(preview);
+        output.WriteLine(DisplaySource(bytes));
         output.WriteLine("--- end of main.arcticc ---");
     }
 
@@ -74,7 +78,7 @@ internal static class GitHubCommand
             output.WriteLine("  --dry-run     Review locally without contacting GitHub.");
             return 0;
         }
-        if (args.Length < 2 || !Regex.IsMatch(args[0], @"\A[A-Za-z0-9][A-Za-z0-9_-]{0,79}\z"))
+        if (args.Length < 2 || !GitHubPublisher.IsValidName(args[0]))
             return Fail(Usage);
 
         string name = args[0];

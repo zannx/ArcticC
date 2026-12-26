@@ -1,0 +1,25 @@
+import "../main.arcticc" as app;
+import "std:json" as json;
+
+func click(action, name, urgent, index) {
+    local fields = dict();
+    fields["task"] = name;
+    fields["urgent"] = urgent;
+    fields["selection"] = index;
+    return json.parse(app.desktop(action, fields))["controls"];
+}
+
+local empty = click("", "", "false", "-1");
+assert(empty[5]["enabled"] == false);
+local first = click("add", "  Preberi poročilo  ", "true", "-1");
+assert(first[4]["items"][0] == "★ Preberi poročilo");
+assert(first[4]["selected"] == 0);
+assert(first[1]["value"] == "");
+local second = click("add", "Send invoice", "false", "0");
+assert(len(second[4]["items"]) == 2);
+local done = click("done", "", "false", "0");
+assert(done[4]["items"][0] == "Send invoice");
+local last = click("done", "", "false", "0");
+assert(last[4]["selected"] == -1);
+assert(last[5]["enabled"] == false);
+assert(app.desktop("quit", dict()) == "null");

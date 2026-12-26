@@ -1,0 +1,29 @@
+° Two ASCII digits select the task and scale. Input stays unknown at compile time. °
+func bench(task, scale) {
+    local state = 17;
+    local total = 0;
+    if (task == 1) {
+        for (local i = 0; i < 500000 * scale; i = i + 1) {
+            state = (state * 48271) % 2147483647;
+        }
+        return state;
+    }
+    if (task == 2) {
+        for (local n = 2; n <= 20000 * scale; n = n + 1) {
+            local d = 2;
+            while (d * d <= n and n % d != 0) {
+                d = d + 1;
+            }
+            if (d * d > n) { total = total + 1; }
+        }
+        return total;
+    }
+    for (local j = 0; j < 400000 * scale; j = j + 1) {
+        state = (state * 251 + 11) % 65521;
+        if (state < 15000) { total = total - state; }
+        else { total = total + state; }
+    }
+    return total;
+}
+local request = readSource();
+print(bench(request[0] - 48, request[1] - 48));

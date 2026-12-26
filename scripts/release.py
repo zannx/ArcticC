@@ -123,13 +123,13 @@ def main():
         dest = out / f"{release}-{rid}"
         run(src, "dotnet", "publish", f"{project}/{project}.csproj", *props, "-r", rid,
             "--self-contained", "false", "--artifacts-path", out / ("build-" + rid), "-o", dest)
-        for directory in ("compiler", "Lib", "Examples", "docs", "community"):
+        for directory in ("compiler", "Lib", "Examples", "docs", "community", "benchmarks"):
             shutil.copytree(src / directory, dest / directory,
                             ignore=shutil.ignore_patterns("bin", "obj", "__pycache__", "node_modules", "artifacts"))
         (dest / "native").mkdir(exist_ok=True)
         for file in (compiler, other, *(native / name for name in HOSTED[target])):
             shutil.copyfile(file, dest / "native" / file.name)
-        for file in (src / "README.md", sources, vsix, kit):
+        for file in (src / "README.md", sources, vsix, kit, out / "web/handbook.zip", out / "web/school-kit.zip"):
             shutil.copyfile(file, dest / file.name)
         if rid == "win-x64":
             cli = dest / "ArcticC.exe"
@@ -148,6 +148,7 @@ def main():
         archive(dest, assets, rid == "win-x64")
     hashes = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in sorted(assets.iterdir())]
     (assets / "SHA256SUMS").write_bytes(("\n".join(hashes) + "\n").encode())
+    run(src, sys.executable, "-B", "distribution/prepare.py", "--assets", assets, "--out", out / "distribution")
     print(assets, flush=True)
 
 

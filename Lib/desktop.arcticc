@@ -1,0 +1,51 @@
+import "std:json" as json;
+
+° Build plain view data. Only the desktop CLI host can create a window. °
+func control(kind, id, text) {
+    local item = dict();
+    item["kind"] = kind;
+    item["id"] = id;
+    item["text"] = text;
+    return item;
+}
+
+export func label(text) {
+    return control("label", "", text);
+}
+
+export func input(id, caption, value = "", limit = 1024) {
+    local item = control("input", id, caption);
+    item["value"] = value;
+    item["limit"] = limit;
+    return item;
+}
+
+export func button(id, caption, enabled = true) {
+    local item = control("button", id, caption);
+    item["enabled"] = enabled;
+    return item;
+}
+
+export func checkbox(id, caption, checked = false) {
+    local item = control("checkbox", id, caption);
+    item["checked"] = checked;
+    return item;
+}
+
+export func listbox(id, caption, items, selected = -1) {
+    local item = control("listbox", id, caption);
+    item["items"] = items;
+    item["selected"] = selected;
+    return item;
+}
+
+export func window(title, controls) {
+    local view = dict();
+    view["title"] = title;
+    view["controls"] = controls;
+    return json.stringify(view);
+}
+
+export func close() {
+    return "null";
+}

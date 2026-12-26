@@ -1,5 +1,18 @@
 # ArcticC Playground
 
+## Standalone handbook
+
+From the repository root with the .NET 10 SDK, choose an empty output folder.
+
+~~~sh
+dotnet run --project playground/manual/Manual.csproj -c Release -- artifacts/handbook-2.2 --standalone
+~~~
+
+Open `artifacts/handbook-2.2/index.html` directly or host that directory on any static server.
+Press `/` to search the text of the chapters. Local navigation and search work offline.
+Links to the Playground, source repository and online downloads require internet access.
+The full Playground build also includes `handbook/index.html` and a portable `handbook.zip`.
+
 ## Multi-file projects in ArcticC 1.6
 
 Choose **Project files** in the editor or open `?project=1` on your local

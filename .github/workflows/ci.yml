@@ -179,6 +179,8 @@ jobs:
         shell: pwsh
         run: |
           $ide = '.\ArcticC.Ide\bin\Release\net10.0-windows\ArcticC.Ide.exe'
+          .\scripts\Test-IdeGitHub.ps1 -IdePath $ide
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\scripts\Test-IdeSourceDebug.ps1 -IdePath $ide
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B compiler/tests/safe_run.py --cli ArcticC/bin/Release/net10.0/ArcticC.dll --ide $ide
@@ -248,6 +250,11 @@ jobs:
           test "$("$tool_dir/arcticc" run Examples/slovenski-keywordi.arcticc)" = "Vsota od 1 do 6 je 21."
           test "$("$tool_dir/arcticc" run Examples/typed.arcticc)" = "22 C"
           test "$("$tool_dir/arcticc" run Examples/workers.arcticc)" = "338350,2686700"
+          "$tool_dir/arcticc" test Examples/desktop-tasks
+          "$tool_dir/arcticc" desktop Examples/desktop-tasks --headless < Examples/desktop-tasks/events.jsonl > "$RUNNER_TEMP/desktop-events.jsonl"
+          test "$(tail -1 "$RUNNER_TEMP/desktop-events.jsonl")" = null
+          python3 -B -m unittest discover -s distribution -p 'test_*.py'
+          python3 -B benchmarks/compare.py --compiler artifacts/bootstrap/arcticc --runs 1 --scale 1
           python3 -B Examples/sdk/verify.py --arcticc "$tool_dir/arcticc"
           for template in game desktop microcontroller modular; do
             project="$RUNNER_TEMP/$template"

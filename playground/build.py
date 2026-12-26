@@ -79,9 +79,10 @@ def sources(site):
              "README.md", "ArcticC/ArcticC.csproj", "ArcticC/Compiler/FreestandingFont.OFL.txt",
              "playground/ArcticC.Playground.csproj", "playground/Playground.cs", "playground/build.py",
              "playground/runtime/ArcticC.Runtime.csproj", "playground/manual/Manual.csproj",
-             "playground/manual/Program.cs", "playground/manual/page.html")]
+             "playground/manual/Program.cs", "playground/manual/page.html", "playground/manual/index.html")]
     paths.extend(select(HERE / "browser", {".js", ".css", ".html", ".txt"}))
     paths.extend(select(ROOT / "docs", {".md"}))
+    paths.append(ROOT / "distribution/nuget/README.md")
     paths.extend(select(ROOT / "compiler", {".arcticc", ".txt", ".py", ".md", ".s"}))
     paths.extend(select(ROOT / "Examples/starters", {".arcticui", ".arcticc"}, {"arcticc.json", "README.md"}))
     paths.extend(sdk_sources())
@@ -194,10 +195,15 @@ def build(stage):
     subprocess.run(["dotnet", "build", "playground/manual/Manual.csproj", "-c", "Release",
                     "--artifacts-path", intermediate], cwd=ROOT, check=True)
     subprocess.run(["dotnet", intermediate / "bin/Manual/release/Manual.dll", result], cwd=ROOT, check=True)
+    handbook = result / "handbook"
+    subprocess.run(["dotnet", intermediate / "bin/Manual/release/Manual.dll", handbook, "--standalone"],
+                   cwd=ROOT, check=True)
+    archive(result / "handbook.zip", {p.name: p for p in files(handbook)})
     projects = catalog()
     packages = json.loads(regular(registry / "catalog.json").read_text(encoding="utf-8"))
     people = people_directory(projects, packages)
-    for name, rows in (("projects", projects), ("people", people)):
+    independent = [row for row in projects if row["kind"] == "community"]
+    for name, rows in (("projects", projects), ("people", people), ("independent", independent)):
         (result / f"{name}.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
     build_starter(result / "arcticc-starter.zip")
     build_challenges(result)
@@ -241,7 +247,7 @@ def build(stage):
     for name in ("challenges.py", "test_contest.py", "test_relay_cup.py", "test_registry_cli.py", "metrics.py", "test_metrics.py", "ecosystem.json", "registry.py", "test_registry.py"):
         community["community/" + name] = ROOT / "community" / name
     for folder in ("registry", "challenges", "education", "contest"):
-        for path in select(ROOT / "community" / folder, {".json", ".md", ".py"}, {"LICENSE"}):
+        for path in select(ROOT / "community" / folder, {".json", ".md", ".py", ".arcticc"}, {"LICENSE"}):
             community[path.relative_to(ROOT).as_posix()] = path
     community.update({p.relative_to(ROOT).as_posix(): p for p in starter_files()})
     archive(result / "community.zip", community)

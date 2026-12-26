@@ -96,14 +96,18 @@ public sealed partial class NativeCompilerTests
     public async Task NativeWorkerIsolationAndLifetime()
     {
         using var scratch = new ScratchDirectory();
-        string source = scratch.Write("workers.arcticc", WorkerProgram);
+        // Only "ok" spawns workers that try to read stdin. Verify the parent
+        // still receives the sentinel after joining them. Short-lived error
+        // cases can exit before a pipe write, so send just EOF to those.
+        string source = scratch.Write("workers.arcticc", WorkerProgram +
+            "\nif (mode == \"ok\") { assert(readLine() == \"private\"); }\n");
         string target = Path.Combine(scratch.Path, "workers.exe");
         string gcc = Environment.GetEnvironmentVariable("ARCTICC_TEST_GCC")!;
         var compile = Compile("--gcc", gcc, source, "-o", target);
         Assert.True(compile.ExitCode == 0, compile.Error);
         foreach (var (mode, expected) in WorkerCases)
         {
-            var run = await RunNative(target, scratch.Path, "private", mode);
+            var run = await RunNative(target, scratch.Path, mode == "ok" ? "private" : "", mode);
             CheckWorkerResult(run.ExitCode, run.Output, run.Error, expected);
         }
     }
