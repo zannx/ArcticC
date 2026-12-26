@@ -148,7 +148,7 @@ def check_offline_links(guide):
     for name, page in pages.items():
         for link in page.links:
             url = urlsplit(link)
-            if url.scheme == "https":
+            if url.scheme in ("https", "http"):
                 continue
             target = unquote(url.path) or name
             require(target in guide, f"Missing file in handbook: {name} -> {link}")
