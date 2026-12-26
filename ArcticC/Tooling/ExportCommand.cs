@@ -10,6 +10,7 @@ internal static class ExportCommand
 {
     internal const int SourceLimit = 32_768;
     private const int KitLimit = 48 * 1024 * 1024;
+    private static readonly string[] KitVersions = ["2.2.1", "2.2.0", "2.1.0", "2.0.0", "1.6.0"];
     private const string Usage = "Usage: arcticc export wasm|html|browser <source.arcticc> -o <output> [--runtime <browser-kit.zip>]";
 
     internal static int Run(ReadOnlySpan<string> args, TextWriter output, TextWriter error)
@@ -100,8 +101,8 @@ internal static class ExportCommand
             }
             if (names.Contains("main.arcticc") || archive.GetEntry("index.html") == null || archive.GetEntry("worker.js") == null ||
                 archive.GetEntry("_framework/dotnet.js") == null || archive.GetEntry("source.zip") == null ||
-                (archive.GetEntry("ArcticC-2.2.0.txt") == null && archive.GetEntry("ArcticC-2.1.0.txt") == null && archive.GetEntry("ArcticC-2.0.0.txt") == null && archive.GetEntry("ArcticC-1.6.0.txt") == null))
-                throw new InvalidDataException("Expected an ArcticC 2.2.0, 2.1.0, 2.0.0 or 1.6.0 browser kit.");
+                !KitVersions.Any(version => archive.GetEntry($"ArcticC-{version}.txt") != null))
+                throw new InvalidDataException($"Expected an ArcticC browser kit for one of these versions: {string.Join(", ", KitVersions)}.");
             var main = archive.CreateEntry("main.arcticc", CompressionLevel.NoCompression);
             main.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
             using var stream = main.Open();

@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>arcticc</ToolCommandName>
-    <Version>2.2.0</Version>
+    <Version>2.2.1</Version>
     <Authors>ArcticC contributors</Authors>
     <PackageTags>arcticc;compiler;interpreter;language;cli</PackageTags>
     <Description>ArcticC interpreter, native compiler, language server, package manager and project tools.</Description>

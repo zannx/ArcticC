@@ -25,7 +25,7 @@ def main():
                 result = subprocess.run([*cmd, "run", "--safe", str(source)], capture_output=True,
                                         input=json.dumps(values) + "\n", encoding="utf-8", timeout=12)
             except (OSError, subprocess.TimeoutExpired) as error:
-                print(f"Preveri namestitev in zagon ArcticC 2.2.0. {error}", file=sys.stderr)
+                print(f"Preveri namestitev in zagon ArcticC 2.2.1. {error}", file=sys.stderr)
                 return 2
             if result.returncode or result.stdout.strip() != str(expected):
                 print(f"Ura {lesson}, vhod {values}, pričakovano {expected}, prejeto "

@@ -8,7 +8,7 @@ alone does not register a package with any of the three services.
 | --- | --- | --- |
 | [WinGet](https://github.com/microsoft/winget-pkgs/tree/master/manifests/z) | `winget install --id zannx.ArcticC --exact --source winget` | Windows x64 CLI and IDE, with the .NET 10 Desktop Runtime dependency |
 | [Homebrew tap](https://github.com/zannx/homebrew-arcticc) | `brew install zannx/arcticc/arcticc` | CLI with Homebrew's `dotnet@10` |
-| [NuGet.org](https://www.nuget.org/packages/ArcticC) | `dotnet tool install --global ArcticC --version 2.2.0` | CLI for the .NET 10 SDK |
+| [NuGet.org](https://www.nuget.org/packages/ArcticC) | `dotnet tool install --global ArcticC --version 2.2.1` | CLI for the .NET 10 SDK |
 
 After installation, run `arcticc --version`. WinGet also creates the
 `arcticc-ide` command. Homebrew can ask you to review and trust a custom
@@ -18,14 +18,14 @@ x64 environments. Check the [execution limits](release-2.1.md) before running un
 
 To update an existing install, use `winget upgrade --id zannx.ArcticC --exact`,
 `brew upgrade zannx/arcticc/arcticc` or
-`dotnet tool update --global ArcticC --version 2.2.0` for the channel you chose.
+`dotnet tool update --global ArcticC --version 2.2.1` for the channel you chose.
 
 ## Use the GitHub package while channels are pending
 
-Download `ArcticC.2.2.0.nupkg` from the
-[2.2.0 release](https://github.com/zannx/ArcticC/releases/tag/v2.2.0). Verify the SHA-256 against the release's `SHA256SUMS`.
+Download `ArcticC.2.2.1.nupkg` from the
+[2.2.1 release](https://github.com/zannx/ArcticC/releases/tag/v2.2.1). Verify the SHA-256 against the release's `SHA256SUMS`.
 With the .NET 10 SDK, open its containing directory and run
-`dotnet tool install --global ArcticC --version 2.2.0 --source .`.
+`dotnet tool install --global ArcticC --version 2.2.1 --source .`.
 Use `update` in place of `install` for an existing .NET tool. From a development
 checkout, use `dotnet run --project ArcticC -- --version` without changing
 the installed CLI.
@@ -39,7 +39,7 @@ with Python 3.10+ and the .NET 10 SDK, from the repository root run
 ```sh
 python -B -m unittest discover -s distribution -p 'test_*.py'
 python -B distribution/prepare.py --assets artifacts/release/assets --out artifacts/submissions
-python -B distribution/verify_tool.py --package artifacts/release/assets/ArcticC.2.2.0.nupkg --native
+python -B distribution/verify_tool.py --package artifacts/release/assets/ArcticC.2.2.1.nupkg --native
 ```
 
 Choose the actual release directory and a fresh output directory. Both scripts
@@ -62,7 +62,7 @@ that flag for a managed-only installation.
 From PowerShell on Windows run
 
 ```powershell
-winget validate --manifest artifacts/submissions/winget-pkgs/manifests/z/zannx/ArcticC/2.2.0
+winget validate --manifest artifacts/submissions/winget-pkgs/manifests/z/zannx/ArcticC/2.2.1
 ```
 
 Check the [Desktop Runtime package](https://github.com/microsoft/winget-pkgs/tree/master/manifests/m/Microsoft/DotNet/DesktopRuntime/10)

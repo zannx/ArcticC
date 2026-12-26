@@ -20,14 +20,18 @@ print(minutes(3));
 Save this as `sensor.arcticc` and run `arcticc run --safe sensor.arcticc`. The output is `15`.
 In Slovenian you can write `izpiši(minutes(3));` on the last line.
 
-## New in ArcticC 2.2.0
+## New in ArcticC 2.2.1
+
+The CLI now uses the [community registry on GitHub Pages](https://zannx.github.io/ArcticC/community.html#libraries-list) by default with `--community`. Try `arcticc pkg search meritve --community` or [pair the CLI with the Playground](docs/github.md).
+
+### Also in 2.2
 
 - Build a [Windows desktop app](docs/desktop.md) and replay its events on Windows or Linux.
 - Preview a [GitHub upload in the IDE](docs/github.md) and [submit an independent project](community/SHOWCASE.md).
 - Read the [standalone handbook](playground/README.md#standalone-handbook) offline or teach [six lessons in Slovenian](docs/sola.md).
 - [Reproduce the measurements](docs/benchmarks.md) with ArcticC, C, Go and Python.
 
-[Download 2.2.0](https://github.com/zannx/ArcticC/releases/tag/v2.2.0), read the [release notes](docs/release-2.2.md) or follow the [installation guide](docs/distribution.md). WinGet, Homebrew and NuGet.org each require a separate publication.
+[Download 2.2.1](https://github.com/zannx/ArcticC/releases/tag/v2.2.1), read the [release notes](docs/release-2.2.md) or follow the [installation guide](docs/distribution.md). WinGet, Homebrew and NuGet.org each require a separate publication.
 
 ## Check, run and compile
 

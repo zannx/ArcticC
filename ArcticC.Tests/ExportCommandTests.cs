@@ -8,7 +8,7 @@ public sealed class ExportCommandTests : IDisposable
 {
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("arcticc-export-");
     private static readonly string[] RequiredFiles =
-        ["index.html", "worker.js", "_framework/dotnet.js", "source.zip", "ArcticC-2.2.0.txt"];
+        ["index.html", "worker.js", "_framework/dotnet.js", "source.zip", "ArcticC-2.2.1.txt"];
 
     [Fact]
     public void WasmUsesUnsignedSectionSizesAndOnlyExportsPublicFunctions()
@@ -125,6 +125,7 @@ public sealed class ExportCommandTests : IDisposable
     }
 
     [Theory]
+    [InlineData("ArcticC-2.2.1.txt")]
     [InlineData("ArcticC-2.2.0.txt")]
     [InlineData("ArcticC-2.1.0.txt")]
     [InlineData("ArcticC-2.0.0.txt")]

@@ -7,8 +7,8 @@ and installation path as a contributed library.
 
 ## Use the public registry
 
-ArcticC 1.4 can search both languages and install a library directly. Start in
-an empty working directory. Inspect the release and its source before use.
+Starting with ArcticC 2.2.1, `--community` uses the GitHub Pages registry by default.
+Search in either language from an empty directory. Inspect the release and its source before use.
 
 ~~~sh
 arcticc pkg search meritve --community
