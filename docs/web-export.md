@@ -53,13 +53,13 @@ modules on the main thread. A loop can run forever.
 
 ## Package an interactive app
 
-In the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/)
+In the [Playground](https://zannx.github.io/ArcticC/)
 choose **Export app** to download a ZIP containing the editor source and the
 browser runtime. The input field stays private. The alternative **WASM**
 button compiles the numeric subset above. Both run locally in a worker.
 
 For the CLI, download the matching
-[browser kit](https://arcticc-playground.clean-gecko-7746.chatgpt.site/browser-kit.zip)
+[browser kit](https://zannx.github.io/ArcticC/browser-kit.zip)
 or build it with `python -B playground/build.py`. Use only trusted kits.
 They contain the JavaScript your visitors will run. Run these commands from the repository root.
 

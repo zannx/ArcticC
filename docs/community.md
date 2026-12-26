@@ -1,6 +1,6 @@
 # ArcticC contributors
 
-[Find a contribution](https://arcticc-playground.clean-gecko-7746.chatgpt.site/people.html) or open an author's profile from any reviewed project or library. The directory uses the public GitHub account that owns the repository. An organization can appear here too.
+[Find a contribution](https://zannx.github.io/ArcticC/people.html) or open an author's profile from any reviewed project or library. The directory uses the public GitHub account that owns the repository. An organization can appear here too.
 
 ## Work together
 
@@ -19,6 +19,6 @@ Maintainers should verify consent, check ownership and review the task against t
 
 ## Sodelovanje
 
-Na [strani za sodelovanje](https://arcticc-playground.clean-gecko-7746.chatgpt.site/people.html?lang=sl) izberi temo in odpri izvorno kodo naloge. Najprej preveri odprte pogovore. **Predlagaj rešitev** odpre osnutek na GitHubu. Dodaj opis preizkusa in ga oddaj, ko ga pregledaš. Povezavo do pogovora vključi v predlog spremembe.
+Na [strani za sodelovanje](https://zannx.github.io/ArcticC/people.html?lang=sl) izberi temo in odpri izvorno kodo naloge. Najprej preveri odprte pogovore. **Predlagaj rešitev** odpre osnutek na GitHubu. Dodaj opis preizkusa in ga oddaj, ko ga pregledaš. Povezavo do pogovora vključi v predlog spremembe.
 
 Profil se prikaže po pregledu in objavi tvojega projekta ali knjižnice. Če želiš dodati opis ali nalogo, v lastnem imenu predlagaj spremembo v datoteki `community/people.json`. Dodaj slovensko in angleško besedilo brez osebnih podatkov.

@@ -2,7 +2,7 @@
 
 Šest učnih ur po 45 minut za srednje šole. Pari iz meritev temperature zgradijo program, ki odloča, kdaj naj se vključi ventilator. Učenci potrebujejo osnovno poznavanje števil in primerjav. Vsa koda je v slovenščini.
 
-[Začetne datoteke za učence](https://arcticc-playground.clean-gecko-7746.chatgpt.site/rastlinjak.zip) · [Paket za učitelje z rešitvami](https://arcticc-playground.clean-gecko-7746.chatgpt.site/school-kit.zip) · [Spletni urejevalnik](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lang=sl)
+[Začetne datoteke za učence](https://zannx.github.io/ArcticC/rastlinjak.zip) · [Paket za učitelje z rešitvami](https://zannx.github.io/ArcticC/school-kit.zip) · [Spletni urejevalnik](https://zannx.github.io/ArcticC/?lang=sl)
 
 ## Priprava učilnice
 

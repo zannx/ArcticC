@@ -34,7 +34,7 @@ mode requires a supported platform and allows access to your project.
 
 ## More tools
 
-- [Try the browser playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/)
+- [Try the browser playground](https://zannx.github.io/ArcticC/)
 - [Explore examples and documentation](https://github.com/zannx/ArcticC)
 - [Get the Windows IDE and platform archives](https://github.com/zannx/ArcticC/releases)
 - [Read the compiler, standard library and runtime licensing terms](https://github.com/zannx/ArcticC/blob/master/LICENSING.md)

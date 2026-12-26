@@ -33,53 +33,53 @@ omogočeno. Osnutki ostanejo le do odhoda s strani. Kodo lahko preneseš.
 
 | # | English | Slovenščina | ArcticC |
 | --- | --- | --- | --- |
-| 1 | [Send a signal](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) | [Pošlji signal](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl) | `print` · `izpiši` |
-| 2 | [Label a station](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=station&lang=en) | [Označi postajo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=station&lang=sl) | `readLine` · `preberi` |
-| 3 | [Plan the readings](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=samples&lang=en) | [Načrtuj meritve](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=samples&lang=sl) | `std:string` · `parseNumber` |
-| 4 | [Set a frost alert](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=frost&lang=en) | [Nastavi opozorilo za mraz](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=frost&lang=sl) | `if` · `če` |
-| 5 | [Measure downtime](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=minutes&lang=en) | [Izmeri trajanje izpada](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=minutes&lang=sl) | `func` · `return` · `vrni` |
-| 6 | [Add up snowfall](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=snow&lang=en) | [Seštej novozapadli sneg](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=snow&lang=sl) | `std:json` · `for` · `za` |
-| 7 | [Find the coldest reading](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=minimum&lang=en) | [Poišči najnižjo temperaturo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=minimum&lang=sl) | `std:math` · `min` |
-| 8 | [Build a frost report](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=report&lang=en) | [Pripravi dnevno poročilo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=report&lang=sl) | `len` · `$"{…}"` |
+| 1 | [Send a signal](https://zannx.github.io/ArcticC/?lesson=signal&lang=en) | [Pošlji signal](https://zannx.github.io/ArcticC/?lesson=signal&lang=sl) | `print` · `izpiši` |
+| 2 | [Label a station](https://zannx.github.io/ArcticC/?lesson=station&lang=en) | [Označi postajo](https://zannx.github.io/ArcticC/?lesson=station&lang=sl) | `readLine` · `preberi` |
+| 3 | [Plan the readings](https://zannx.github.io/ArcticC/?lesson=samples&lang=en) | [Načrtuj meritve](https://zannx.github.io/ArcticC/?lesson=samples&lang=sl) | `std:string` · `parseNumber` |
+| 4 | [Set a frost alert](https://zannx.github.io/ArcticC/?lesson=frost&lang=en) | [Nastavi opozorilo za mraz](https://zannx.github.io/ArcticC/?lesson=frost&lang=sl) | `if` · `če` |
+| 5 | [Measure downtime](https://zannx.github.io/ArcticC/?lesson=minutes&lang=en) | [Izmeri trajanje izpada](https://zannx.github.io/ArcticC/?lesson=minutes&lang=sl) | `func` · `return` · `vrni` |
+| 6 | [Add up snowfall](https://zannx.github.io/ArcticC/?lesson=snow&lang=en) | [Seštej novozapadli sneg](https://zannx.github.io/ArcticC/?lesson=snow&lang=sl) | `std:json` · `for` · `za` |
+| 7 | [Find the coldest reading](https://zannx.github.io/ArcticC/?lesson=minimum&lang=en) | [Poišči najnižjo temperaturo](https://zannx.github.io/ArcticC/?lesson=minimum&lang=sl) | `std:math` · `min` |
+| 8 | [Build a frost report](https://zannx.github.io/ArcticC/?lesson=report&lang=en) | [Pripravi dnevno poročilo](https://zannx.github.io/ArcticC/?lesson=report&lang=sl) | `len` · `$"{…}"` |
 
 ### Trail planner · Načrt poti
 
 | # | English | Slovenščina | ArcticC |
 | --- | --- | --- | --- |
-| 9 | [Clean up a trail name](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=trail-name&lang=en) | [Uredi ime poti](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=trail-name&lang=sl) | `trim` |
-| 10 | [Find the endpoints](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=trail-ends&lang=en) | [Poišči začetek in cilj](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=trail-ends&lang=sl) | `split` · `[i]` |
-| 11 | [Format a hiking time](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=duration&lang=en) | [Prikaži čas hoje](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=duration&lang=sl) | `floor` · `%` |
-| 12 | [Compare split times](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=pace&lang=en) | [Primerjaj čase po kilometrih](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=pace&lang=sl) | `return` · `vrni` |
-| 13 | [Add up the climbs](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=ascent&lang=en) | [Seštej vzpone](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=ascent&lang=sl) | `for` · `za` |
-| 14 | [Stop before dark](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=daylight&lang=en) | [Ustavi se pred temo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=daylight&lang=sl) | `break` · `prekini` |
-| 15 | [Schedule breaks](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=rest-stops&lang=en) | [Načrtuj odmore](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=rest-stops&lang=sl) | `list` · `push` |
-| 16 | [Check the itinerary](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=itinerary&lang=en) | [Preveri načrt poti](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=itinerary&lang=sl) | `len` · `!=` |
+| 9 | [Clean up a trail name](https://zannx.github.io/ArcticC/?lesson=trail-name&lang=en) | [Uredi ime poti](https://zannx.github.io/ArcticC/?lesson=trail-name&lang=sl) | `trim` |
+| 10 | [Find the endpoints](https://zannx.github.io/ArcticC/?lesson=trail-ends&lang=en) | [Poišči začetek in cilj](https://zannx.github.io/ArcticC/?lesson=trail-ends&lang=sl) | `split` · `[i]` |
+| 11 | [Format a hiking time](https://zannx.github.io/ArcticC/?lesson=duration&lang=en) | [Prikaži čas hoje](https://zannx.github.io/ArcticC/?lesson=duration&lang=sl) | `floor` · `%` |
+| 12 | [Compare split times](https://zannx.github.io/ArcticC/?lesson=pace&lang=en) | [Primerjaj čase po kilometrih](https://zannx.github.io/ArcticC/?lesson=pace&lang=sl) | `return` · `vrni` |
+| 13 | [Add up the climbs](https://zannx.github.io/ArcticC/?lesson=ascent&lang=en) | [Seštej vzpone](https://zannx.github.io/ArcticC/?lesson=ascent&lang=sl) | `for` · `za` |
+| 14 | [Stop before dark](https://zannx.github.io/ArcticC/?lesson=daylight&lang=en) | [Ustavi se pred temo](https://zannx.github.io/ArcticC/?lesson=daylight&lang=sl) | `break` · `prekini` |
+| 15 | [Schedule breaks](https://zannx.github.io/ArcticC/?lesson=rest-stops&lang=en) | [Načrtuj odmore](https://zannx.github.io/ArcticC/?lesson=rest-stops&lang=sl) | `list` · `push` |
+| 16 | [Check the itinerary](https://zannx.github.io/ArcticC/?lesson=itinerary&lang=en) | [Preveri načrt poti](https://zannx.github.io/ArcticC/?lesson=itinerary&lang=sl) | `len` · `!=` |
 
 ### Rover · Raziskovalni robot
 
 | # | English | Slovenščina | ArcticC |
 | --- | --- | --- | --- |
-| 17 | [Read a position](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=coordinates&lang=en) | [Preberi položaj](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=coordinates&lang=sl) | `type` · `tip` |
-| 18 | [Count steps home](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=home&lang=en) | [Preštej korake do doma](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=home&lang=sl) | `number` · `število` · `abs` |
-| 19 | [Limit battery charge](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=battery&lang=en) | [Omeji napolnjenost baterije](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=battery&lang=sl) | `clamp` |
-| 20 | [Time a recharge](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=recharge&lang=en) | [Izmeri čas polnjenja](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=recharge&lang=sl) | `while` · `dokler` |
-| 21 | [Decode directions](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=move&lang=en) | [Razberi smeri](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=move&lang=sl) | `switch` · `izberi` |
-| 22 | [Check the perimeter](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=guard&lang=en) | [Preveri meje mreže](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=guard&lang=sl) | `and` · `in` |
-| 23 | [Undo a waypoint](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=undo&lang=en) | [Razveljavi zadnjo točko](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=undo&lang=sl) | `push` · `pop` |
-| 24 | [Complete a mission](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=mission&lang=en) | [Dokončaj odpravo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=mission&lang=sl) | `abs` · `break` · `prekini` |
+| 17 | [Read a position](https://zannx.github.io/ArcticC/?lesson=coordinates&lang=en) | [Preberi položaj](https://zannx.github.io/ArcticC/?lesson=coordinates&lang=sl) | `type` · `tip` |
+| 18 | [Count steps home](https://zannx.github.io/ArcticC/?lesson=home&lang=en) | [Preštej korake do doma](https://zannx.github.io/ArcticC/?lesson=home&lang=sl) | `number` · `število` · `abs` |
+| 19 | [Limit battery charge](https://zannx.github.io/ArcticC/?lesson=battery&lang=en) | [Omeji napolnjenost baterije](https://zannx.github.io/ArcticC/?lesson=battery&lang=sl) | `clamp` |
+| 20 | [Time a recharge](https://zannx.github.io/ArcticC/?lesson=recharge&lang=en) | [Izmeri čas polnjenja](https://zannx.github.io/ArcticC/?lesson=recharge&lang=sl) | `while` · `dokler` |
+| 21 | [Decode directions](https://zannx.github.io/ArcticC/?lesson=move&lang=en) | [Razberi smeri](https://zannx.github.io/ArcticC/?lesson=move&lang=sl) | `switch` · `izberi` |
+| 22 | [Check the perimeter](https://zannx.github.io/ArcticC/?lesson=guard&lang=en) | [Preveri meje mreže](https://zannx.github.io/ArcticC/?lesson=guard&lang=sl) | `and` · `in` |
+| 23 | [Undo a waypoint](https://zannx.github.io/ArcticC/?lesson=undo&lang=en) | [Razveljavi zadnjo točko](https://zannx.github.io/ArcticC/?lesson=undo&lang=sl) | `push` · `pop` |
+| 24 | [Complete a mission](https://zannx.github.io/ArcticC/?lesson=mission&lang=en) | [Dokončaj odpravo](https://zannx.github.io/ArcticC/?lesson=mission&lang=sl) | `abs` · `break` · `prekini` |
 
 ### Sensor network · Mreža senzorjev
 
 | # | English | Slovenščina | ArcticC |
 | --- | --- | --- | --- |
-| 25 | [Read a sensor packet](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=packet&lang=en) | [Preberi podatke senzorja](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=packet&lang=sl) | `json.parse` · `[key]` |
-| 26 | [Handle a missing field](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=optional&lang=en) | [Obravnavaj manjkajoč podatek](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=optional&lang=sl) | `has` |
-| 27 | [Detect a broken message](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=validate&lang=en) | [Odkrij poškodovano sporočilo](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=validate&lang=sl) | `json.tryParse` · `ok` |
-| 28 | [Skip lost readings](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=gaps&lang=en) | [Preskoči izgubljene meritve](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=gaps&lang=sl) | `continue` · `nadaljuj` |
-| 29 | [Count distinct sensors](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=unique&lang=en) | [Preštej različne senzorje](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=unique&lang=sl) | `dict` · `len` |
-| 30 | [Build a frequency table](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=frequency&lang=en) | [Sestavi tabelo pogostosti](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=frequency&lang=sl) | `has` · `not` · `ne` |
-| 31 | [Find the longest cold spell](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=streak&lang=en) | [Poišči najdaljši niz mraza](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=streak&lang=sl) | `max` |
-| 32 | [Build the network dashboard](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=dashboard&lang=en) | [Pripravi pregled omrežja](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=dashboard&lang=sl) | `dict` · `null` · `nič` |
+| 25 | [Read a sensor packet](https://zannx.github.io/ArcticC/?lesson=packet&lang=en) | [Preberi podatke senzorja](https://zannx.github.io/ArcticC/?lesson=packet&lang=sl) | `json.parse` · `[key]` |
+| 26 | [Handle a missing field](https://zannx.github.io/ArcticC/?lesson=optional&lang=en) | [Obravnavaj manjkajoč podatek](https://zannx.github.io/ArcticC/?lesson=optional&lang=sl) | `has` |
+| 27 | [Detect a broken message](https://zannx.github.io/ArcticC/?lesson=validate&lang=en) | [Odkrij poškodovano sporočilo](https://zannx.github.io/ArcticC/?lesson=validate&lang=sl) | `json.tryParse` · `ok` |
+| 28 | [Skip lost readings](https://zannx.github.io/ArcticC/?lesson=gaps&lang=en) | [Preskoči izgubljene meritve](https://zannx.github.io/ArcticC/?lesson=gaps&lang=sl) | `continue` · `nadaljuj` |
+| 29 | [Count distinct sensors](https://zannx.github.io/ArcticC/?lesson=unique&lang=en) | [Preštej različne senzorje](https://zannx.github.io/ArcticC/?lesson=unique&lang=sl) | `dict` · `len` |
+| 30 | [Build a frequency table](https://zannx.github.io/ArcticC/?lesson=frequency&lang=en) | [Sestavi tabelo pogostosti](https://zannx.github.io/ArcticC/?lesson=frequency&lang=sl) | `has` · `not` · `ne` |
+| 31 | [Find the longest cold spell](https://zannx.github.io/ArcticC/?lesson=streak&lang=en) | [Poišči najdaljši niz mraza](https://zannx.github.io/ArcticC/?lesson=streak&lang=sl) | `max` |
+| 32 | [Build the network dashboard](https://zannx.github.io/ArcticC/?lesson=dashboard&lang=en) | [Pripravi pregled omrežja](https://zannx.github.io/ArcticC/?lesson=dashboard&lang=sl) | `dict` · `null` · `nič` |
 
 ## Learn by changing one thing · Spreminjaj po eno stvar
 

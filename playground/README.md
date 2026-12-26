@@ -54,7 +54,7 @@ publishing, app and WASM exports remain in the single-file editor.
 
 ## ArcticC 1.5.0
 
-In the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/), choose **Export app** to
+In the [Playground](https://zannx.github.io/ArcticC/), choose **Export app** to
 open a numeric or website example in another tab. Press **Run** and then
 **Preview page** for HTML. [Export a WASM module or a complete app ZIP](../docs/web-export.md).
 Try sound in Frost Relay or open [Relay Cup](../docs/relay-cup.md) at
@@ -63,7 +63,7 @@ generated from reviewed files. No credentials or automatic submissions are invol
 
 ## Public Playground
 
-Run ArcticC 1.5 examples in the [public playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) with a WebAssembly build of the
+Run ArcticC 1.5 examples in the [public playground](https://zannx.github.io/ArcticC/) with a WebAssembly build of the
 interpreter. Try **Slovenščina** for Slovenian keywords or **Standard input**
 to supply a city in the Input tab. Change the example and press **Run**
 or **Ctrl / ⌘ + Enter**. Click a source diagnostic to select its location.
@@ -76,7 +76,7 @@ CLI, a new repository name and explicit confirmation in the terminal.
 Use `--dry-run` for local tests. File download works even if a browser
 blocks loopback connections.
 
-[Play Frost Relay](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html) in English or [Slovenian](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html?lang=sl).
+[Play Frost Relay](https://zannx.github.io/ArcticC/frost-relay.html) in English or [Slovenian](https://zannx.github.io/ArcticC/frost-relay.html?lang=sl).
 The game page starts a dedicated WebAssembly worker per tab. It runs the
 [SDK simulation](../Examples/sdk/orbit/simulation.arcticc) embedded at build time.
 The browser draws each frame and sends controls directly to the worker.
@@ -189,9 +189,9 @@ file names unchanged. Serve WebAssembly with `application/wasm` and JavaScript
 with a JavaScript MIME type. Public CLI installs require a registry without
 authentication redirects.
 
-For GitHub Pages, first review the repository's existing site and confirm
-that replacing it is intended. After merging into `master`, select GitHub
-Actions as the Pages source. Manually run **Linguist and playground checks**
+The [public Playground](https://zannx.github.io/ArcticC/) and
+[community registry](https://zannx.github.io/ArcticC/registry/catalog.json) share one GitHub Pages deployment.
+After merging into `master`, manually run **Linguist and playground checks**
 on `master` with **deploy** enabled. Normal pushes and pull requests only test
-the code. After deployment, open the Pages URL, run **Read JSON** and test
-`arcticc pkg search --registry <site-url>/registry/` against the public URL.
+the code. After deployment, run **Read JSON** in the Playground and check the registry with
+`arcticc pkg search --community --registry https://zannx.github.io/ArcticC/registry/`.

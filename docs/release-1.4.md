@@ -106,8 +106,8 @@ saving and launching the form.
 
 ## 5. Find projects and collaborators
 
-Visit [Authors](https://arcticc-playground.clean-gecko-7746.chatgpt.site/people.html?lang=en)
-or [Avtorji](https://arcticc-playground.clean-gecko-7746.chatgpt.site/people.html?lang=sl)
+Visit [Authors](https://zannx.github.io/ArcticC/people.html?lang=en)
+or [Avtorji](https://zannx.github.io/ArcticC/people.html?lang=sl)
 in the Playground.
 The [directory](community.md) groups approved projects and library releases
 by GitHub owner. Filter tasks, browse the code and open a draft for

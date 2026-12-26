@@ -36,7 +36,7 @@ export async function testHandbook(page, root, url) {
         assert.equal(await offline.locator('#chapters a[aria-current]').textContent(), 'Desktop controls');
         await offline.locator('#chapters a[href="docs.html"]').click();
         const href = await offline.locator('a.try').first().getAttribute('href');
-        assert.ok(href.startsWith('https://arcticc-playground.clean-gecko-7746.chatgpt.site/#code='));
+        assert.ok(href.startsWith('https://zannx.github.io/ArcticC/#code='));
     } finally {
         await offline.close();
     }

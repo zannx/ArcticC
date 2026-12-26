@@ -1,8 +1,8 @@
 # ArcticC 1.1.0
 
 [Download the release](https://github.com/zannx/ArcticC/releases/tag/v1.1.0)
-or start with the [browser course in English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en)
-or [Slovenian](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
+or start with the [browser course in English](https://zannx.github.io/ArcticC/?lesson=signal&lang=en)
+or [Slovenian](https://zannx.github.io/ArcticC/?lesson=signal&lang=sl).
 The browser runs ArcticC locally and saves completed exercises on your device.
 
 ## Install the CLI
@@ -55,6 +55,6 @@ and the [compatibility policy](compatibility.md) for upgrading.
 
 Use [VS Code extension 1.4.0](lsp.md) to set breakpoints and step through
 programs. Editors can also start the debug adapter with `arcticc dap`.
-The [project directory](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) includes a standalone
+The [project directory](https://zannx.github.io/ArcticC/projects.html) includes a standalone
 example with tests and GitHub Actions. Its workflow keeps the tested 1.0.1
 tool pinned for reproducible builds. ArcticC OS has its own release schedule.

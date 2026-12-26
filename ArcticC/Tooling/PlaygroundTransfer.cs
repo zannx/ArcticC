@@ -47,7 +47,8 @@ internal static class PlaygroundTransfer
 
     private static bool AllowedOrigin(string origin)
     {
-        if (origin == "https://arcticc-playground.clean-gecko-7746.chatgpt.site")
+        // Pages sends the account origin. Project paths are never part of the Origin header.
+        if (origin == "https://zannx.github.io")
             return true;
         // Match literal browser origins, without accepting alternate IP spellings, user info or paths.
         int separator = origin.LastIndexOf(':');

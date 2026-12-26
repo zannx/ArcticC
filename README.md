@@ -8,7 +8,7 @@ ArcticC is a programming language with English and Slovenian keywords.
 Write a script, split an application across modules or compile an x64 executable.
 The compiler is [written in ArcticC](compiler/README.md).
 
-[Try it in your browser](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) · [Latest release](https://github.com/zannx/ArcticC/releases/latest) · [First steps](docs/getting-started.md) · [Browse #arcticc](https://github.com/topics/arcticc)
+[Try it in your browser](https://zannx.github.io/ArcticC/) · [Latest release](https://github.com/zannx/ArcticC/releases/latest) · [First steps](docs/getting-started.md) · [Browse #arcticc](https://github.com/topics/arcticc)
 
 ~~~arcticc
 func minutes(readings: number): number {
@@ -41,9 +41,9 @@ The full CLI and IDE compile ordinary x64 applications without a local GCC
 installation. See [compiler selection](docs/release-2.1.md#choose-a-compiler)
 and the [standalone compiler](compiler/README.md#language-subset).
 
-[Open a multi-file project](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?project=1) or [run the Playground locally](playground/README.md).
+[Open a multi-file project](https://zannx.github.io/ArcticC/?project=1) or [run the Playground locally](playground/README.md).
 Explore [refactoring](docs/refactoring.md), [incremental builds](docs/incremental.md),
-[SQLite](docs/sqlite.md), [web export](docs/web-export.md) and [Frost Relay](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html).
+[SQLite](docs/sqlite.md), [web export](docs/web-export.md) and [Frost Relay](https://zannx.github.io/ArcticC/frost-relay.html).
 See [Contributing](CONTRIBUTING.md) to share a project or help with [GitHub Linguist support](linguist/README.md).
 
 ## Publish a project
@@ -57,13 +57,13 @@ arcticc github ice-run --starter game --template --dry-run
 ~~~
 
 The [publishing guide](docs/github.md) covers file review, visibility and
-confirmation in the IDE and terminal. [Open the project wizard](https://arcticc-playground.clean-gecko-7746.chatgpt.site/publish.html).
+confirmation in the IDE and terminal. [Open the project wizard](https://zannx.github.io/ArcticC/publish.html).
 
 ## Learn and build
 
-Start with [your first program](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs.html). Build a weather station in
-[English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=en) or [Slovenščina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?lesson=signal&lang=sl).
-Browse [projects to download](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html) or [run the site locally](playground/README.md#run-locally).
+Start with [your first program](https://zannx.github.io/ArcticC/docs.html). Build a weather station in
+[English](https://zannx.github.io/ArcticC/?lesson=signal&lang=en) or [Slovenščina](https://zannx.github.io/ArcticC/?lesson=signal&lang=sl).
+Browse [projects to download](https://zannx.github.io/ArcticC/projects.html) or [run the site locally](playground/README.md#run-locally).
 
 With the ArcticC CLI, try these commands in a new directory.
 
@@ -90,9 +90,9 @@ or [start an independent project with automated tests](community/SHOWCASE.md).
 | Host a team contest | [Offline contest kit and scoring](docs/challenges.md#team-contest) |
 | Verify public adoption | [Snapshot and counting method](docs/ecosystem.md) |
 
-Start in [Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html)
-or [browse libraries, SDK downloads and project statistics](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html).
-Use the CLI to host [Frost Relay locally](https://arcticc-playground.clean-gecko-7746.chatgpt.site/docs-sdk.html#real-time-2d-games) or run the weather API.
+Start in [Academy](https://zannx.github.io/ArcticC/academy.html)
+or [browse libraries, SDK downloads and project statistics](https://zannx.github.io/ArcticC/community.html).
+Use the CLI to host [Frost Relay locally](https://zannx.github.io/ArcticC/docs-sdk.html#real-time-2d-games) or run the weather API.
 The portable SDK includes local modules for selected older examples.
 
 ## Downloads

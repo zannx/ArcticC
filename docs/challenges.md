@@ -1,18 +1,18 @@
 # ArcticC project challenges
 
-Try a challenge in [Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html#challenges)
+Try a challenge in [Academy](https://zannx.github.io/ArcticC/academy.html#challenges)
 or work offline. Read one line of JSON, print one answer and check all cases.
 The tasks and tests in this checkout can be [built locally](../playground/README.md#run-locally).
 
 | Project | English | Slovenščina | Extension |
 | --- | --- | --- | --- |
-| Cycling ascent | [Solve](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?challenge=ascent&lang=en) | [Vzpon s kolesom](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?challenge=ascent&lang=sl) | Find the steepest climb by including segment lengths. |
-| Radio silence | [Solve](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?challenge=uptime&lang=en) | [Radijska tišina](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?challenge=uptime&lang=sl) | Produce a timeline of outages. |
-| Off-grid battery | [Solve](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?challenge=battery&lang=en) | [Baterija v koči](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?challenge=battery&lang=sl) | Use the [SDK](sdk.md) to chart the battery level. |
+| Cycling ascent | [Solve](https://zannx.github.io/ArcticC/?challenge=ascent&lang=en) | [Vzpon s kolesom](https://zannx.github.io/ArcticC/?challenge=ascent&lang=sl) | Find the steepest climb by including segment lengths. |
+| Radio silence | [Solve](https://zannx.github.io/ArcticC/?challenge=uptime&lang=en) | [Radijska tišina](https://zannx.github.io/ArcticC/?challenge=uptime&lang=sl) | Produce a timeline of outages. |
+| Off-grid battery | [Solve](https://zannx.github.io/ArcticC/?challenge=battery&lang=en) | [Baterija v koči](https://zannx.github.io/ArcticC/?challenge=battery&lang=sl) | Use the [SDK](sdk.md) to chart the battery level. |
 
 ## Team contest
 
-[Download the bilingual contest kit](https://arcticc-playground.clean-gecko-7746.chatgpt.site/contest-kit.zip)
+[Download the bilingual contest kit](https://zannx.github.io/ArcticC/contest-kit.zip)
 to host a 60-minute session with the three tasks above. Only the organizer
 needs the scoring tool. Install Python 3.10+ and use ArcticC CLI 1.2.0 or
 later on team computers. No network or account is needed after setup.
@@ -60,7 +60,7 @@ public repositories to increase file counts.
 
 ## Tekmovanje v parih
 
-[Prenesi dvojezični tekmovalni paket](https://arcticc-playground.clean-gecko-7746.chatgpt.site/contest-kit.zip)
+[Prenesi dvojezični tekmovalni paket](https://zannx.github.io/ArcticC/contest-kit.zip)
 za 60-minutno tekmovanje s tremi zgornjimi izzivi. Pripravi Python 3.10 ali
 novejši, na računalnikih parov tudi ArcticC CLI 1.2.0 ali novejši. Tekmovanje
 lahko v celoti poteka brez povezave.

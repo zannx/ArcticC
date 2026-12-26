@@ -25,7 +25,7 @@ explore the import graph and edit the modules.
 ## Prepare a GitHub project
 
 ArcticC CLI 1.3 accepts `--github` after the destination. The same starter
-projects are available as ZIP files on [Start a project](https://arcticc-playground.clean-gecko-7746.chatgpt.site/publish.html).
+projects are available as ZIP files on [Start a project](https://zannx.github.io/ArcticC/publish.html).
 
 ~~~sh
 arcticc new game IceRun --github

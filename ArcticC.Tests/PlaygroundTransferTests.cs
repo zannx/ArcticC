@@ -9,7 +9,7 @@ namespace ArcticC.Tests;
 
 public sealed class PlaygroundTransferTests
 {
-    private const string Playground = "https://arcticc-playground.clean-gecko-7746.chatgpt.site";
+    private const string Playground = "https://zannx.github.io";
     private const string ContentType = "application/octet-stream";
     private static readonly byte[] ProgramBytes = "izpiši(\"Živjo!\");\r\n"u8.ToArray();
 
@@ -112,6 +112,7 @@ public sealed class PlaygroundTransferTests
             }
 
             foreach (string? origin in new[] { null, "null", Playground + ".invalid", Playground + "/",
+                     Playground + "/ArcticC/", "https://other.github.io", "http://zannx.github.io",
                      "http://localhost:65536", "http://localhost:0", "http://localhost:8080/other",
                      "http://127.0.0.1:80@other.invalid", "http://127.1:8080", "http://127.0.0.1.invalid:8080" })
                 Rejected(await SendAsync(client, path, token, origin));

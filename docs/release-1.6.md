@@ -74,7 +74,7 @@ entry, run `arcticc graph Trip/tests/trip.test.arcticc`.
   Repeat with a new output name. The report shows cached and rebuilt objects.
   This mode applies to [native GCC builds](incremental.md). It still checks
   the whole program and links a fresh executable.
-- **Open [Project files](https://arcticc-playground.clean-gecko-7746.chatgpt.site/?project=1)** in the Playground.
+- **Open [Project files](https://zannx.github.io/ArcticC/?project=1)** in the Playground.
   Import the starter ZIP or the project folder. Run from
   any tab, follow a diagnostic into its file and download the source tree
   as a ZIP. Keep the original local project for the manifest, assets and

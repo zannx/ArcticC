@@ -17,7 +17,9 @@ arcticc install sensor-units@1.0.0 --community --project station
 arcticc install --locked --community --project station
 ~~~
 
-The CLI checks [catalog.json](https://arcticc-playground.clean-gecko-7746.chatgpt.site/registry/catalog.json)
+The published 2.2.0 CLI uses the previous registry by default. To use GitHub Pages with that release, add `--registry https://zannx.github.io/ArcticC/registry/` to each `--community` command.
+
+The CLI checks [catalog.json](https://zannx.github.io/ArcticC/registry/catalog.json)
 against the registry index and verifies every downloaded archive and its direct
 dependencies. The `info` command displays the source link without following it.
 Use [an explicit SHA-256 pin](packages.md) to verify a first download against
@@ -25,7 +27,7 @@ a digest from a trusted channel. Review the dependency code as well.
 
 With CLI 1.5, try `arcticc pkg search "@zannx odcitke" --community --json`.
 Search matches all words across names, versions, authors, licenses and both
-summaries, ignoring case and accents. The [registry page](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html#libraries-list)
+summaries, ignoring case and accents. The [registry page](https://zannx.github.io/ArcticC/community.html#libraries-list)
 groups matching versions by library. Pick a version to see its source,
 installation command, digest and links to dependencies and consumers.
 

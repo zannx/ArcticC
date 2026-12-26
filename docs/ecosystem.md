@@ -1,6 +1,6 @@
 # ArcticC project statistics
 
-[View the public snapshot](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html#statistics)
+[View the public snapshot](https://zannx.github.io/ArcticC/community.html#statistics)
 or inspect the [raw records](../community/ecosystem.json). The report is a dated
 inventory of reviewed repositories. It does not measure total users, installations
 or GitHub Linguist acceptance.

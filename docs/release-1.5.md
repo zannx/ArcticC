@@ -1,7 +1,7 @@
 # ArcticC 1.5.0
 
 [Download ArcticC 1.5.0](https://github.com/zannx/ArcticC/releases/tag/v1.5.0)
-or try the [Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/) in your browser.
+or try the [Playground](https://zannx.github.io/ArcticC/) in your browser.
 Verify downloads against `SHA256SUMS`.
 
 ## Install
@@ -42,7 +42,7 @@ Choose empty output paths for exports.
 
 ## Seven things to try
 
-1. **2D games** — Launch [Frost Relay](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html)
+1. **2D games** — Launch [Frost Relay](https://zannx.github.io/ArcticC/frost-relay.html)
    and switch sound on. Collect a crystal and watch the particles rebound.
    [The simulation](../Examples/sdk/orbit/simulation.arcticc) uses keyframes,
    acceleration, wall collisions and sound cues. Playback requires a Web Audio
@@ -68,14 +68,14 @@ Choose empty output paths for exports.
    Compare available versions with `arcticc pkg outdated --project station --registry artifacts/library-preview --json`.
    Use `arcticc pkg upgrade --project station --registry artifacts/library-preview --dry-run` to
    preview sensor-units 1.0.0 → 1.1.0. Exact pins and the lock file stay
-   unchanged during a preview. The [catalog](https://arcticc-playground.clean-gecko-7746.chatgpt.site/community.html)
+   unchanged during a preview. The [catalog](https://zannx.github.io/ArcticC/community.html)
    supports version selection and dependency navigation.
 6. **WebAssembly** — Compile
    `arcticc export wasm Examples/sdk/wasm/measure.arcticc -o module.wasm`.
    Call `sumSquares(5)` from JavaScript and expect 55. For console or page
    programs choose **Download app · ZIP**. See [the two formats](web-export.md)
    for the numeric subset, browser limits, deployment and source files.
-7. **Relay Cup and gallery** — Open [round 150](https://arcticc-playground.clean-gecko-7746.chatgpt.site/cup.html).
+7. **Relay Cup and gallery** — Open [round 150](https://zannx.github.io/ArcticC/cup.html).
    Each of three tasks has four cases. Save answers locally or prepare a
    GitHub issue. Reviewers rescore the answers without executing submissions.
    The [standings](relay-cup.md) and gallery change after reviewed data is

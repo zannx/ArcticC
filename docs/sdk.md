@@ -2,7 +2,7 @@
 
 Build a maze, fly through an aurora, plot battery readings, serve a JSON API or
 simulate a push button. Each example uses a reusable ArcticC module and runs on a computer.
-[Play Frost Relay in your browser](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html) without installing the SDK.
+[Play Frost Relay in your browser](https://zannx.github.io/ArcticC/frost-relay.html) without installing the SDK.
 The CLI examples with a web interface listen on the local machine.
 
 In this source tree, Frost Relay uses `Examples/sdk/orbit/assets.arcticc`
@@ -62,7 +62,7 @@ by default.
 
 ## Real-time 2D games
 
-[Play Frost Relay on the Playground](https://arcticc-playground.clean-gecko-7746.chatgpt.site/frost-relay.html). Select **Launch** to start.
+[Play Frost Relay on the Playground](https://zannx.github.io/ArcticC/frost-relay.html). Select **Launch** to start.
 Use A and D, the left and right arrows or the touch controls to steer.
 Collect ten crystals and avoid the meteors. Press Space to pause or resume.
 The browser runs the [ArcticC simulation](../Examples/sdk/orbit/simulation.arcticc)

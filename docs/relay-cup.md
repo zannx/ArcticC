@@ -1,14 +1,14 @@
 # Relay Cup · Round 150
 
-[Play in English](https://arcticc-playground.clean-gecko-7746.chatgpt.site/cup.html?lang=en)
-or [igraj v slovenščini](https://arcticc-playground.clean-gecko-7746.chatgpt.site/cup.html?lang=sl).
+[Play in English](https://zannx.github.io/ArcticC/cup.html?lang=en)
+or [igraj v slovenščini](https://zannx.github.io/ArcticC/cup.html?lang=sl).
 Solve three measurement problems in ArcticC. Each has four cases. Every
 correct answer earns one point, for a maximum of **12 points**. You can
 practice without a GitHub account or enter the public ranking.
 
 ## Rules
 
-Use the same [round 150 inputs](https://arcticc-playground.clean-gecko-7746.chatgpt.site/round-150.json)
+Use the same [round 150 inputs](https://zannx.github.io/ArcticC/round-150.json)
 for every attempt. Each program reads one JSON array and prints two
 non-negative integers separated by a slash, without spaces or a newline.
 Use ordinary decimal digits without leading zeros.
@@ -26,7 +26,7 @@ number appears first within a tie. There is no speed bonus.
 
 ## Play offline
 
-Download the [contest kit](https://arcticc-playground.clean-gecko-7746.chatgpt.site/contest-kit.zip).
+Download the [contest kit](https://zannx.github.io/ArcticC/contest-kit.zip).
 Use Python 3.10+ and ArcticC CLI 1.2.0 or later. These steps also work
 for a private practice run.
 
@@ -78,13 +78,13 @@ and a link back to the issue. Avoid personal details, school names and secrets.
    the same issue.
 
 A maintainer reviews the issue and recalculates the result before including
-it in the [public standings](https://arcticc-playground.clean-gecko-7746.chatgpt.site/relay-cup.json).
+it in the [public standings](https://zannx.github.io/ArcticC/relay-cup.json).
 There are no automatic uploads. The inputs and scorer are public, so a score
 measures answer accuracy and cannot establish authorship.
 
 ## Pravila in oddaja
 
-V [krogu 150](https://arcticc-playground.clean-gecko-7746.chatgpt.site/cup.html?lang=sl)
+V [krogu 150](https://zannx.github.io/ArcticC/cup.html?lang=sl)
 reši tri naloge. Pri vzponu izpiši skupni vzpon in spust. Pri radijski
 tišini poišči začetek in dolžino najdaljšega zaporedja ničel. Štej od ena,
 ob izenačenju izberi prvo zaporedje. Pri bateriji izračunaj najmanjšo začetno
@@ -92,7 +92,7 @@ zalogo in potrebno kapaciteto. Števili loči s poševnico. Vsaka naloga ima
 štiri primere. Za vsak pravilen odgovor dobiš točko, skupaj največ 12.
 Izenačene ekipe si delijo mesto.
 
-Za vajo brez povezave razširi [tekmovalni paket](https://arcticc-playground.clean-gecko-7746.chatgpt.site/contest-kit.zip).
+Za vajo brez povezave razširi [tekmovalni paket](https://zannx.github.io/ArcticC/contest-kit.zip).
 Z ukazom `python score.py prepare 150` pripravi krog. Datoteko
 `round-150.json` kopiraj v `teams/sl`. Tam reši naloge in zaženi
 `python play.py round-150.json 7`. Rezultat je v datoteki `team-7.json`.
