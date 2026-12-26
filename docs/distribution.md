@@ -23,8 +23,7 @@ To update an existing install, use `winget upgrade --id zannx.ArcticC --exact`,
 ## Use the GitHub package while channels are pending
 
 Download `ArcticC.2.2.0.nupkg` from the
-[2.2.0 release](https://github.com/zannx/ArcticC/releases/tag/v2.2.0)
-once published. Verify the SHA-256 against the release's `SHA256SUMS`.
+[2.2.0 release](https://github.com/zannx/ArcticC/releases/tag/v2.2.0). Verify the SHA-256 against the release's `SHA256SUMS`.
 With the .NET 10 SDK, open its containing directory and run
 `dotnet tool install --global ArcticC --version 2.2.0 --source .`.
 Use `update` in place of `install` for an existing .NET tool. From a development

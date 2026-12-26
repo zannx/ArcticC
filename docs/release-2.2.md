@@ -1,6 +1,6 @@
 # ArcticC 2.2.0
 
-This development version focuses on building desktop software, sharing projects and teaching with ArcticC. Check the [release list](https://github.com/zannx/ArcticC/releases) for published versions. The web links below refer to the 2.2 site build.
+[Download ArcticC 2.2.0](https://github.com/zannx/ArcticC/releases/tag/v2.2.0) to build desktop applications, publish projects from the Windows IDE or teach ArcticC offline. Explore the [developer handbook](https://arcticc-playground.clean-gecko-7746.chatgpt.site/handbook/index.html).
 
 ## Create a desktop application
 
