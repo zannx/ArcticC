@@ -43,9 +43,12 @@ try {
         permissions:['clipboard-read', 'clipboard-write']});
     page.setDefaultTimeout(15000);
     const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', error => {
+        const detail = page.url() + '\n' + (error.stack || error.message);
+        console.error(detail);
+        errors.push(detail);
+    });
     page.on('console', message => { if (message.type() === 'error') console.error(message.text()); });
-    page.on('dialog', async dialog => dialog.accept());
     const text = id => page.locator('#' + id).textContent();
     const status = word => page.waitForFunction(
         value => document.getElementById('status').textContent.includes(value), word);
@@ -63,10 +66,17 @@ try {
     for (const [width, height] of [[1440,900], [390,844], [320,680], [800,800]]) {
         await page.setViewportSize({width,height});
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(await page.locator('.first-lesson a:visible').count(), 2);
         if (process.env.PLAYGROUND_SCREENSHOTS)
             await page.screenshot({path:join(process.env.PLAYGROUND_SCREENSHOTS,'playground-' + width + '.png'), fullPage:true});
     }
     await page.setViewportSize({width:1280, height:840});
+    await page.fill('#source', 'print("draft");');
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.locator('.first-lesson a[lang="sl"]').click();
+    assert.equal(page.url(), url);
+    assert.equal(await page.inputValue('#source'), 'print("draft");');
+    page.on('dialog', dialog => dialog.accept());
     const outputs = ['Hello, ArcticC!', 'Welcome to Tromsø!', 'Najnižja temperatura je -17 °C.', 'Total: 13', '22 °C'];
     for (const [i, expected] of outputs.entries()) {
         await page.selectOption('#example', String(i + 1));
@@ -158,6 +168,15 @@ try {
         assert.match(await project.locator('a[href^="https://github.com/"]').first().getAttribute('href'), /^https:\/\/github\.com\//);
         assert.match(await project.locator('.card-top a').getAttribute('href'), /^people\.html\?author=/);
     }
+    await page.goto(url + 'docs.html');
+    const example = (await page.locator('article pre code').first().textContent()).trim();
+    await page.click('article a[href="./?example=temperature-change"]');
+    await status('Completed');
+    assert.equal(await page.inputValue('#source'), example);
+    assert.equal(await text('output'), '7');
+    assert.equal(await run(example.replace('afternoon = 3', 'afternoon = 5')), '9');
+    await page.click('#reset');
+    assert.equal(await page.inputValue('#source'), example);
     for (const path of ['docs.html', 'docs']) {
         await page.goto(url + path);
         assert.equal(await page.locator('a.try').count(), 2, path);
@@ -176,7 +195,7 @@ try {
     await testCourse(page, url);
     await testResume(page, url);
     assert.deepEqual(errors, []);
-    console.log('Passed: 6 examples, four widths, input, sharing, limits, restart, diagnostics, downloads and Frost Relay.');
+    console.log('Passed: 7 examples, four widths, input, sharing, limits, restart, diagnostics, downloads and Frost Relay.');
 } finally {
     await browser?.close();
     server.close();

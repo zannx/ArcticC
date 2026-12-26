@@ -79,5 +79,14 @@ export const examples = [
             'assert(corrected.value == 22);',
             'print($"{corrected.value} {corrected.unit}");'
         ]
+    },
+    {
+        id: 'temperature-change',
+        name: 'Temperature change',
+        code: [
+            'local morning = -4;',
+            'local afternoon = 3;',
+            'print(afternoon - morning);'
+        ]
     }
 ];

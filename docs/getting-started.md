@@ -1,8 +1,9 @@
 # Your first ArcticC program
 
-Measure the change in temperature between two readings. Open the example
-in the playground, press **Run**, then change the second reading to `5`.
-The original program prints `7`. The new one should print `9`.
+[Open the temperature example in the Playground](https://zannx.github.io/ArcticC/?example=temperature-change).
+It runs in your browser without installing anything. The morning temperature
+is -4 °C and the afternoon temperature is 3 °C. The program prints `7`,
+the increase in degrees.
 
 ~~~arcticc
 local morning = -4;
@@ -10,15 +11,18 @@ local afternoon = 3;
 print(afternoon - morning);
 ~~~
 
+Change `local afternoon = 3;` to `local afternoon = 5;` and press **Run**.
+The output should change to `9`. To start again, reopen the link above.
+
 ## Use Slovenian keywords
 
-Start the file with `#jezik sl` to enable Slovenian spelling. The editor,
-interpreter and debugger use the same source file.
+Replace the editor contents with this Slovenian version and press **Run**.
+It prints `7` too. Keep `#jezik sl` on the first line.
 
 ~~~arcticc
 #jezik sl
-jutro = -4;
-popoldne = 3;
+lokalno jutro = -4;
+lokalno popoldne = 3;
 izpiši(popoldne - jutro);
 ~~~
 
@@ -26,9 +30,10 @@ izpiši(popoldne - jutro);
 
 [Start in English](https://zannx.github.io/ArcticC/?lesson=signal&lang=en) or
 [začni v slovenščini](https://zannx.github.io/ArcticC/?lesson=signal&lang=sl).
-Use **Run** to experiment with your own input. **Check** tests your
-program against the lesson's examples. If the result differs, compare the
-first failed case with the expected output. Open **Hint** for a clue.
+In the first lesson, replace the `?` inside the quotes with `OK`. Press
+**Check** (**Preveri**) to test the program against the lesson's examples.
+**Run** (**Zaženi**) lets you try your own input. If a test fails,
+compare your output with the expected result or open **Hint** (**Namig**).
 
 The first module of the [course](course.md) ends with a frost report. Continue with a trail planner, a rover and a sensor network. The interpreter runs
 in your browser. Completion is stored locally for each language. Download
@@ -41,17 +46,23 @@ and open a trusted folder. Save one example as `weather.arcticc`. With
 .NET 10 installed, set a breakpoint on the print statement with **F9**,
 start the debugger with **F5**, then inspect the two readings in Variables.
 
-The [released CLI](https://github.com/zannx/ArcticC/releases/tag/v1.4.0)
-can also check and run that file from the terminal.
+## Run from the terminal
+
+[Install the ArcticC CLI](distribution.md) from the
+[latest release](https://github.com/zannx/ArcticC/releases/latest).
+Save either temperature example as `weather.arcticc`. Open a terminal
+in that folder and check that `arcticc` is on your PATH.
 
 ~~~sh
+arcticc --version
 arcticc check --strict weather.arcticc
 arcticc run weather.arcticc
 ~~~
 
 ## Start a project
 
-[Install ArcticC 1.4.0](https://github.com/zannx/ArcticC/releases/tag/v1.4.0) and choose a directory that does not exist yet.
+With the CLI installed, start in a folder that does not yet contain a
+directory named `ice`. The first command creates it.
 
 ~~~sh
 arcticc new game ice
@@ -60,8 +71,7 @@ arcticc run ice/main.arcticc
 ~~~
 
 See [project templates](templates.md) for a graphical temperature converter
-and a programmable LED. With CLI 1.0.1 you can also use the example source
-files directly.
+and a programmable LED.
 
 ## Add a library
 
