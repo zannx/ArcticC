@@ -1,8 +1,31 @@
-# ArcticC 2.2 distribution
+# Install ArcticC
 
-Choose one CLI installation per machine to avoid conflicting commands. The
-commands below become available as each channel publishes. A GitHub release
-alone does not register a package with any of the three services.
+To try the language without installing anything, open the
+[Playground](https://zannx.github.io/ArcticC/). For local development,
+choose one installation method so that `arcticc` always runs the intended version.
+
+## Download a ready-to-run archive
+
+Open the [latest GitHub release](https://github.com/zannx/ArcticC/releases/latest).
+Choose the archive for your system and verify its SHA-256 against `SHA256SUMS`.
+Install the appropriate [.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+and extract the archive to a new folder. From that folder, check the version.
+
+| System | Archive ending | Runtime | Command |
+| --- | --- | --- | --- |
+| Windows x64 | `win-x64.zip` | .NET 10 Desktop Runtime | `.\arcticc.exe --version` in PowerShell |
+| Linux x64 | `linux-x64.tar.gz` | .NET 10 Runtime | `./arcticc --version` |
+
+Add the folder containing the executable to your `PATH` to use `arcticc`
+from any project. Open a new terminal and try the [first program](getting-started.md).
+On macOS, use the Homebrew tap below.
+
+## Package managers
+
+The commands below become available as each channel publishes. A GitHub release
+alone does not register a package with any of the three services. If your
+channel does not yet list the version you need, use a GitHub archive or the
+[local .NET tool package](#use-the-github-package-while-channels-are-pending).
 
 | Channel | After publication | Includes |
 | --- | --- | --- |

@@ -35,6 +35,8 @@ export async function testHandbook(page, root, url) {
         await offline.waitForSelector('article h1');
         assert.equal(await offline.locator('#chapters a[aria-current]').textContent(), 'Desktop controls');
         await offline.locator('#chapters a[href="docs.html"]').click();
+        assert.equal(await offline.locator('article a[href*="?example="]').first().getAttribute('href'),
+            'https://zannx.github.io/ArcticC/?example=temperature-change');
         const href = await offline.locator('a.try').first().getAttribute('href');
         assert.ok(href.startsWith('https://zannx.github.io/ArcticC/#code='));
     } finally {

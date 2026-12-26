@@ -7,7 +7,7 @@ It uses the standard library bundled with ArcticC.
 
 ## Run locally
 
-With the [ArcticC 1.2.0 CLI](https://github.com/zannx/ArcticC/releases/tag/v1.2.0)
+With the [latest ArcticC CLI](https://github.com/zannx/ArcticC/releases/latest)
 and .NET 10, run these commands from the folder containing this README.
 
 ```sh

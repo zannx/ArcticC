@@ -6,7 +6,7 @@ spremenljivke, primerjave in zanke.
 
 ## Pred izvedbo
 
-- Pred odklopom iz omrežja namestite ArcticC CLI 1.2.0, .NET 10 in Python 3.10
+- Pred odklopom iz omrežja namestite najnovejšo izdajo ArcticC CLI, .NET 10 in Python 3.10
   ali novejši. Preverite `arcticc --version` in `python --version`.
   Če je treba, namesto `python` uporabite `python3`.
 - Razširite paket. V vsaki izbrani mapi `solutions/<naloga>-sl` zaženite

@@ -63,8 +63,14 @@ generated from reviewed files. No credentials or automatic submissions are invol
 
 ## Public Playground
 
-Run ArcticC 1.5 examples in the [public playground](https://zannx.github.io/ArcticC/) with a WebAssembly build of the
-interpreter. Try **Slovenščina** for Slovenian keywords or **Standard input**
+Open the [public Playground](https://zannx.github.io/ArcticC/) and choose
+[Start in English](https://zannx.github.io/ArcticC/?lesson=signal&lang=en)
+or [Začni v slovenščini](https://zannx.github.io/ArcticC/?lesson=signal&lang=sl)
+for the first guided lesson. No installation is required.
+
+For a single example, try the [temperature change](https://zannx.github.io/ArcticC/?example=temperature-change)
+from [First steps](../docs/getting-started.md). In the example menu, choose
+**Slovenščina** for Slovenian keywords or **Standard input**
 to supply a city in the Input tab. Change the example and press **Run**
 or **Ctrl / ⌘ + Enter**. Click a source diagnostic to select its location.
 

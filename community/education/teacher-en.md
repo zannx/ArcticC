@@ -5,7 +5,7 @@ Each uses a single pass through a list. Students should already know variables, 
 
 ## Before class
 
-- Install ArcticC CLI 1.2.0, .NET 10 and Python 3.10+ before going offline.
+- Install the latest ArcticC CLI, .NET 10 and Python 3.10+ before going offline.
   Check `arcticc --version` and `python --version`. Use `python3` if needed.
 - Extract the kit. From each assigned `solutions/<task>-en` folder, run
   `python check.py`. Expect `6/6`. Run the same command in the corresponding

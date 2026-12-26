@@ -13,8 +13,18 @@ export async function testCourse(page, url) {
             [page.url(), await feedback.textContent(), await page.textContent('#error')].join(' '));
     }
 
-    await page.goto(url + '?lesson=signal&lang=en');
-    await ready();
+    for (const [lang, text] of [['sl', 'Začni v slovenščini'], ['en', 'Start in English']]) {
+        await page.goto(url);
+        // Let the home example finish loading the runtime before navigating away.
+        await page.waitForSelector('#status[data-state="success"]');
+        await page.getByRole('link', {name: text, exact: true}).click();
+        await page.waitForURL(url + '?lesson=signal&lang=' + lang);
+        await ready();
+        assert.equal(await page.textContent('#lesson-title'), lessons[0][lang].title);
+        assert.equal(await page.inputValue('#source'), lessons[0][lang].starter);
+        assert.equal(await page.textContent('#verify span'), lang === 'sl' ? 'Preveri' : 'Check');
+        assert.ok(await page.isHidden('.first-lesson'));
+    }
     assert.equal(await page.locator('#example optgroup').count(), modules.length);
     assert.equal(await page.locator('#example option').count(), lessons.length);
     assert.equal(await page.locator('#progress button').count(), modules[0].lessons.length);

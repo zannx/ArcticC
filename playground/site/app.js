@@ -13,7 +13,8 @@ let worker, startupTimer, deadline, started, ready = false, running = false;
 let revision = 0, edition = 0, pending = false, highlightTimer, toastTimer, lastRun, failedAt;
 let selected = 0;
 let project, exercise, checking = false;
-if (new URL(location.href).searchParams.get('lang') === 'sl') {
+const params = new URLSearchParams(location.search);
+if (params.get('lang') === 'sl') {
     const game = $('play-frost-relay');
     $('open-workspace').textContent = 'Datoteke projekta ↗';
     $('open-workspace').href = '?project=1&lang=sl';
@@ -288,6 +289,15 @@ $('download').onclick = () => {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 examples.forEach(({name}, index) => picker.add(new Option(name, index)));
+for (const link of document.querySelectorAll('.first-lesson a')) {
+    link.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !dirty()) return;
+        const message = link.lang === 'sl'
+            ? 'Začneš prvo vajo? Neshranjena koda in vnos bosta izgubljena.'
+            : 'Start the first lesson? Your unsaved code and input will be lost.';
+        if (!confirm(message)) event.preventDefault();
+    });
+}
 picker.onchange = () => {
     if (dirty() && !confirm('Replace your current code and input?')) picker.value = selected;
     else loadExample(Number(picker.value));
@@ -318,7 +328,9 @@ project = openWorkspace(source, refreshEditor, changed, toast, () => {
 if (project) busy(false);
 else {
     exercise = openCourse(loadExample);
-    loadExample(exercise?.index ?? 0);
+    const exampleId = params.get('example');
+    const index = examples.findIndex(item => item.id === exampleId);
+    loadExample(exercise?.index ?? Math.max(0, index));
     pending = !exercise && !sharedCode();
 }
 start();

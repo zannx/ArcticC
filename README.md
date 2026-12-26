@@ -10,6 +10,11 @@ The compiler is [written in ArcticC](compiler/README.md).
 
 [Try it in your browser](https://zannx.github.io/ArcticC/) · [Latest release](https://github.com/zannx/ArcticC/releases/latest) · [First steps](docs/getting-started.md) · [Browse #arcticc](https://github.com/topics/arcticc)
 
+## Try ArcticC without installing anything
+
+Open the [Playground](https://zannx.github.io/ArcticC/), replace the editor contents
+with this program and press **Run**. A sensor takes a reading every five minutes.
+
 ~~~arcticc
 func minutes(readings: number): number {
     return readings * 5;
@@ -17,8 +22,36 @@ func minutes(readings: number): number {
 print(minutes(3));
 ~~~
 
-Save this as `sensor.arcticc` and run `arcticc run --safe sensor.arcticc`. The output is `15`.
-In Slovenian you can write `izpiši(minutes(3));` on the last line.
+The result is `15`. Replace the last line with `izpiši(minutes(4));` and run it
+again. The Slovenian spelling of `print` works too, and four readings give `20`.
+
+In the first lesson, make a weather station send `OK` at startup. Choose
+[English](https://zannx.github.io/ArcticC/?lesson=signal&lang=en) or
+[Slovenščina](https://zannx.github.io/ArcticC/?lesson=signal&lang=sl).
+
+## Downloads
+
+Choose your platform to run ArcticC locally. For Windows and Linux, install the
+[.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0) listed below,
+extract the matching archive from the [latest release](https://github.com/zannx/ArcticC/releases/latest)
+and open a terminal in the extracted folder.
+
+| Platform | What to install | Check the CLI |
+| --- | --- | --- |
+| Windows x64 | .NET 10 Desktop Runtime and the archive ending in `-win-x64.zip` | `.\arcticc.exe --version` in PowerShell |
+| Linux x64 | .NET 10 Runtime and the archive ending in `-linux-x64.tar.gz` | `./arcticc --version` |
+| macOS | Use the [Homebrew tap](https://github.com/zannx/homebrew-arcticc) with `brew install zannx/arcticc/arcticc` | `arcticc --version` |
+
+Save the example above as `sensor.arcticc` in your working folder. On Windows,
+run `.\arcticc.exe run --safe sensor.arcticc` or open `ArcticC.Ide.exe` for the IDE.
+On Linux, run `./arcticc run --safe sensor.arcticc`. On macOS, use
+`arcticc run sensor.arcticc` for this trusted example. The macOS interpreter
+runs with your account's permissions and does not support `--safe`.
+
+Later examples assume `arcticc` is on your `PATH`. If you use an extracted archive,
+keep using `.\arcticc.exe` or `./arcticc` in that folder.
+See the [installation guide](docs/distribution.md) for package managers and updates
+or [build from source](#build-from-source) to work on ArcticC itself.
 
 ## New in ArcticC 2.2.1
 
@@ -31,11 +64,12 @@ The CLI now uses the [community registry on GitHub Pages](https://zannx.github.i
 - Read the [standalone handbook](playground/README.md#standalone-handbook) offline or teach [six lessons in Slovenian](docs/sola.md).
 - [Reproduce the measurements](docs/benchmarks.md) with ArcticC, C, Go and Python.
 
-[Download 2.2.1](https://github.com/zannx/ArcticC/releases/tag/v2.2.1), read the [release notes](docs/release-2.2.md) or follow the [installation guide](docs/distribution.md). WinGet, Homebrew and NuGet.org each require a separate publication.
+[Download 2.2.1](https://github.com/zannx/ArcticC/releases/tag/v2.2.1) or read the [release notes](docs/release-2.2.md).
 
 ## Check, run and compile
 
-Use `arcticc check --safe Examples/typed.arcticc` to check a program, then
+From the extracted Windows or Linux x64 archive, use
+`arcticc check --safe Examples/typed.arcticc` to check a program, then
 `arcticc run --safe Examples/typed.arcticc` to run with file, network,
 time and memory limits. See the [limits and trust model](docs/release-2.1.md#what-these-controls-protect).
 
@@ -65,9 +99,8 @@ confirmation in the IDE and terminal. [Open the project wizard](https://zannx.gi
 
 ## Learn and build
 
-Start with [your first program](https://zannx.github.io/ArcticC/docs.html). Build a weather station in
-[English](https://zannx.github.io/ArcticC/?lesson=signal&lang=en) or [Slovenščina](https://zannx.github.io/ArcticC/?lesson=signal&lang=sl).
-Browse [projects to download](https://zannx.github.io/ArcticC/projects.html) or [run the site locally](playground/README.md#run-locally).
+Read the [getting started guide](https://zannx.github.io/ArcticC/docs.html),
+browse [projects to download](https://zannx.github.io/ArcticC/projects.html) or [run the site locally](playground/README.md#run-locally).
 
 With the ArcticC CLI, try these commands in a new directory.
 
@@ -99,10 +132,10 @@ or [browse libraries, SDK downloads and project statistics](https://zannx.github
 Use the CLI to host [Frost Relay locally](https://zannx.github.io/ArcticC/docs-sdk.html#real-time-2d-games) or run the weather API.
 The portable SDK includes local modules for selected older examples.
 
-## Downloads
+## Editor support and guides
 
-[Download the latest release](https://github.com/zannx/ArcticC/releases/latest)
-for the CLI, Windows IDE, language server and debugger. The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
+The CLI includes a language server and debugger.
+The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 uses the installed CLI for diagnostics and completion.
 
 The [1.x compatibility policy](docs/compatibility.md) describes the supported
@@ -147,14 +180,12 @@ See the [language reference](docs/language-reference.md) for the exact supported
 syntax and runtime rules. Try the [Slovenian language tour](Examples/language-tour.arcticc)
 or see the [language development goal and acceptance tests](docs/language-goal.md).
 
-## Requirements
+## Build from source
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-
+To develop ArcticC itself, install [Git](https://git-scm.com/downloads) and
+the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 The repository's `global.json` selects the expected SDK feature band while
 allowing compatible .NET 10 feature-band roll-forward.
-
-## Quick start
 
 ~~~console
 git clone https://github.com/zannx/ArcticC.git

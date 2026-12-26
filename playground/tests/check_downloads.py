@@ -145,6 +145,11 @@ def check_offline_links(guide):
             pages[name] = GuideLinks()
             pages[name].feed(data.decode("utf-8"))
             pages[name].close()
+    for name in ("docs.html", "docs-education.html", "docs-challenges.html"):
+        releases = "https://github.com/zannx/ArcticC/releases/"
+        downloads = [link for link in pages[name].links if link.startswith(releases)]
+        require(downloads and all(link == releases + "latest" for link in downloads),
+                f"Use the latest CLI release in {name}: {downloads}")
     for name, page in pages.items():
         for link in page.links:
             url = urlsplit(link)

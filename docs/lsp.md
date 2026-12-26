@@ -15,7 +15,7 @@ Mode and without a compiler. To turn off the background language server, set
 
 Install [ArcticC from the Marketplace](https://marketplace.visualstudio.com/items?itemName=arcticc.arcticc-language)
 with the VS Code command or choose **Extensions → Install from VSIX…** for
-a local build. ArcticC 1.4.0 ships with extension 1.4.0.
+a local build. The extension and the [CLI](distribution.md) have separate version numbers.
 
 ~~~sh
 code --install-extension arcticc.arcticc-language

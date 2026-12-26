@@ -24,8 +24,8 @@ $('#registry-actions').append(link(tr('Package guide', 'Navodila'), 'docs-packag
     link(tr('Suggest a library ↗', 'Predlog knjižnice ↗'), tickets + 'library.yml'),
     link(tr('Catalog JSON', 'Katalog JSON'), 'registry/catalog.json'));
 $('#sdk h2').textContent = tr('Application SDK', 'Orodja za razvoj aplikacij');
-$('#sdk p').textContent = tr('Play Frost Relay here in your browser. To run the game or the weather API locally, extract the SDK and use ArcticC CLI 1.4.',
-    'Frost Relay lahko igraš kar v brskalniku. Za lokalni zagon igre ali vremenskega API-ja razširi arhiv SDK in uporabi ArcticC CLI 1.4.');
+$('#sdk p').textContent = tr('Play Frost Relay here in your browser. To run the game or the weather API locally, extract the SDK and use the latest ArcticC CLI.',
+    'Frost Relay lahko igraš kar v brskalniku. Za lokalni zagon igre ali vremenskega API-ja razširi arhiv SDK in uporabi najnovejšo izdajo ArcticC CLI.');
 const game = link(tr('Play Frost Relay', 'Igraj Frost Relay'), tr('frost-relay.html', 'frost-relay.html?lang=sl'));
 game.id = 'play-frost-relay';
 $('#sdk .actions').append(link(tr('Download SDK ↓', 'Prenesi SDK ↓'), 'sdk.zip', true), game,
