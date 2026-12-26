@@ -2,7 +2,7 @@
 
 Šest šolskih ur za delo v parih. Vsaka datoteka je samostojen program. Odpri jo v ArcticC IDE ali prilepi vsebino v Playground. V polje za vhod vpiši eno vrstico s seznamom celih temperatur v °C, na primer `[28,30,27,25]`. Vsaka meritev velja pet minut.
 
-Pred programiranjem izračunaj rezultat na papirju. Zamenjaj začetni izpis s svojo rešitvijo. Za posamezno uro zaženi `python check.py 1` in številko zamenjaj s številko ure. Za vse naloge uporabi `python check.py`. Potrebuješ Python 3.10+ in ArcticC CLI 2.2.0 na podprtem sistemu. Brez Pythona primere preveri ročno. Dopolni vsaj en svoj preizkus na uro in vsakokrat zamenjaj vlogi v paru.
+Pred programiranjem izračunaj rezultat na papirju. Zamenjaj začetni izpis s svojo rešitvijo. Za posamezno uro zaženi `python check.py 1` in številko zamenjaj s številko ure. Za vse naloge uporabi `python check.py`. Potrebuješ Python 3.10+ in ArcticC CLI 2.2.1 na podprtem sistemu. Brez Pythona primere preveri ročno. Dopolni vsaj en svoj preizkus na uro in vsakokrat zamenjaj vlogi v paru.
 
 ## 1. Prvo merjenje
 

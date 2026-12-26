@@ -1,4 +1,17 @@
-# ArcticC 2.2.0
+# ArcticC 2.2.1
+
+[Download ArcticC 2.2.1](https://github.com/zannx/ArcticC/releases/tag/v2.2.1) for the [GitHub Pages Playground](https://zannx.github.io/ArcticC/). The CLI now searches and installs community libraries from GitHub Pages without a separate registry address.
+
+~~~sh
+arcticc pkg search meritve --community
+arcticc pkg info sensor-units@1.0.0 --community
+~~~
+
+An explicit `--registry` still selects a mirror. Offline libraries remain available with `--bundled`. See the [registry guide](registry.md) for installation and locked dependencies.
+
+To transfer a browser program to the CLI, follow the [pairing instructions](github.md). Browser exports work with both 2.2.0 and 2.2.1 kits.
+
+## ArcticC 2.2.0
 
 [Download ArcticC 2.2.0](https://github.com/zannx/ArcticC/releases/tag/v2.2.0) to build desktop applications, publish projects from the Windows IDE or teach ArcticC offline. Explore the [developer handbook](https://zannx.github.io/ArcticC/handbook/index.html).
 

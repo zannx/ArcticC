@@ -1,4 +1,4 @@
-# ArcticC 2.2.0 native compiler
+# ArcticC 2.2.1 native compiler
 
 ArcticC can compile its own compiler on x86-64 Windows and Linux. The
 [entry point](main.arcticc), [command line](cli.arcticc), front end, code

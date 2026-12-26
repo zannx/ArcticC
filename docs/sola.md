@@ -6,7 +6,7 @@
 
 ## Priprava učilnice
 
-Prenosa sta del spletne gradnje 2.2.0. V učiteljskem paketu je učni načrt za tiskanje v datoteki `program-sl.html`. Gradiva so v mapah `students/rastlinjak` in `solutions/rastlinjak`. Pred poukom preverite primere v mapi z rešitvami. Učencem razdelite le začetne datoteke. Za delo brez interneta vnaprej namestite ArcticC 2.2.0 in po želji Python 3.10 ali novejši.
+Prenosa sta del spletne gradnje 2.2.1. V učiteljskem paketu je učni načrt za tiskanje v datoteki `program-sl.html`. Gradiva so v mapah `students/rastlinjak` in `solutions/rastlinjak`. Pred poukom preverite primere v mapi z rešitvami. Učencem razdelite le začetne datoteke. Za delo brez interneta vnaprej namestite ArcticC 2.2.1 in po želji Python 3.10 ali novejši.
 
 1. Odprite `ura1.arcticc`. V spletnem urejevalniku vsebino prekopirajte v polje za program.
 2. V polje za vhod vnesite `[21,28,30]`. Vsako število pokriva pet minut. Prva naloga naj izpiše `15`.

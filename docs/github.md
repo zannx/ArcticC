@@ -50,7 +50,7 @@ The listener runs on IPv4 loopback for up to three minutes and accepts one UTF-8
 
 Enter the pairing code only at the [official Playground](https://zannx.github.io/ArcticC/) or in your own local build. The CLI accepts the exact origin `https://zannx.github.io` and loopback HTTP origins with an explicit port. All project pages on that account share the same origin, so check the `/ArcticC/` path before pasting the code.
 
-The published 2.2.0 CLI predates the move to GitHub Pages. With that version, or if your browser blocks local connections, download `main.arcticc` and run the following command from its directory.
+Pairing on GitHub Pages requires CLI 2.2.1 or later. With 2.2.0, or if your browser blocks local connections, download `main.arcticc` and run the following command from its directory.
 
 ```sh
 arcticc github my-program --file main.arcticc
