@@ -13,6 +13,7 @@ internal sealed class ProjectExplorer : UserControl
     private readonly ContextMenuStrip entryMenu = new();
     private readonly ToolStripSeparator entryActionSeparator = new();
     private readonly IdeMenuItem newOsApplicationItem = new("Nova OS aplikacija…", IdeIcon.SystemImage) { Available = false };
+    private readonly IdeMenuItem publishItem = new("Objavi projekt na GitHubu …", IdeIcon.Upload) { Available = false };
     private readonly IdeMenuItem cutItem = new("Izreži", IdeIcon.Cut);
     private readonly IdeMenuItem copyItem = new("Kopiraj", IdeIcon.Copy);
     private readonly IdeMenuItem pasteItem = new("Prilepi", IdeIcon.Paste);
@@ -85,6 +86,12 @@ internal sealed class ProjectExplorer : UserControl
         entryMenu.Items.Add(newSourceItem);
         entryMenu.Items.Add(newFolderItem);
         entryMenu.Items.Add(newOsApplicationItem);
+        entryMenu.Items.Add(publishItem);
+        publishItem.Click += (_, _) =>
+        {
+            if (CanChangeEntries && PublishProjectAvailable?.Invoke() == true)
+                PublishProjectRequested?.Invoke();
+        };
         entryMenu.Items.AddRange([new ToolStripSeparator(), cutItem, copyItem, pasteItem, entryActionSeparator, renameItem, deleteItem]);
         newOsApplicationItem.Click += (_, _) =>
         {
@@ -151,6 +158,7 @@ internal sealed class ProjectExplorer : UserControl
 
     internal event Action? FolderRequested;
     internal event Action? OsApplicationRequested;
+    internal event Action? PublishProjectRequested;
     internal event Action<string>? FileActivated;
     internal event Action<string, string, bool>? EntryMoved;
     internal event Func<string, bool, bool>? EntryDeleteRequested;
@@ -171,6 +179,9 @@ internal sealed class ProjectExplorer : UserControl
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<bool>? OsApplicationCreationAvailable { get; set; }
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<bool>? PublishProjectAvailable { get; set; }
 
     protected override void Dispose(bool disposing)
     {
@@ -214,6 +225,7 @@ internal sealed class ProjectExplorer : UserControl
 
         contextNode = node is DirectoryNode || node?.Tag is string ? node : node?.Parent ?? root;
         newOsApplicationItem.Available = contextNode is DirectoryNode && OsApplicationCreationAvailable?.Invoke() == true;
+        publishItem.Available = contextNode == root && PublishProjectAvailable?.Invoke() == true;
         bool editable = GetEditableEntry() is not null;
         cutItem.Available = copyItem.Available = editable;
         entryActionSeparator.Available = renameItem.Available = deleteItem.Available = editable;

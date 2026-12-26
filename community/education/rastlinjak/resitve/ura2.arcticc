@@ -1,0 +1,8 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+lokalno tople = 0;
+za (t : meritve) {
+    če (t >= 28) { tople = tople + 1; }
+}
+izpiši(tople);

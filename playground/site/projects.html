@@ -35,6 +35,7 @@
         <a href="sdk.zip" download data-sl="Prenesi SDK">Download SDK</a>
         <a id="people" href="people.html" data-sl="Avtorji in sodelovanje">Authors and collaboration</a>
         <a href="cup.html" id="relay-cup">Relay Cup</a>
+        <a href="projects.html?independent=1#tools" id="browse-independent" data-sl="Neodvisni projekti">Independent projects</a>
         <a href="#community" data-sl="Predstavi svoj projekt">Submit a project</a>
       </div>
     </div>
@@ -45,6 +46,9 @@
         <button data-category="app" aria-pressed="false" data-sl="Aplikacije">Apps</button>
         <button data-category="game" aria-pressed="false" data-sl="Igre">Games</button>
       </div>
+      <label class="indie-switch"><input type="checkbox" id="independent">
+        <span data-sl="Samo neodvisni projekti">Independent projects only</span>
+      </label>
       <input id="filter" type="search" maxlength="100">
     </div>
     <div id="results">
@@ -57,8 +61,29 @@
     </section>
     <section id="community">
       <h2 data-sl="Projekti skupnosti">Community projects</h2>
+      <p id="community-count"></p>
       <div class="grid" id="community-projects" hidden></div>
       <p id="community-status"></p>
+      <div class="actions">
+        <a id="indie-link" href="projects.html?independent=1" data-sl="Imenik neodvisnih projektov">Independent directory</a>
+        <a href="independent.json" download data-sl="Prenesi podatke JSON ↓">Download JSON ↓</a>
+        <a href="https://github.com/topics/arcticc" data-sl="Tema arcticc na GitHubu ↗">GitHub topic ↗</a>
+      </div>
+      <details class="review">
+        <summary data-sl="Pripravi predlog za katalog">Prepare a directory submission</summary>
+        <p data-sl="Vpiši javni repozitorij in revizijo. Povezavo pred oddajo preglej na GitHubu. Obrazec preverja le obliko podatkov.">Enter a public repository and a revision. Review the draft on GitHub before submitting. Only the format is checked here.</p>
+        <form id="candidate">
+          <label><span data-sl="Javni repozitorij">Public repository</span>
+            <input id="repo" required maxlength="160" placeholder="https://github.com/owner/project"></label>
+          <label><span data-sl="Revizija s 40 znaki">40-character commit ID</span>
+            <input id="revision" required maxlength="40" spellcheck="false"></label>
+          <label><span data-sl="Izvorna koda">Source path</span><input id="entry" required value="main.arcticc" maxlength="160"></label>
+          <label><span data-sl="Navodila">Guide path</span><input id="instructions" required value="README.md" maxlength="160"></label>
+          <label><span data-sl="Licenca">License path</span><input id="license" required value="LICENSE" maxlength="160"></label>
+          <button type="submit" data-sl="Pripravi povezave">Prepare links</button>
+        </form>
+        <p id="preview" role="status"></p>
+      </details>
       <p data-sl="Predlagaj svojo aplikacijo ali igro za pregled. Priloži povezave do javne kode, licence in navodil za zagon s pričakovanim rezultatom.">Submit an original app or game for review. Include public links to the source, license and instructions with a sample result.</p>
       <div class="actions">
         <a href="https://github.com/zannx/ArcticC/issues/new?template=project-showcase.yml" data-sl="Predlagaj projekt na GitHubu ↗">Submit a project on GitHub ↗</a>

@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: zannx.ArcticC
+PackageVersion: @VERSION@
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: ArcticC-@VERSION@-win-x64\arcticc.exe
+  PortableCommandAlias: arcticc
+- RelativeFilePath: ArcticC-@VERSION@-win-x64\ArcticC.Ide.exe
+  PortableCommandAlias: arcticc-ide
+Commands:
+- arcticc
+- arcticc-ide
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.DotNet.DesktopRuntime.10
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/zannx/ArcticC/releases/download/v@VERSION@/ArcticC-@VERSION@-win-x64.zip
+  InstallerSha256: @WIN_SHA256@
+ManifestType: installer
+ManifestVersion: 1.10.0

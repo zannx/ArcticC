@@ -1,0 +1,5 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+° Opozorila. Izpiši število meritev s temperaturo vsaj 28 °C. Meritev, ki je natanko 28, prav tako šteje. °
+izpiši("Dopolni nalogo");

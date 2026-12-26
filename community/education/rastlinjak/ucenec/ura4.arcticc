@@ -1,0 +1,5 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+° Najdaljša vročina. Izpiši trajanje najdaljšega neprekinjenega niza meritev pri vsaj 28 °C v minutah. Posamezna meritev traja pet minut. °
+izpiši("Dopolni nalogo");

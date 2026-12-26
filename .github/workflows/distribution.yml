@@ -1,0 +1,111 @@
+name: Check release distribution
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_nuget:
+        description: Publish this checked GitHub release to NuGet.org
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arcticc-distribution
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'zannx/ArcticC' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      checksum: ${{ steps.release.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Verify the stable release at this commit and generate submissions
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -B -c 'from distribution.prepare import current_version; print(current_version())')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          git fetch --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+          gh release view "$tag" --json isDraft,isPrerelease,tagName |
+            jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft == false) and (.isPrerelease == false)'
+          gh release download "$tag" --dir assets --pattern SHA256SUMS \
+            --pattern "ArcticC-$version-win-x64.zip" --pattern "ArcticC.$version.nupkg"
+          python3 -B distribution/prepare.py --assets assets --out submissions
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "checksum=$(jq -r .tool_sha256 submissions/distribution.json)" >> "$GITHUB_OUTPUT"
+      - name: Check CLI installation and native compilation
+        run: python3 -B distribution/verify_tool.py --native --package "assets/ArcticC.${{ steps.release.outputs.version }}.nupkg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distribution
+          path: submissions/
+          if-no-files-found: error
+
+  homebrew:
+    needs: verify
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: distribution
+      - name: Test the exact formula in a local tap on the disposable runner
+        run: |
+          brew tap-new --no-git zannx/arcticc
+          tap="$(brew --repository zannx/arcticc)"
+          mkdir -p "$tap/Formula"
+          cp homebrew-arcticc/Formula/arcticc.rb "$tap/Formula/"
+          brew trust --formula zannx/arcticc/arcticc
+          brew install zannx/arcticc/arcticc
+          brew test zannx/arcticc/arcticc
+
+  publish:
+    needs: [verify, homebrew]
+    if: inputs.publish_nuget && github.repository == 'zannx/ArcticC' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Recheck the exact bytes without running the tool in this job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          CHECKSUM: ${{ needs.verify.outputs.checksum }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$CHECKSUM" =~ ^[a-f0-9]{64}$ ]]
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "ArcticC.$VERSION.nupkg"
+          echo "$CHECKSUM  ArcticC.$VERSION.nupkg" | sha256sum --check
+      - name: Request a short-lived NuGet credential
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish the verified package
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: dotnet nuget push "ArcticC.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json

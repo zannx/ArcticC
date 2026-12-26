@@ -1,0 +1,21 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+func veljavna(t) {
+    vrni t >= -10 in t <= 50;
+}
+lokalno niz = 0;
+lokalno deluje = 0;
+lokalno vklopi = 0;
+lokalno minute = 0;
+za (t : meritve) {
+    če (veljavna(t) in t >= 28) { niz = niz + 1; }
+    sicer { niz = 0; }
+    če (veljavna(t) == neres ali t <= 25) { deluje = 0; }
+    če (deluje == 0 in niz >= 2) {
+        vklopi = vklopi + 1;
+        deluje = 1;
+    }
+    minute = minute + 5 * deluje;
+}
+izpiši($"{vklopi}/{minute}");

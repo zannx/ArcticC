@@ -1,0 +1,4 @@
+{"click":"add","fields":{"task":"Preberi poročilo","urgent":"true"}}
+{"click":"add","fields":{"task":"Send invoice"}}
+{"click":"done","fields":{"selection":"0"}}
+{"click":"quit"}

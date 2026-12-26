@@ -27,8 +27,9 @@ namespace ArcticC
         public static int Main(string[] args)
         {
             if (args.Length != 0 && args[0] == "--safe-worker") return SafeRun.Worker(args[1..]);
-            if (args.Length > 0 && (EqualsCommand(args[0], "run") || EqualsCommand(args[0], "check"))
-                && args.TakeWhile(arg => arg != "--").Contains("--safe"))
+            if (args.Length > 0 && (EqualsCommand(args[0], "desktop") ||
+                ((EqualsCommand(args[0], "run") || EqualsCommand(args[0], "check"))
+                    && args.TakeWhile(arg => arg != "--").Contains("--safe"))))
             {
                 if (Console.IsInputRedirected) Console.InputEncoding = new UTF8Encoding(false);
                 if (Console.IsOutputRedirected) Console.OutputEncoding = new UTF8Encoding(false);
@@ -128,7 +129,7 @@ namespace ArcticC
             string toolCommand = commandArguments[0].ToLowerInvariant();
             if ((toolCommand is "run" or "check") && commandArguments.Contains("--safe"))
                 return SafeRun.Launch(commandArguments, programArguments, input, output, error);
-            if (toolCommand is "graph" or "export" or "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve")
+            if (toolCommand is "graph" or "export" or "compile" or "image" or "new-system" or "disk" or "app" or "test" or "fmt" or "serve" or "desktop")
             {
                 if (hasProgramArgumentSeparator)
                     return UsageError(error, "Program arguments are only valid with the run command.");
@@ -141,6 +142,7 @@ namespace ArcticC
                     "test" => TestCommand.Run(options, output, error),
                     "fmt" => FormatCommand.Run(options, output, error),
                     "serve" => RunServe(options, output, error),
+                    "desktop" => DesktopCommand.Run(options, input, output, error),
                     "image" => RunImage(options, output, error),
                     "new-system" => RunNewSystem(options, output, error),
                     "disk" => RunDisk(options, output, error),
@@ -1311,6 +1313,7 @@ namespace ArcticC
             output.WriteLine("  arcticc app script <package.acapp> <C:\\guest\\path.acapp>");
             output.WriteLine("                                   Print guest package transfer commands");
             output.WriteLine("  arcticc serve <project> [--pixels] [--host <IPv4 address>] [--port <port>]");
+            output.WriteLine("  arcticc desktop <file|project> [--headless]    Windows GUI or JSON line replay (trusted code only)");
             output.WriteLine("  arcticc install [name[@version]]  Add a package or restore the project");
             output.WriteLine("  arcticc export wasm <source> -o <module.wasm>     Compile numeric functions to WebAssembly");
             output.WriteLine("  arcticc export browser <source> -o <app.zip> [--runtime <browser-kit.zip>]");

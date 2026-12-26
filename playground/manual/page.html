@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{language}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,23 +8,25 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="learn.css">
   <link rel="stylesheet" href="manual.css">
-  <script type="module" src="manual.js"></script>
+  <script defer src="topics.js"></script>
+  <script defer src="manual.js"></script>
 </head>
-<body>
+<body data-playground="{{playground}}">
   <header>
     <nav class="wrap" aria-label="Main">
-      <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
-      <a href="./">Playground</a>
-      <a href="academy.html">Academy</a>
-      <a class="active" aria-current="page" href="docs.html">Docs</a>
-      <a href="projects.html">Projects</a>
-      <a href="community.html">Community</a>
+      <a class="brand" href="{{home}}"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
+      <a href="{{playground}}">Playground</a>
+      <a href="{{online}}academy.html">Academy</a>
+      <a class="active" aria-current="page" href="{{docs}}">Docs</a>
+      {{downloads}}
+      <a href="{{online}}projects.html">Projects</a>
+      <a href="{{online}}community.html">Community</a>
       <a class="github" href="https://github.com/zannx/ArcticC">GitHub ↗</a>
     </nav>
   </header>
   <main class="wrap manual">
     <aside class="chapters">
-      <input id="find" type="search" aria-label="Search documentation headings" placeholder="Search headings…" maxlength="120">
+      <input id="find" type="search" aria-label="Search documentation" placeholder="Search docs…" maxlength="120">
       <div id="matches" aria-live="polite" hidden></div>
       <details open id="chapters"><summary>Documentation</summary>{{topics}}</details>
     </aside>

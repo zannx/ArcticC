@@ -7,6 +7,13 @@ GitHub username. The [directory](projects.json) distinguishes examples
 maintained by ArcticC from independently submitted work. Every source,
 guide and license link points at a reviewed commit.
 
+The 2.2 site includes an [independent directory](https://arcticc-playground.clean-gecko-7746.chatgpt.site/projects.html?independent=1).
+Its `independent.json` contains only reviewed community entries. An empty list means no
+independent submission has been accepted yet. Prepare your three links in the directory,
+review the draft on GitHub and submit it yourself. A local preview only checks the format.
+The optional [arcticc topic](https://github.com/topics/arcticc) helps people find your
+repository. Adding the topic does not put a project into the reviewed directory.
+
 Select an owner's name to see their [profile](../docs/community.md),
 libraries and current collaboration tasks. The profile uses the GitHub
 account that owns the reviewed repository.

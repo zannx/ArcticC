@@ -25,6 +25,7 @@ are unavailable with `--backend gcc`.
 | `std:string`, `std:math` | See the [string](language-reference.md#bundled-string-library) and [math](language-reference.md#bundled-math-library) references. |
 | [`std:game`](sdk.md#games) | `grid(rows, wall = "#")`, `canEnter(world, x, y)`, `move(world, position, direction)`, `route(world, start, goal)`, `render(world, position, marker = "@")` |
 | [`std:ui`](sdk.md#graphical-applications) | `numbers(input, low, high, limit = 32)`, `sparkline(values, low, high)`, `progress(value, total, width = 10)` |
+| [`std:desktop`](desktop.md) | `window`, `label`, `input`, `checkbox`, `listbox`, `button`, `close`. Use `arcticc desktop` for native Windows controls or headless replay. |
 | [`std:game` scenes](sdk.md#real-time-2d-games) | `scene`, `spawn`, `despawn`, `overlaps`, `clamp`, `contain`, `axis`, `advance`, `ticks`, `accelerate`, `bounce`, `frameAt`, `effect`, `snapshot` |
 | [`std:page`](web-export.md) | `escape`, `heading`, `paragraph`, `card`, `bullets`, `table`, `link`, `render` |
 | [`std:sqlite`](sqlite.md) | `execute`, `query`, `statement`, `transaction`, `tryExecute`, `tryQuery`, `tryTransaction`. Requires the system SQLite library. |

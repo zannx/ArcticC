@@ -1,0 +1,5 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+° Krmilnik prezračevanja. Ventilator na začetku miruje. Po dveh zaporednih veljavnih meritvah pri vsaj 28 °C se vključi. Pri 25 °C ali manj oziroma pri neveljavni meritvi se takoj ustavi. Vmes obdrži stanje. Izpiši število vklopov in minute delovanja, ločene s poševnico. Štej tudi interval druge vroče meritve. °
+izpiši("Dopolni nalogo");

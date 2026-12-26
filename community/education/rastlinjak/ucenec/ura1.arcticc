@@ -1,0 +1,5 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+° Prvo merjenje. Preštej meritve. Vsaka številka predstavlja pet minut. Izpiši, koliko minut pokrivajo meritve skupaj. °
+izpiši("Dopolni nalogo");

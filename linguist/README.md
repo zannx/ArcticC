@@ -53,9 +53,9 @@ The job fails when the reviewed inventory or both methods for either search
 are unavailable. Local runs without the flag still require code search.
 Raw responses, credentials and contributor identities are excluded.
 
-The 2026-12-25 review of the public 1.3.0 release found 146 paths with
-136 distinct contents in [two reviewed repositories](../community/ecosystem.json).
-A partial REST sample showed 122 files in one repository. A separate
+The 2026-12-26 review of the public 2.1.0 release found 198 paths with
+188 distinct contents in [two reviewed repositories](../community/ecosystem.json).
+A partial REST sample showed 174 files in one repository. A separate
 query excluding `zannx` returned no matches. Neither observation establishes
 the number of files indexed in the last year. Independent adoption still
 needs evidence.

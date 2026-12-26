@@ -9,6 +9,42 @@ if (lang === 'sl') {
     for (const el of document.querySelectorAll('nav a[href="./"], #create, #challenges, #sdk, #people, #relay-cup')) el.search = '?lang=sl';
 }
 const search = $('#filter'), status = $('#directory-status'), reset = $('#reset-filter');
+const independent = $('#independent');
+if (lang === 'sl') {
+    $('#indie-link').href += '&lang=sl';
+    $('#browse-independent').search += '&lang=sl';
+}
+$('#candidate').oninput = () => $('#preview').replaceChildren();
+$('#candidate').onsubmit = event => {
+    event.preventDefault();
+    const repo = $('#repo').value.trim().replace(/\/$/, '');
+    const revision = $('#revision').value.trim();
+    const paths = ['#entry', '#instructions', '#license'].map(id => $(id).value.trim());
+    const match = /^https:\/\/github\.com\/([a-z\d][a-z\d-]{0,38})\/([\w.-]{1,100})$/i.exec(repo);
+    const preview = $('#preview');
+    const valid = path => path.split('/').every(part => /^[\p{L}\p{N}_. -]+$/u.test(part)
+        && part.trim() === part && part !== '.' && part !== '..');
+    if (!match || match[1].toLowerCase() === 'zannx' || !valid(match[2]) ||
+        !/^[a-f0-9]{40}$/i.test(revision) || /^0+$/.test(revision) ||
+        !paths.every(valid) || !paths[0].endsWith('.arcticc') || new Set(paths).size !== 3) {
+        preview.textContent = tr('Check the independent repository, commit and three distinct file paths.',
+            'Preveri neodvisni repozitorij, revizijo in tri različne poti do datotek.');
+        return;
+    }
+    const urls = paths.map(path => repo + '/blob/' + revision + '/' + path.split('/').map(encodeURIComponent).join('/'));
+    const issue = new URL('https://github.com/zannx/ArcticC/issues/new');
+    issue.search = new URLSearchParams({template: 'project-showcase.yml', repository: repo, evidence: urls.join('\n')});
+    const evidence = tag('textarea');
+    evidence.readOnly = true;
+    evidence.rows = 4;
+    evidence.value = urls.join('\n');
+    evidence.setAttribute('aria-label', tr('Source, instructions and license', 'Izvorna koda, navodila in licenca'));
+    evidence.onfocus = () => evidence.select();
+    preview.replaceChildren(...urls.map((url, i) => link(paths[i], url)),
+        link(tr('Review draft on GitHub ↗', 'Preglej osnutek na GitHubu ↗'), issue.href),
+        tag('span', tr('If the draft is empty, paste these links into Source and license.',
+            'Če je osnutek prazen, prilepi te povezave v polje Izvorna koda in licenca.')), evidence);
+};
 search.placeholder = tr('Search by project or author…', 'Išči po projektu ali avtorju…');
 search.setAttribute('aria-label', search.placeholder);
 const categories = [...document.querySelectorAll('[data-category]')];
@@ -72,10 +108,17 @@ async function load() {
     const projects = await response.json();
     const hasCommunity = projects.some(item => item.kind === 'community');
     const params = new URLSearchParams(location.search);
+    independent.checked = params.get('independent') === '1';
+    const external = projects.filter(p => p.kind === 'community');
+    const owners = new Set(external.map(p => p.repository.split('/')[3].toLowerCase())).size;
+    $('#community-count').textContent = tr(
+        'Reviewed projects · ' + external.length + '   /   Independent owners · ' + owners,
+        'Pregledani projekti · ' + external.length + '   /   Neodvisni lastniki · ' + owners);
     let category = categories.find(button => button.dataset.category === params.get('category'))?.dataset.category || 'all';
     function show() {
         const query = fold(search.value.trim());
-        const results = projects.filter(item => (category === 'all' || category === item.category) &&
+        const pool = independent.checked ? external : projects;
+        const results = pool.filter(item => (category === 'all' || category === item.category) &&
             fold([item.name, item.name_sl, item.summary, item.summary_sl, '@' + item.repository.split('/')[3]]
                 .join(' ')).includes(query));
         for (const button of categories) {
@@ -91,20 +134,23 @@ async function load() {
             ? tr('No independent projects have been listed yet.', 'Za zdaj v katalogu še ni neodvisnih projektov.')
             : $('#community-projects').hidden
                 ? tr('No community projects match.', 'Ni zadetkov med projekti skupnosti.') : '';
-        status.textContent = results.length ? tr('Showing ', 'Prikazano ') + results.length + ' / ' + projects.length
+        status.textContent = results.length ? tr('Showing ', 'Prikazano ') + results.length + ' / ' + pool.length
             : tr('No matching projects.', 'Ni zadetkov.');
-        reset.hidden = !search.value && category === 'all';
+        reset.hidden = !search.value && category === 'all' && !independent.checked;
     }
     function select(value) {
         category = value;
         const url = new URL(location.href);
+        if (independent.checked) url.searchParams.set('independent', '1');
+        else url.searchParams.delete('independent');
         if (category === 'all') url.searchParams.delete('category');
         else url.searchParams.set('category', category);
         history.replaceState(null, '', url);
         show();
     }
     for (const button of categories) button.onclick = () => select(button.dataset.category);
-    reset.onclick = () => { search.value = ''; select('all'); search.focus(); };
+    independent.onchange = () => select(category);
+    reset.onclick = () => { search.value = ''; independent.checked = false; select('all'); search.focus(); };
     search.oninput = show;
     show();
     $('#tools').hidden = false;

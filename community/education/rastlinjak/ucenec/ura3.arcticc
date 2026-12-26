@@ -1,0 +1,5 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+° Temperaturni razpon. Izpiši razliko med najvišjo in najnižjo temperaturo. Če ni meritev, izpiši 0. °
+izpiši("Dopolni nalogo");

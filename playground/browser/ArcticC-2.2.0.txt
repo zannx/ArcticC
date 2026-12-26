@@ -1,4 +1,4 @@
-ArcticC 2.1.0 browser kit
+ArcticC 2.2.0 browser kit
 
 Extract the entire archive and serve this directory as a static website.
 For a local preview, run this command from the extracted directory.

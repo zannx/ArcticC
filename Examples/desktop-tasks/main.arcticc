@@ -1,0 +1,56 @@
+import "std:desktop" as ui;
+import "std:string" as text;
+
+local tasks = list();
+
+func desktop(action, fields) {
+    local message = "Add a task or select one to complete.";
+    local name = "";
+    local urgent = false;
+    local selected = -1;
+    if (action == "quit") {
+        return ui.close();
+    }
+    if (action != "") {
+        name = text.trim(fields["task"]);
+        urgent = fields["urgent"] == "true";
+        selected = text.parseNumber(fields["selection"]);
+    }
+    if (action == "add") {
+        if (name == "") {
+            message = "Enter a task before adding it.";
+        } else {
+            if (urgent) {
+                name = "★ " + name;
+            }
+            push(tasks, name);
+            selected = len(tasks) - 1;
+            name = "";
+            urgent = false;
+            message = "Added to the list.";
+        }
+    }
+    if (action == "done") {
+        if (selected < 0) {
+            message = "Select a task first.";
+        } else {
+            for (local i = selected; i + 1 < len(tasks); i = i + 1) {
+                tasks[i] = tasks[i + 1];
+            }
+            pop(tasks);
+            if (selected >= len(tasks)) {
+                selected = len(tasks) - 1;
+            }
+            message = "Task completed.";
+        }
+    }
+    return ui.window("ArcticC · Today", [
+        ui.label(message),
+        ui.input("task", "New task", name, 160),
+        ui.checkbox("urgent", "Mark as important", urgent),
+        ui.button("add", "Add task", len(tasks) < 100),
+        ui.listbox("selection", $"Open tasks ({len(tasks)})", tasks, selected),
+        ui.button("done", "Complete selected task", len(tasks) > 0),
+        ui.button("quit", "Close")
+    ]);
+}

@@ -1,0 +1,11 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+func veljavna(t) {
+    vrni t >= -10 in t <= 50;
+}
+lokalno napake = 0;
+za (t : meritve) {
+    če (veljavna(t) == neres) { napake = napake + 1; }
+}
+izpiši(napake);

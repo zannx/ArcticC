@@ -1,0 +1,5 @@
+#jezik sl
+uvozi "std:json" kot json;
+lokalno meritve = json.parse(preberi());
+° Meje senzorja. Senzor meri od −10 do vključno 50 °C. Napiši funkcijo za preverjanje meritve in izpiši število neveljavnih meritev. °
+izpiši("Dopolni nalogo");

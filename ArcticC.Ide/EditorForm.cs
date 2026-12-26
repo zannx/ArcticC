@@ -236,6 +236,8 @@ internal sealed partial class EditorForm : Form
                 ShowDependencyGraph, Enabled: !IsDocumentLocked),
             new("Shrani vse", "Shrani vse spremenjene zavihke", IdeIcon.Save,
                 SaveAllDocuments, "Ctrl+Shift+S", !IsDocumentLocked),
+            new("Objavi projekt na GitHubu", "Preglej shranjene datoteke in ustvari nov repozitorij", IdeIcon.Upload,
+                ShowGitHubPublish, Enabled: CanPublishProject),
             new("Zmogljivost", "Pokaži trajanje, CPU in izmerjeni pomnilnik", IdeIcon.Memory,
                 () => activityTabs.SelectedTab = performancePage),
             new("Razhrošči z GDB", "Prevedi program z GCC in odpri sejo GDB", IdeIcon.Debug,

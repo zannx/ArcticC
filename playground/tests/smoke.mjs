@@ -8,6 +8,7 @@ import { testExport } from './export.mjs';
 import { testCup } from './cup.mjs';
 import { testPeople } from './people.mjs';
 import { testCatalog } from './catalog.mjs';
+import { testHandbook } from './handbook.mjs';
 import { testFrostRelay } from './frost-relay.mjs';
 import { testPublish } from './publish.mjs';
 import { testEcosystem, testResume } from './ecosystem.mjs';
@@ -127,6 +128,7 @@ try {
         assert.equal(response.status(), 200);
         assert.ok((await response.body()).length > 100);
     }
+    await testHandbook(page, root, url);
     await page.goto(url + 'docs.html');
     const guidePages = await page.locator('#chapters a').evaluateAll(nodes => nodes.map(a => a.href));
     assert.ok(guidePages.length >= 12);

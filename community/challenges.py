@@ -85,6 +85,17 @@ def contest_kit(tasks):
     return pack
 
 
+def greenhouse(answers=False):
+    """Keep student downloads separate from the teacher's reference programs."""
+    root = HERE / "education/rastlinjak"
+    files = {name: (root / name).read_text(encoding="utf-8") for name in ("cases.json", "check.py", "README.md")}
+    files["LICENSE"] = (HERE / "LICENSE").read_text(encoding="utf-8")
+    for lesson in range(1, 7):
+        source = f"ura{lesson}.arcticc"
+        files[source] = (root / ("resitve" if answers else "ucenec") / source).read_text(encoding="utf-8")
+    return files
+
+
 def build_challenges(site):
     tasks = load_tasks()
     (site / "challenges.js").write_text("export const challenges = " + json.dumps(tasks, ensure_ascii=False)
@@ -92,6 +103,11 @@ def build_challenges(site):
     archive(site / "contest-kit.zip", contest_kit(tasks))
     tasks.extend(load_tasks([CLASSROOM]))
     pack = {"LICENSE": (HERE / "LICENSE").read_text(encoding="utf-8")}
+    pack["program-sl.html"] = (site / "program-sl.html").read_bytes().decode("utf-8")
+    archive(site / "rastlinjak.zip", greenhouse())
+    for answers, directory in ((False, "students"), (True, "solutions")):
+        for filename, text in greenhouse(answers).items():
+            pack[f"{directory}/rastlinjak/{filename}"] = text
     for lang in LANGUAGES:
         for part in ("teacher", "worksheet"):
             name = f"{part}-{lang}.md"
@@ -120,6 +136,12 @@ def build_challenges(site):
 
 
 def verify(cli):
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        archive(root / "answers.zip", greenhouse(True))
+        with ZipFile(root / "answers.zip") as zipped:
+            zipped.extractall(root)
+        subprocess.run([sys.executable, "-B", "check.py", "--arcticc", cli], cwd=root, check=True)
     for item in load_tasks((*IDS, CLASSROOM)):
         for lang in LANGUAGES:
             with tempfile.TemporaryDirectory() as temp:

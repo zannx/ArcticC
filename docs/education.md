@@ -1,5 +1,8 @@
 # ArcticC pri pouku · Teaching with ArcticC
 
+Za šest šolskih ur z razredom odpri [Pametni rastlinjak](sola.md).
+Vsak par dobi slovenske začetne programe in preizkuse. Rešitve so v paketu za učitelje.
+
 [Odpri Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html?lang=sl#schools)
 · [Prenesi dvojezični paket / Download the bilingual kit](https://arcticc-playground.clean-gecko-7746.chatgpt.site/school-kit.zip)
 · [Open Academy](https://arcticc-playground.clean-gecko-7746.chatgpt.site/academy.html?lang=en#schools)

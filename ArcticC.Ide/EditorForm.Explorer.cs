@@ -32,6 +32,9 @@ internal sealed partial class EditorForm
     {
         explorer.FolderRequested += SelectExplorerFolder;
         explorer.OsApplicationRequested += CreateOsApplication;
+        explorer.PublishProjectRequested += ShowGitHubPublish;
+        explorer.PublishProjectAvailable = () => CanPublishProject &&
+            string.Equals(explorer.RootPath, workspaceProjectRoot, StringComparison.OrdinalIgnoreCase);
         explorer.OsApplicationCreationAvailable = () => OsApplicationProjectRoot is not null;
         explorer.FileActivated += OpenExplorerFile;
         explorer.EntryMoved += MoveExplorerDocuments;
@@ -104,6 +107,36 @@ internal sealed partial class EditorForm
         using var start = new ProjectStartForm(allowStandaloneEditor: false);
         if (start.ShowDialog(this) == DialogResult.OK && start.SelectedProject is { } project)
             ApplyProject(project);
+    }
+
+    private bool CanPublishProject => CanChangeWorkspace && workspaceProjectRoot is not null;
+
+    private void ShowGitHubPublish()
+    {
+        if (!CanPublishProject || workspaceProjectRoot is not { } root)
+            return;
+
+        foreach (EditorDocument document in OpenDocuments.ToArray())
+        {
+            if (document.FilePath is not { } path || !ProjectEntries.ContainsPath(root, path, isFolder: true))
+                continue;
+            if (!CommitVisualProperties(document))
+                return;
+            if (document.IsDirty)
+            {
+                MessageBox.Show(this, "Pred objavo shrani spremembe v projektu (Ctrl+Shift+S).",
+                    "Objava na GitHubu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+        }
+
+        using var dialog = new GitHubPublishDialog(root, Tooling.GitHubPublisher.Invoke);
+        dialog.ShowDialog(this);
+        if (dialog.PublishedUrl is { } url)
+        {
+            status.Text = "Projekt je objavljen na GitHubu";
+            QueueOutput(OutputChannel.Build, $"GitHub · {url}{Environment.NewLine}");
+        }
     }
 
     private void ApplyProject(ProjectWorkspace project, string? explorerDirectory = null)
