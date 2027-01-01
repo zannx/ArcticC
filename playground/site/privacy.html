@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080f1c">
+  <meta name="description" content="How the ArcticC CLI, Windows IDE and Playground handle your files, recovery data, virtual disks and optional network requests.">
+  <title>ArcticC Privacy Policy · Politika zasebnosti</title>
+  <link rel="canonical" href="https://zannx.github.io/ArcticC/privacy.html">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main, nav { width: min(91%, 47rem); margin: auto }
+    nav { justify-content: space-between }
+    article { padding: clamp(2rem, 6vw, 4rem) 0; overflow-wrap: anywhere }
+    article + article { border-top: 1px solid var(--line) }
+    article a, nav a:not(.brand) { color: var(--accent); text-decoration: underline; text-underline-offset: .2em }
+    article p { color: #c7d4e6; line-height: 1.65 }
+    article h2 { font-size: 1.35rem; margin: 2rem 0 .4rem; line-height: 1.3 }
+    article h1, .title { font-size: clamp(2rem, 6vw, 3rem); margin: .35rem 0 1rem; letter-spacing: -.04em }
+    .date { margin: 0; color: var(--muted); font-size: .9rem }
+    .summary { border-left: 3px solid var(--accent); padding-left: 1rem; color: var(--text); font-size: 1.1rem }
+    code { font: .94em var(--mono); color: var(--text) }
+    @media print {
+      :root { background: white; color: black }
+      article p, article a, article code { color: black !important }
+      header, .language { display: none }
+      h2 { break-after: avoid }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav aria-label="ArcticC">
+      <a class="brand" href="./"><img src="mark.svg" width="38" height="38" alt="">ArcticC</a>
+      <a href="#sl" lang="sl" hreflang="sl">Slovenščina</a>
+    </nav>
+  </header>
+  <main>
+    <article id="en" aria-labelledby="policy">
+      <p class="date">Effective <time datetime="2027-01-01">1 January 2027</time> · Windows package <code>zannx.ArcticC</code> 2.2.1</p>
+      <h1 id="policy">ArcticC Privacy Policy</h1>
+      <p class="summary">You can edit and compile locally without an ArcticC account. The ArcticC command-line tools (CLI) and Windows IDE do not automatically upload your projects, usage statistics or crash reports to the publisher.</p>
+      <p>This policy covers the CLI and IDE distributed through WinGet, the ArcticC Playground and the community package catalog. Žan Luka Artič (<a href="https://github.com/zannx">zannx</a>) maintains ArcticC.</p>
+
+      <h2>What stays on your computer</h2>
+      <p><strong>Editing and recovery.</strong> The IDE reads the files you open and writes saved changes to your chosen location. Each open tab keeps its undo history in memory. To restore work after a crash, the IDE can save unsaved text, the original text, file names, paths and selections in <code>%LOCALAPPDATA%\ArcticC\ide-recovery</code>. Paths can include your Windows user name. Saving or discarding a draft normally clears its recovery copy. Deferred drafts can remain after you close the IDE.</p>
+      <p><strong>Development sessions.</strong> Under <code>%LOCALAPPDATA%\ArcticC</code>, the tools can keep recent project paths, run profiles including arguments and working folders, build preferences, local diagnostics and compiler caches. These help reopen, run, troubleshoot and rebuild projects. Avoid putting secrets in run arguments. Projects can also contain source files, backup copies, dependency records, downloaded packages and build outputs.</p>
+      <p><strong>Virtual machines.</strong> A system project can retain guest files and settings between runs in its configured virtual disk, usually <code>system.img</code>. Test runs can produce reports, serial logs and screenshots containing program output or personal data.</p>
+      <p><strong>Removing local data.</strong> Files and settings can remain until replaced or deleted, even after uninstalling. Save wanted drafts, stop running guests and close the tools first. You can then remove unwanted recovery records, preferences or caches from the folder above. Delete project files, test outputs, virtual disks and any local package registry under <code>%USERPROFILE%\.arcticc\registry</code> separately. Back up wanted guest files before deleting a disk. Check the Recycle Bin, backups and any sync service you use for other copies.</p>
+
+      <h2>When data leaves your device</h2>
+      <p><strong>Packages.</strong> With <code>--community</code> or a remote registry set via <code>--registry</code> or <code>ARCTICC_REGISTRY</code>, the CLI requests catalog data or packages from GitHub Pages or your chosen host. The host can see the IP address, request time and requested path, which can include a package name and version. These downloads do not send your project source. Use <code>--bundled</code> for offline package lookup.</p>
+      <p><strong>GitHub.</strong> Previewing files is local. Checking your account contacts GitHub through the signed-in GitHub CLI. When you confirm publication, GitHub receives the selected saved files, repository name, visibility and any chosen topic under your account. Repositories default to private. Review the files for secrets before sharing. You can change visibility or delete the repository on GitHub. Public copies made by others may remain.</p>
+      <p><strong>Programs you run.</strong> Programs, packages, guest systems and external tools you run may read files or communicate over the network. A preview server bound to a network interface can share content with other devices. Use a loopback address for local previews.</p>
+
+      <h2>Playground and hosting</h2>
+      <p>The Playground runs your code in the browser. It can store one project draft and course progress in local storage until overwritten or cleared. Export anything you need before clearing site data for <code>zannx.github.io</code>. A share link contains the code after <code>#code=</code>. Anyone with the link can read it, and browser history may retain it. Pairing with the local CLI sends the editor program, repository name and visibility to that computer for review before publication.</p>
+      <p>GitHub Pages hosts this site and the community catalog. GitHub logs visitor IP addresses for security. See <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub Pages data collection</a> and the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a> for processing, retention and international transfers. Other registry or sync providers apply their own policies.</p>
+
+      <h2>Contact and privacy choices</h2>
+      <p>For a private question or request, email Žan Luka Artič at <a href="mailto:zanluka.artic@gmail.com">zanluka.artic@gmail.com</a>. Include only what is needed. GitHub issues are public. The maintainer uses your email address and message to answer and follow up on your request, based on the legitimate interest in providing support, and keeps correspondence only as needed for that purpose or legal obligations. The maintainer cannot access or erase files held only on your device.</p>
+      <p>Where applicable, you may request access, correction, erasure, restriction or portability of your personal data, object to processing or complain to your local data protection authority. Changes to this policy will appear here with a revised date.</p>
+      <p class="language"><a href="#sl" lang="sl">Politika zasebnosti v slovenščini</a></p>
+    </article>
+
+    <article id="sl" lang="sl" aria-labelledby="politika">
+      <p class="date">Velja od <time datetime="2027-01-01">1. januarja 2027</time> · Paket za Windows <code>zannx.ArcticC</code> 2.2.1</p>
+      <h2 class="title" id="politika">Politika zasebnosti ArcticC</h2>
+      <p class="language"><a href="#en" lang="en">Read in English</a></p>
+      <p class="summary">Kodo lahko urejaš in prevajaš na svojem računalniku brez računa ArcticC. Orodja ukazne vrstice (CLI) in razvojno okolje za Windows (IDE) izdajatelju samodejno ne pošiljajo projektov, statistike uporabe ali poročil o sesutjih.</p>
+      <p>Ta politika velja za CLI in IDE iz paketa WinGet, spletno okolje ArcticC Playground in skupnostni katalog paketov. Za ArcticC skrbi Žan Luka Artič (<a href="https://github.com/zannx">zannx</a>).</p>
+
+      <h2>Kaj ostane na računalniku</h2>
+      <p><strong>Urejanje in obnovitev.</strong> IDE prebere datoteke, ki jih odpreš, in zapiše spremembe na izbrano mesto. Zgodovino razveljavitev vsakega odprtega zavihka hrani v pomnilniku. Za obnovitev dela po sesutju lahko v <code>%LOCALAPPDATA%\ArcticC\ide-recovery</code> shrani neshranjeno in izvirno besedilo, imena datotek, poti in izbore. Pot lahko vsebuje tvoje uporabniško ime v sistemu Windows. Ko osnutek shraniš ali zavržeš, IDE navadno odstrani obnovitveno kopijo. Če obnovitev odložiš, lahko osnutek ostane tudi po zaprtju IDE.</p>
+      <p><strong>Razvojne seje.</strong> Orodja lahko v <code>%LOCALAPPDATA%\ArcticC</code> shranijo poti do nedavnih projektov, zagonske profile z argumenti in delovnimi mapami, nastavitve gradnje, lokalno diagnostiko in predpomnilnik prevajalnika. Ti podatki olajšajo ponovno odpiranje, zagon, iskanje napak in prevajanje. V argumente ne vpisuj skrivnosti. Projekt lahko vsebuje tudi izvorne datoteke, varnostne kopije, zapise o odvisnostih, prenesene pakete in rezultate gradnje.</p>
+      <p><strong>Navidezni računalniki.</strong> Sistemski projekt lahko med zagoni ohrani datoteke in nastavitve gostujočega sistema na izbranem navideznem disku, običajno <code>system.img</code>. Pri testiranju lahko nastanejo poročila, dnevniki serijskega vmesnika in posnetki zaslona z izpisom programa ali osebnimi podatki.</p>
+      <p><strong>Brisanje.</strong> Datoteke in nastavitve lahko ostanejo do zamenjave ali izbrisa, tudi po odstranitvi programa. Najprej shrani želene osnutke, ustavi navidezne računalnike in zapri orodja. Nato lahko iz zgornje mape izbrišeš odvečne obnovitvene kopije, nastavitve ali predpomnilnik. Projektne datoteke, rezultate testov, navidezne diske in morebitni lokalni katalog v <code>%USERPROFILE%\.arcticc\registry</code> odstrani ločeno. Pred izbrisom diska shrani pomembne datoteke gostujočega sistema. Druge kopije so lahko v košu, varnostnih kopijah ali storitvah za sinhronizacijo.</p>
+
+      <h2>Kdaj podatki zapustijo napravo</h2>
+      <p><strong>Paketi.</strong> Ob uporabi <code>--community</code> ali oddaljenega vira, nastavljenega z <code>--registry</code> ali <code>ARCTICC_REGISTRY</code>, CLI pridobi katalog ali pakete z GitHub Pages oziroma izbranega strežnika. Upravljavec strežnika lahko vidi naslov IP, čas in pot zahtevka, ki lahko vsebuje ime in različico paketa. Pri teh prenosih se izvorna koda projekta ne pošlje. Za iskanje med priloženimi paketi brez povezave uporabi <code>--bundled</code>.</p>
+      <p><strong>GitHub.</strong> Predogled datotek poteka lokalno. Pri preverjanju računa se orodje GitHub CLI poveže z GitHubom s prijavljenim računom. Ob potrditvi objave GitHub pod tvojim računom prejme izbrane shranjene datoteke, ime in vidnost repozitorija ter morebitno izbrano temo. Repozitorij je privzeto zaseben. Pred objavo preveri, ali datoteke vsebujejo skrivnosti. Na GitHubu lahko spremeniš vidnost ali izbrišeš repozitorij. Kopije, ki so jih drugi naredili med javno objavo, lahko ostanejo.</p>
+      <p><strong>Zagnani programi.</strong> Programi, paketi, gostujoči sistemi in zunanja orodja lahko berejo datoteke ali uporabljajo omrežje. Strežnik za predogled na omrežnem vmesniku lahko vsebino izpostavi drugim napravam. Za lokalni predogled uporabi naslov <code>127.0.0.1</code>.</p>
+
+      <h2>Playground in gostovanje</h2>
+      <p>Playground izvaja kodo v brskalniku. Do prepisa ali izbrisa lahko v lokalni shrambi brskalnika hrani en osnutek projekta in napredek pri učenju. Pred brisanjem podatkov mesta <code>zannx.github.io</code> izvozi vse, kar želiš obdržati. Povezava za deljenje vsebuje kodo za oznako <code>#code=</code>. Prebere jo lahko vsak s povezavo, ostane pa lahko tudi v zgodovini brskalnika. Ob prenosu v povezani lokalni CLI brskalnik pošlje program iz urejevalnika, ime repozitorija in vidnost na isti računalnik, kjer jih lahko pred objavo pregledaš.</p>
+      <p>Spletno mesto in skupnostni katalog gostujeta na GitHub Pages. GitHub iz varnostnih razlogov beleži naslove IP obiskovalcev. Podrobnosti o obdelavi, hrambi in mednarodnih prenosih so v <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">opisu zbiranja podatkov na GitHub Pages</a> in <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHubovi izjavi o zasebnosti</a>. Za druge vire paketov in storitve sinhronizacije veljajo pravila njihovih ponudnikov.</p>
+
+      <h2>Stik in tvoje pravice</h2>
+      <p>Za zasebna vprašanja in zahtevke piši Žanu Luki Artiču na <a href="mailto:zanluka.artic@gmail.com">zanluka.artic@gmail.com</a>. Vključi le nujne podatke. Prijave na GitHub Issues so javne. Vzdrževalec na podlagi zakonitega interesa za zagotavljanje podpore uporabi tvoj e-naslov in vsebino sporočila za obravnavo zahteve in odgovor. Dopisovanje hrani le toliko časa, kot je potrebno za ta namen ali izpolnitev zakonskih obveznosti. Do datotek, ki jih hraniš samo na svoji napravi, nima dostopa in jih ne more izbrisati.</p>
+      <p>Če so izpolnjeni zakonski pogoji, lahko zahtevaš dostop do osebnih podatkov, popravek, izbris, omejitev obdelave ali prenosljivost, ugovarjaš obdelavi ali vložiš pritožbo pri pristojnem nadzornem organu. Spremembe politike bodo objavljene na tej strani s posodobljenim datumom.</p>
+      <p><a href="./">Nazaj v Playground</a></p>
+    </article>
+  </main>
+</body>
+</html>

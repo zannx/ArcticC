@@ -213,6 +213,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, default=ROOT / "playground/dist")
     site = parser.parse_args().site
+    require((site / "privacy.html").read_bytes() == (ROOT / "playground/site/privacy.html").read_bytes()
+            and b'href="privacy.html"' in (site / "index.html").read_bytes(),
+            "Missing or stale ArcticC privacy policy or Playground link")
     source = check_sources(site)
     workflow = source["community/starter/" + WORKFLOW]
     require(b"contents: read" in workflow and b"sha256sum --check" in workflow
