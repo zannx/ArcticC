@@ -8,7 +8,7 @@ ArcticC is a programming language with English and Slovenian keywords.
 Write a script, split an application across modules or compile an x64 executable.
 The compiler is [written in ArcticC](compiler/README.md).
 
-[Try it in your browser](https://zannx.github.io/ArcticC/) · [Latest release](https://github.com/zannx/ArcticC/releases/latest) · [First steps](docs/getting-started.md) · [Browse #arcticc](https://github.com/topics/arcticc)
+[Try it in your browser](https://zannx.github.io/ArcticC/) · [Latest release](https://github.com/zannx/ArcticC/releases/latest) · [First steps](docs/getting-started.md) · [Browse #arcticc](https://github.com/topics/arcticc) · [Privacy policy](https://zannx.github.io/ArcticC/privacy.html)
 
 ## Try ArcticC without installing anything
 

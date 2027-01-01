@@ -57,6 +57,8 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(json.loads((self.out / "distribution.json").read_text()), data)
         manifests = self.out / data["winget"]
         self.assertEqual(len(list(manifests.glob("*.yaml"))), 3)
+        locale = (manifests / "zannx.ArcticC.locale.en-US.yaml").read_text(encoding="utf-8")
+        self.assertIn("PrivacyUrl: https://zannx.github.io/ArcticC/privacy.html", locale.splitlines())
         installer = (manifests / "zannx.ArcticC.installer.yaml").read_text(encoding="utf-8")
         self.assertIn("InstallerSha256: " + hashlib.sha256(self.win.read_bytes()).hexdigest().upper(), installer)
         self.assertIn("/v" + self.version + "/" + self.win.name, installer)
